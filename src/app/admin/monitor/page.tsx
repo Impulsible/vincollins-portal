@@ -20,7 +20,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 
 // ─── Types ────────────────────────────────────────────
@@ -101,6 +101,7 @@ export default function LiveCbtMonitorPage() {
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [isMounted, setIsMounted] = useState(false)
   const refreshRef = useRef<NodeJS.Timeout | null>(null)
+  const realtimeDebounceRef = useRef<NodeJS.Timeout | null>(null)
 
   // Clear Term Records Dialog State
   const [showClearDialog, setShowClearDialog] = useState(false)
@@ -113,14 +114,21 @@ export default function LiveCbtMonitorPage() {
 
   useEffect(() => { setIsMounted(true) }, [])
 
-  // ─── Load Live Data ──────────────────────────────────
+  // ─── Load Live Data (Optimized Query: Omits Heavy Answers Blobs) ───
   const loadLiveData = useCallback(async () => {
     try {
       const { data: attempts, error } = await supabase
         .from('exam_attempts')
-        .select('*')
+        .select(`
+          id, student_id, student_name, student_email, student_class,
+          student_vin, vin_id, exam_id, status, tab_switches, fullscreen_exits,
+          warnings, unload_count, current_question, total_questions,
+          objective_score, percentage, time_spent, started_at, last_activity,
+          updated_at, created_at, submitted_at, is_auto_submitted,
+          auto_submit_reason, ip_address, device_info, browser_info
+        `)
         .order('created_at', { ascending: false })
-        .limit(200)
+        .limit(100)
 
       if (error) throw error
 
@@ -132,14 +140,17 @@ export default function LiveCbtMonitorPage() {
         return
       }
 
-      const examIds = [...new Set(attempts.map(a => a.exam_id))]
-      const { data: exams } = await supabase
-        .from('exams')
-        .select('id, title, subject, duration')
-        .in('id', examIds)
+      const examIds = [...new Set(attempts.map(a => a.exam_id).filter(Boolean))]
+      
+      let examMap: Record<string, any> = {}
+      if (examIds.length > 0) {
+        const { data: exams } = await supabase
+          .from('exams')
+          .select('id, title, subject, duration, total_questions')
+          .in('id', examIds)
 
-      const examMap: Record<string, any> = {}
-      exams?.forEach(e => { examMap[e.id] = e })
+        exams?.forEach(e => { examMap[e.id] = e })
+      }
 
       const students: LiveStudent[] = attempts.map((a: any) => {
         const exam = examMap[a.exam_id] || {}
@@ -261,30 +272,40 @@ export default function LiveCbtMonitorPage() {
     }
   }, [])
 
-  // ─── Auto Refresh ────────────────────────────────────
+  // ─── Debounced Realtime Invocation ────────────────────
+  const debouncedLiveDataFetch = useCallback(() => {
+    if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current)
+    realtimeDebounceRef.current = setTimeout(() => {
+      loadLiveData()
+    }, 4000)
+  }, [loadLiveData])
+
+  // ─── Auto Refresh (15s polling instead of 3s) ────────
   useEffect(() => {
     if (!isMounted) return
     loadLiveData()
     if (autoRefresh) {
-      refreshRef.current = setInterval(loadLiveData, 3000)
+      refreshRef.current = setInterval(loadLiveData, 15000)
     }
     return () => {
       if (refreshRef.current) clearInterval(refreshRef.current)
+      if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current)
     }
   }, [autoRefresh, isMounted, loadLiveData])
 
-  // ─── Real-time subscription ──────────────────────────
+  // ─── Real-time subscription (Throttled) ───────────────
   useEffect(() => {
     const channel = supabase
       .channel('cbt-live-monitor')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_attempts' }, () => {
-        loadLiveData()
+        debouncedLiveDataFetch()
       })
       .subscribe()
+
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [loadLiveData])
+  }, [debouncedLiveDataFetch])
 
   // ─── Derived Data ────────────────────────────────────
   const allClasses = [...new Set(liveStudents.map(s => s.student_class).filter(Boolean))].sort()
@@ -346,7 +367,7 @@ export default function LiveCbtMonitorPage() {
   }
 
   // ─── Handle End Exam ─────────────────────────────────
-  const handleEndExam = async (studentId: string, attemptId: string) => {
+  const handleEndExam = async (_studentId: string, attemptId: string) => {
     if (!confirm('Force end this exam? The student will be auto-submitted.')) return
     try {
       await supabase.from('exam_attempts').update({
@@ -357,7 +378,7 @@ export default function LiveCbtMonitorPage() {
       }).eq('id', attemptId)
       toast.success('Exam terminated')
       loadLiveData()
-    } catch (err) {
+    } catch {
       toast.error('Failed to end exam')
     }
   }
@@ -694,7 +715,7 @@ export default function LiveCbtMonitorPage() {
                 Clear Term Records
               </DialogTitle>
               <DialogDescription className="text-slate-500 dark:text-slate-400">
-                Archive and/or delete previous term's exam records when a new term begins.
+                Archive and/or delete previous term&apos;s exam records when a new term begins.
               </DialogDescription>
             </DialogHeader>
           </div>

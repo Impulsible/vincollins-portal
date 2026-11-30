@@ -1,4 +1,4 @@
-// app/admin/page.tsx - FULLY CORRECTED + DARK MODE
+// app/admin/page.tsx - OPTIMIZED: Payload reduction & cached settings
 'use client'
 
 import React, { Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react'
@@ -11,16 +11,14 @@ import { WelcomeBanner } from '@/components/admin/dashboard/WelcomeBanner'
 import { StatsCards } from '@/components/admin/dashboard/StatsCards'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import {
-  Loader2, Shield, ArrowRight, MonitorPlay,
-  Users, FileCheck, School, MessageSquare,
+  Loader2, ArrowRight, MonitorPlay, School, MessageSquare,
   CheckCircle2, XCircle, Clock, Bell, BookOpen,
   RefreshCw, AlertTriangle, X, Megaphone,
-  TrendingUp, ChevronRight, Sparkles, GraduationCap
+  ChevronRight, GraduationCap
 } from 'lucide-react'
 import AdminLoading from '@/components/admin/AdminLoading'
 import type { Student } from '@/components/admin/students/types'
@@ -55,9 +53,7 @@ const AdminPromotionsPage = dynamic(
 interface PendingExam {
   id: string; title: string; subject: string; class: string
   duration: number; total_questions: number; total_marks: number
-  has_theory: boolean; questions: Record<string, unknown>[]
-  theory_questions: Record<string, unknown>[]
-  instructions: string; passing_percentage: number
+  has_theory: boolean; instructions: string; passing_percentage: number
   teacher_name: string; department: string; created_at: string; created_by: string
 }
 
@@ -74,12 +70,11 @@ interface Exam {
   id: string; title: string; subject: string; class: string
   teacher_name: string; status: string; duration?: number
   total_questions?: number; total_marks?: number; has_theory?: boolean
-  questions?: Record<string, unknown>[]; theory_questions?: Record<string, unknown>[]
   instructions?: string; passing_percentage?: number; pass_mark?: number
   department?: string; created_at: string; created_by: string
 }
 
-const CACHE_DURATION = 60000
+const CACHE_DURATION = 120000 // Cache for 2 minutes
 
 const cardIsolationStyle = {
   WebkitTransform: 'translateZ(0)' as const,
@@ -358,18 +353,31 @@ function AdminDashboardContent() {
   useEffect(() => {
     const fetchCurrentTerm = async () => {
       try {
+        const cached = typeof window !== 'undefined' ? sessionStorage.getItem('admin_term_info') : null
+        if (cached) {
+          try {
+            const parsed = JSON.parse(cached)
+            if (isMountedRef.current) setTermInfo(parsed)
+            return
+          } catch {}
+        }
+
         const { data, error } = await supabase
           .from('school_settings')
           .select('current_term, current_session')
+          .order('created_at', { ascending: false })
+          .limit(1)
           .maybeSingle()
 
-        if (error) return
+        if (error || !data) return
 
-        if (data && isMountedRef.current) {
-          setTermInfo({
-            term: data.current_term || '',
-            session: data.current_session || '',
-          })
+        const info = {
+          term: data.current_term || '',
+          session: data.current_session || '',
+        }
+        if (isMountedRef.current) {
+          setTermInfo(info)
+          sessionStorage.setItem('admin_term_info', JSON.stringify(info))
         }
       } catch (err) {
         console.error(err)
@@ -385,10 +393,12 @@ function AdminDashboardContent() {
         { event: '*', schema: 'public', table: 'school_settings' },
         (payload) => {
           if (payload.new && isMountedRef.current) {
-            setTermInfo({
+            const updated = {
               term: (payload.new as any).current_term || '',
               session: (payload.new as any).current_session || '',
-            })
+            }
+            setTermInfo(updated)
+            sessionStorage.setItem('admin_term_info', JSON.stringify(updated))
           }
         }
       )
@@ -403,7 +413,7 @@ function AdminDashboardContent() {
     try {
       const { count, error } = await supabase
         .from('pending_promotions')
-        .select('*', { count: 'exact', head: true })
+        .select('id', { count: 'exact', head: true })
         .eq('status', 'pending')
 
       if (error) throw error
@@ -438,11 +448,12 @@ function AdminDashboardContent() {
     }
 
     try {
+      // 🚀 EXAMS: Removed questions/theory_questions blobs from select! Saved megabytes of JSON
       const [profilesRes, examsRes, inquiriesRes, reportsRes] = await Promise.allSettled([
         supabase.from('profiles').select('id, role, full_name, email, photo_url, vin_id, class, department, is_active, phone, address, password_changed, created_at').limit(1000),
-        supabase.from('exams').select('*').order('created_at', { ascending: false }).limit(500),
-        supabase.from('inquiries').select('*').order('created_at', { ascending: false }).limit(500),
-        supabase.from('report_cards').select('id, status').eq('status', 'pending').limit(500),
+        supabase.from('exams').select('id, title, subject, class, duration, total_questions, total_marks, has_theory, instructions, passing_percentage, pass_mark, teacher_name, department, status, created_at, created_by').order('created_at', { ascending: false }).limit(200),
+        supabase.from('inquiries').select('id, status, created_at').order('created_at', { ascending: false }).limit(100),
+        supabase.from('report_cards').select('id, status').eq('status', 'pending').limit(200),
       ])
 
       if (!isMountedRef.current) return
@@ -470,7 +481,6 @@ function AdminDashboardContent() {
           id: e.id, title: e.title, subject: e.subject, class: e.class,
           duration: e.duration ?? 60, total_questions: e.total_questions ?? 0,
           total_marks: e.total_marks ?? 0, has_theory: e.has_theory ?? false,
-          questions: e.questions ?? [], theory_questions: e.theory_questions ?? [],
           instructions: e.instructions ?? '', passing_percentage: e.passing_percentage ?? e.pass_mark ?? 50,
           teacher_name: e.teacher_name ?? 'Unknown', department: e.department ?? 'General',
           created_at: e.created_at, created_by: e.created_by,
@@ -540,7 +550,7 @@ function AdminDashboardContent() {
         .from('profiles')
         .update({ is_active: nextStatus })
         .eq('id', studentId)
-        .select()
+        .select('id, is_active')
 
       if (error) throw error
 

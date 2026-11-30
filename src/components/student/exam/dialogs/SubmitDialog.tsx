@@ -1,6 +1,7 @@
 // src/components/student/exam/dialogs/SubmitDialog.tsx
 'use client'
 
+import React, { memo, useMemo } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -10,9 +11,15 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import {
-  AlertTriangle, Send, Loader2, CheckCircle2,
-  X, PenTool, Shield, ClipboardCheck,
-  TrendingUp, Target, Zap,
+  AlertTriangle,
+  Send,
+  Loader2,
+  CheckCircle2,
+  X,
+  PenTool,
+  Shield,
+  ClipboardCheck,
+  Target,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { motion } from 'framer-motion'
@@ -34,7 +41,7 @@ interface SubmitDialogProps {
   theoryInfo?: TheoryInfo
 }
 
-export function SubmitDialog({
+export const SubmitDialog = memo(function SubmitDialog({
   open,
   onOpenChange,
   answeredCount,
@@ -44,8 +51,12 @@ export function SubmitDialog({
   onSubmit,
   theoryInfo,
 }: SubmitDialogProps) {
-  const theoryComplete =
-    theoryInfo ? theoryInfo.answered >= theoryInfo.required : true
+  // If dialog is not open, render nothing to save DOM tree memory
+  if (!open) return null
+
+  const theoryComplete = theoryInfo
+    ? theoryInfo.answered >= theoryInfo.required
+    : true
   const allAnswered = unansweredCount === 0
   const isFullyComplete = allAnswered && theoryComplete
 
@@ -54,36 +65,40 @@ export function SubmitDialog({
       ? Math.min(100, Math.round((answeredCount / totalQuestions) * 100))
       : 0
 
-  const theoryPct = theoryInfo
-    ? Math.min(100, Math.round((theoryInfo.answered / theoryInfo.required) * 100))
-    : 100
+  const theoryPct =
+    theoryInfo && theoryInfo.required > 0
+      ? Math.min(100, Math.round((theoryInfo.answered / theoryInfo.required) * 100))
+      : 100
 
-  // 🎨 Theme
-  const theme = isFullyComplete ? {
-    gradient: 'from-emerald-500 via-teal-600 to-green-600 dark:from-emerald-600 dark:via-teal-700 dark:to-green-700',
-    iconBg: 'bg-emerald-100 dark:bg-emerald-950/50',
-    iconColor: 'text-emerald-600 dark:text-emerald-400',
-    glow: 'shadow-emerald-500/30 dark:shadow-emerald-950/50',
-    label: 'Ready to Submit',
-    sub: 'All required questions answered',
-  } : {
-    gradient: 'from-amber-500 via-orange-500 to-rose-500 dark:from-amber-600 dark:via-orange-600 dark:to-rose-600',
-    iconBg: 'bg-amber-100 dark:bg-amber-950/50',
-    iconColor: 'text-amber-600 dark:text-amber-400',
-    glow: 'shadow-amber-500/30 dark:shadow-amber-950/50',
-    label: 'Review Submission',
-    sub: `${unansweredCount} question${unansweredCount !== 1 ? 's' : ''} remaining`,
-  }
+  // 🎨 Theme definition
+  const theme = isFullyComplete
+    ? {
+        gradient:
+          'from-emerald-500 via-teal-600 to-green-600 dark:from-emerald-600 dark:via-teal-700 dark:to-green-700',
+        iconBg: 'bg-emerald-100 dark:bg-emerald-950/50',
+        iconColor: 'text-emerald-600 dark:text-emerald-400',
+        glow: 'shadow-emerald-500/30 dark:shadow-emerald-950/50',
+        label: 'Ready to Submit',
+        sub: 'All required questions answered',
+      }
+    : {
+        gradient:
+          'from-amber-500 via-orange-500 to-rose-500 dark:from-amber-600 dark:via-orange-600 dark:to-rose-600',
+        iconBg: 'bg-amber-100 dark:bg-amber-950/50',
+        iconColor: 'text-amber-600 dark:text-amber-400',
+        glow: 'shadow-amber-500/30 dark:shadow-amber-950/50',
+        label: 'Review Submission',
+        sub: `${unansweredCount} question${unansweredCount !== 1 ? 's' : ''} remaining`,
+      }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[440px] w-[95vw] p-0 gap-0 bg-white dark:bg-zinc-950 border border-zinc-200/60 dark:border-zinc-800/60 shadow-2xl dark:shadow-black/60 rounded-3xl overflow-hidden max-h-[92vh] overflow-y-auto">
-
         <DialogDescription className="sr-only">
           Confirm your exam submission.
         </DialogDescription>
 
-        {/* Close */}
+        {/* Close Button */}
         <button
           onClick={() => onOpenChange(false)}
           disabled={isSubmitting}
@@ -96,7 +111,7 @@ export function SubmitDialog({
         {/* ═══════════════════════════════════════════════════ */}
         {/* 🎨 HERO HEADER                                      */}
         {/* ═══════════════════════════════════════════════════ */}
-        <div className={cn("relative overflow-hidden bg-gradient-to-br", theme.gradient)}>
+        <div className={cn('relative overflow-hidden bg-gradient-to-br', theme.gradient)}>
           {/* Decorative orbs */}
           <div className="absolute top-0 right-0 h-32 w-32 bg-white/10 rounded-full -mr-16 -mt-16 blur-2xl" />
           <div className="absolute bottom-0 left-0 h-24 w-24 bg-white/5 rounded-full -ml-12 -mb-8 blur-xl" />
@@ -130,11 +145,9 @@ export function SubmitDialog({
             <DialogTitle className="text-lg font-bold tracking-tight text-white mb-0.5">
               {theme.label}
             </DialogTitle>
-            <p className="text-xs text-white/80">
-              {theme.sub}
-            </p>
+            <p className="text-xs text-white/80">{theme.sub}</p>
 
-            {/* Big progress display */}
+            {/* Progress Display */}
             <motion.div
               initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -155,10 +168,9 @@ export function SubmitDialog({
         </div>
 
         {/* ═══════════════════════════════════════════════════ */}
-        {/* 📊 BODY                                              */}
+        {/* 📊 BODY                                             */}
         {/* ═══════════════════════════════════════════════════ */}
         <div className="px-6 py-5 space-y-4">
-
           {/* Overall Progress */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -166,7 +178,11 @@ export function SubmitDialog({
                 Overall Progress
               </span>
               <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-50 tabular-nums">
-                {answeredCount}<span className="text-zinc-400 dark:text-zinc-500 font-normal"> / {totalQuestions}</span>
+                {answeredCount}
+                <span className="text-zinc-400 dark:text-zinc-500 font-normal">
+                  {' '}
+                  / {totalQuestions}
+                </span>
               </span>
             </div>
 
@@ -217,16 +233,27 @@ export function SubmitDialog({
                 transition={{ delay: 0.1 + i * 0.05 }}
                 className="relative bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-xl p-3 overflow-hidden"
               >
-                <stat.icon className={cn("h-3.5 w-3.5 mb-2",
-                  stat.color === 'emerald' && 'text-emerald-500 dark:text-emerald-400',
-                  stat.color === 'amber' && stat.highlight && 'text-amber-500 dark:text-amber-400',
-                  stat.color === 'amber' && !stat.highlight && 'text-zinc-300 dark:text-zinc-600',
-                  stat.color === 'zinc' && 'text-zinc-400 dark:text-zinc-500',
-                )} />
-                <p className={cn(
-                  "text-xl font-bold tabular-nums leading-none",
-                  stat.highlight ? "text-zinc-900 dark:text-zinc-50" : "text-zinc-400 dark:text-zinc-500"
-                )}>
+                <stat.icon
+                  className={cn(
+                    'h-3.5 w-3.5 mb-2',
+                    stat.color === 'emerald' && 'text-emerald-500 dark:text-emerald-400',
+                    stat.color === 'amber' &&
+                      stat.highlight &&
+                      'text-amber-500 dark:text-amber-400',
+                    stat.color === 'amber' &&
+                      !stat.highlight &&
+                      'text-zinc-300 dark:text-zinc-600',
+                    stat.color === 'zinc' && 'text-zinc-400 dark:text-zinc-500'
+                  )}
+                />
+                <p
+                  className={cn(
+                    'text-xl font-bold tabular-nums leading-none',
+                    stat.highlight
+                      ? 'text-zinc-900 dark:text-zinc-50'
+                      : 'text-zinc-400 dark:text-zinc-500'
+                  )}
+                >
                   {stat.value}
                 </p>
                 <p className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider mt-1.5">
@@ -261,7 +288,10 @@ export function SubmitDialog({
                 <div className="text-right">
                   <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 tabular-nums leading-none">
                     {theoryInfo.answered}
-                    <span className="text-zinc-400 dark:text-zinc-600 font-medium"> / {theoryInfo.required}</span>
+                    <span className="text-zinc-400 dark:text-zinc-600 font-medium">
+                      {' '}
+                      / {theoryInfo.required}
+                    </span>
                   </p>
                   {theoryComplete && (
                     <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mt-0.5 inline-block">
@@ -287,9 +317,13 @@ export function SubmitDialog({
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug mt-2">
                   {theoryComplete
                     ? theoryInfo.answered > theoryInfo.required
-                      ? `${theoryInfo.answered - theoryInfo.required} extra answer${theoryInfo.answered - theoryInfo.required !== 1 ? 's' : ''} beyond the ${theoryInfo.required} required.`
+                      ? `${theoryInfo.answered - theoryInfo.required} extra answer${
+                          theoryInfo.answered - theoryInfo.required !== 1 ? 's' : ''
+                        } beyond the ${theoryInfo.required} required.`
                       : 'All required theory questions have been answered.'
-                    : `${theoryInfo.required - theoryInfo.answered} more theory question${theoryInfo.required - theoryInfo.answered !== 1 ? 's' : ''} required to submit.`}
+                    : `${theoryInfo.required - theoryInfo.answered} more theory question${
+                        theoryInfo.required - theoryInfo.answered !== 1 ? 's' : ''
+                      } required to submit.`}
                 </p>
               </div>
             </motion.div>
@@ -366,11 +400,11 @@ export function SubmitDialog({
             onClick={onSubmit}
             disabled={isSubmitting}
             className={cn(
-              "h-12 text-sm font-bold rounded-xl text-white shadow-lg transition-all",
-              "bg-gradient-to-r hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]",
+              'h-12 text-sm font-bold rounded-xl text-white shadow-lg transition-all',
+              'bg-gradient-to-r hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]',
               theme.gradient,
               theme.glow,
-              isSubmitting && "opacity-70"
+              isSubmitting && 'opacity-70'
             )}
           >
             {isSubmitting ? (
@@ -389,4 +423,4 @@ export function SubmitDialog({
       </DialogContent>
     </Dialog>
   )
-}
+})

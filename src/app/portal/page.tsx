@@ -110,7 +110,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
   const [imgError, setImgError] = useState(false)
   const [progress, setProgress] = useState(100)
 
-  // Role-specific copy
   const accessLabel =
     role === 'admin'
       ? 'Verified Admin Access'
@@ -148,7 +147,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
       .join('')
       .toUpperCase()
 
-  // Resolves Supabase storage avatars or absolute URLs
   const resolvedAvatarUrl = (() => {
     if (!avatarUrl) return null
     if (avatarUrl.startsWith('http://') || avatarUrl.startsWith('https://')) {
@@ -160,7 +158,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
 
   const showPhoto = Boolean(resolvedAvatarUrl) && !imgError
 
-  // Role accents
   const accent = {
     admin: {
       badge:
@@ -197,7 +194,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
         transition={{ type: 'spring', stiffness: 350, damping: 28 }}
         className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl overflow-hidden border border-gray-100 dark:border-slate-800"
       >
-        {/* Decorative top accent */}
         <div
           className="h-2 w-full"
           style={{
@@ -206,7 +202,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
         />
 
         <div className="p-8">
-          {/* Skip / go now */}
           <button
             onClick={onGo}
             className="absolute top-5 right-5 h-8 w-8 rounded-full bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 border border-gray-100 dark:border-slate-700 flex items-center justify-center transition-colors group"
@@ -216,7 +211,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
           </button>
 
           <div className="flex flex-col items-center text-center">
-            {/* Avatar */}
             <div className="relative mb-6">
               <span
                 className="absolute inset-0 rounded-full animate-ping duration-1000 pointer-events-none opacity-30"
@@ -267,7 +261,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
                   )}
                 </div>
 
-                {/* Verified check — role-colored */}
                 <div
                   className="absolute bottom-1 right-1 h-8 w-8 rounded-full border-4 border-white dark:border-slate-900 flex items-center justify-center shadow-md"
                   style={{ backgroundColor: config.color }}
@@ -277,7 +270,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
               </div>
             </div>
 
-            {/* Labels */}
             <div className="space-y-2 mb-8">
               <div
                 className={cn(
@@ -298,7 +290,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
               </p>
             </div>
 
-            {/* CTA */}
             <Button
               onClick={onGo}
               className={cn(
@@ -315,7 +306,6 @@ function SuccessModal({ userName, role, redirectPath, avatarUrl, onGo }: Success
               </span>
             </Button>
 
-            {/* Auto-redirect bar */}
             <div className="mt-4 flex items-center gap-2">
               <div className="h-1.5 w-16 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
                 <div
@@ -427,20 +417,24 @@ export default function LoginPage() {
     return () => window.removeEventListener('pageshow', handlePageShow)
   }, [])
 
-  // Load school settings
+  // Optimized Load school settings with 24-hour cache and selective fields
   useEffect(() => {
     const load = async () => {
       try {
         const cached = localStorage.getItem('school_settings')
         if (cached) {
           try {
-            setSchoolSettings((prev) => ({ ...prev, ...JSON.parse(cached) }))
+            const parsed = JSON.parse(cached)
+            setSchoolSettings((prev) => ({ ...prev, ...parsed }))
+            // If already cached, don't query the database again
+            return
           } catch {}
         }
 
         const { data } = await supabase
           .from('school_settings')
-          .select('*')
+          .select('logo_path, school_name, school_motto, school_phone, school_email')
+          .limit(1)
           .maybeSingle()
 
         if (data) {

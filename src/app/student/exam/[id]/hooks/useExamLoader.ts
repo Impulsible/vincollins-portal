@@ -4,7 +4,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { calculateScore } from "../utils/scoring";
 import {
   isSubjectExcludedFromShuffle,
@@ -35,10 +35,6 @@ import type {
 
 const MAX_UNLOADS = 3;
 
-/**
- * A genuine "security terminated" attempt is one whose status is
- * literally `terminated`.
- */
 function isSecurityTerminated(attempt: {
   status?: string | null;
   is_auto_submitted?: boolean | null;
@@ -46,9 +42,6 @@ function isSecurityTerminated(attempt: {
   return attempt.status === "terminated";
 }
 
-/**
- * Standard Fisher-Yates shuffle algorithm
- */
 function shuffleArray<T>(array: T[]): T[] {
   const arr = [...array];
   for (let i = arr.length - 1; i > 0; i--) {
@@ -58,18 +51,12 @@ function shuffleArray<T>(array: T[]): T[] {
   return arr;
 }
 
-/**
- * Safely parses marks as floating point numbers without rounding (preserves 0.5).
- */
 function parseMark(val: any, fallback: number): number {
   if (val === null || val === undefined || val === "") return fallback;
   const num = Number(val);
   return Number.isFinite(num) && num > 0 ? num : fallback;
 }
 
-/**
- * Strips accidental trailing "Marks: 0.5" or "[1 mark]" appended to the question text.
- */
 function cleanQuestionText(raw: string): string {
   if (!raw) return "";
   return raw
@@ -79,10 +66,6 @@ function cleanQuestionText(raw: string): string {
     .trim();
 }
 
-/**
- * Normalizes question text into a signature for deduplication.
- * Strips question numbering (e.g. "1.", "1a.", "(a)"), punctuation, and spacing.
- */
 function getQuestionSignature(text: string): string {
   return (text || "")
     .toLowerCase()
@@ -92,10 +75,6 @@ function getQuestionSignature(text: string): string {
     .slice(0, 100);
 }
 
-/**
- * Robustly resolves the exam duration in minutes directly from whatever 
- * the teacher set (90, 120, 45, etc.), overcoming database default mismatches.
- */
 export function getTeacherExamDuration(exam: any): number {
   if (!exam) return 60;
 
@@ -145,10 +124,6 @@ export function getTeacherExamDuration(exam: any): number {
   return 60;
 }
 
-/**
- * Safely extracts options from Arrays, JSON strings, Objects, 
- * or separate columns (option_a, option_b, etc.).
- */
 function extractOptions(q: any): string[] {
   if (!q) return [];
   let candidates: string[] = [];
@@ -223,18 +198,11 @@ function extractOptions(q: any): string[] {
   return [];
 }
 
-/**
- * Accurately determines if a question is Theory or Objective.
- */
 function isQuestionTheory(q: any, opts: string[]): boolean {
-  if (opts.length >= 2) {
-    return false;
-  }
+  if (opts.length >= 2) return false;
 
   const subQs = Array.isArray(q.sub_questions) ? q.sub_questions : [];
-  if (subQs.length > 0) {
-    return true;
-  }
+  if (subQs.length > 0) return true;
 
   const rawType = String(q.type || "").toLowerCase().trim();
   if (
@@ -247,9 +215,7 @@ function isQuestionTheory(q: any, opts: string[]): boolean {
     return true;
   }
 
-  if (q.is_theory === true || String(q.is_theory) === "true") {
-    return true;
-  }
+  if (q.is_theory === true || String(q.is_theory) === "true") return true;
 
   const section = String(
     q.section || q.section_header || q.sectionHeader || ""
@@ -262,16 +228,9 @@ function isQuestionTheory(q: any, opts: string[]): boolean {
     return true;
   }
 
-  if (opts.length === 0) {
-    return true;
-  }
-
-  return false;
+  return opts.length === 0;
 }
 
-/**
- * Consolidates questions without duplicate theory or objective rows.
- */
 function consolidateExamQuestions(
   examData: any,
   tableQuestions: any[]
@@ -320,7 +279,6 @@ function consolidateExamQuestions(
     const questionText = cleanQuestionText(rawText);
     const signature = getQuestionSignature(questionText);
 
-    // Reject non-question instruction headers (e.g. "SECTION B: THEORY INSTRUCTIONS")
     const isInstructionHeader =
       questionText.length < 150 &&
       /^(section\s+[ab]|instructions?|part\s+[ab])\s*[:\-]/i.test(questionText.trim()) &&
@@ -329,7 +287,6 @@ function consolidateExamQuestions(
     if (isInstructionHeader) return;
 
     if (isTheory) {
-      // Deduplicate by text signature to guarantee no duplicates
       if (signature && seenTheorySignatures.has(signature)) return;
       if (signature) seenTheorySignatures.add(signature);
 
@@ -369,19 +326,18 @@ function consolidateExamQuestions(
     }
   };
 
-  // 1. Process relational DB questions first (Primary Source of Truth)
+  // 1. Relational DB questions first
   for (const q of tableQuestions) {
     processQuestion(q, "rel");
   }
 
-  // 2. ONLY fallback to JSON columns if relational table had 0 objectives
+  // 2. Fallbacks
   if (objMap.size === 0) {
     for (const q of jsonObjectives) {
       processQuestion(q, "json-obj");
     }
   }
 
-  // 3. ONLY fallback to JSON columns if relational table had 0 theory questions
   if (theoryMap.size === 0) {
     for (const q of jsonTheory) {
       processQuestion(q, "json-th");
@@ -394,12 +350,6 @@ function consolidateExamQuestions(
   };
 }
 
-/**
- * Prepares questions:
- * - Section A (Objectives) ALWAYS comes first (Q1..Q40).
- * - Section B (Theory) ALWAYS comes after Objectives (Q41..Q46).
- * - Only Objectives are shuffled. Theory questions are NEVER shuffled.
- */
 function processExamQuestions(
   rawObjectives: Question[],
   rawTheory: Question[],
@@ -444,7 +394,6 @@ function processExamQuestions(
     ? false
     : (examSettings.shuffle_options ?? true);
 
-  // 1. Process Objectives (Section A)
   let orderedObjectives = [...rawObjectives];
   if (allowQuestionShuffle) {
     orderedObjectives = shuffleArray(orderedObjectives);
@@ -472,7 +421,6 @@ function processExamQuestions(
     });
   }
 
-  // 2. Process Theory (Section B) - NEVER SHUFFLED
   const orderedTheory = [...rawTheory].sort((a: any, b: any) => {
     const numA = Number(
       a.order_number ??
@@ -493,7 +441,6 @@ function processExamQuestions(
     return numA - numB;
   });
 
-  // 3. Assemble: Objectives first (Q1..Q40), then Theory (Q41..Q46)
   const allTogether = [...orderedObjectives, ...orderedTheory];
 
   return allTogether.map((q, index) => {
@@ -536,8 +483,6 @@ export function useExamLoader(
 
   const loadedRef = useRef(false);
 
-  // ── Main Load ──────────────────────────────────────────────────────────
-
   const loadExam = useCallback(async () => {
     if (loadedRef.current) return;
     loadedRef.current = true;
@@ -545,7 +490,6 @@ export function useExamLoader(
     setLoadError(null);
 
     try {
-      // 1. Auth Check
       let session: { userId: string; email: string };
       try {
         session = await requireSession();
@@ -554,11 +498,9 @@ export function useExamLoader(
         return;
       }
 
-      // 2. Profile Fetch
       const userProfile = await fetchProfile(session.userId);
       if (userProfile) setProfile(userProfile);
 
-      // 3. Exam Row Fetch
       let examData: Exam;
       try {
         examData = await fetchExam(examId);
@@ -568,13 +510,19 @@ export function useExamLoader(
       }
       setExam(examData);
 
-      // 4. Relational Questions Table Fetch (Filter out soft-deleted & draft questions)
-      const supabase = createClient();
+      // Optimized query: Select ONLY the fields needed by the exam UI
       let tableQuestions: any[] = [];
       try {
         const { data: qRows, error: qErr } = await supabase
           .from("questions")
-          .select("*")
+          .select(`
+            id, exam_id, question_text, question, prompt, text,
+            options, choices, answers,
+            option_a, option_b, option_c, option_d, option_e, option_f,
+            is_theory, type, sub_questions, marks, points,
+            order_number, order_index, question_number, display_order,
+            deleted_at, is_draft
+          `)
           .eq("exam_id", examId);
 
         if (!qErr && Array.isArray(qRows)) {
@@ -584,7 +532,6 @@ export function useExamLoader(
         console.warn("[useExamLoader] Failed to read relational questions:", err);
       }
 
-      // 5. Consolidate & Merge Objectives + Theory
       const { objectiveQuestions, theoryQuestions } = consolidateExamQuestions(
         examData,
         tableQuestions
@@ -594,7 +541,6 @@ export function useExamLoader(
         examData.subject || (examData as any).subject_name || "";
       const examTitle = examData.title || "";
 
-      // 6. Section A (Objectives) & Section B (Theory) arrangement
       const processedQuestions = processExamQuestions(
         objectiveQuestions,
         theoryQuestions,
@@ -615,7 +561,6 @@ export function useExamLoader(
       const objectiveCount = objectiveQuestions.length;
       const theoryCount = theoryQuestions.length;
 
-      // Teacher's explicit max marks (Default: 20 max for objectives, 40 max for theory)
       const teacherObjMax = Number(examData.objective_max);
       const objectiveMax = Number.isFinite(teacherObjMax) && teacherObjMax > 0 
         ? teacherObjMax 
@@ -631,10 +576,8 @@ export function useExamLoader(
         ? teacherTotal
         : (objectiveMax + theoryMax);
 
-      // 7. Dynamic Teacher Duration
       const dynamicDuration = getTeacherExamDuration(examData);
 
-      // 8. Attempts Resolution
       const allAttempts = await fetchAttempts(
         examId,
         userProfile?.id ?? session.userId
@@ -643,7 +586,6 @@ export function useExamLoader(
       const active = getActiveAttempt(allAttempts);
       const completedCount = completed.length;
 
-      // In-progress attempt resume check
       if (active) {
         const latest = active;
         setAttemptsUsed(completedCount);
@@ -707,7 +649,6 @@ export function useExamLoader(
         return;
       }
 
-      // Case A: Max attempts reached
       if (completedCount >= (examData.max_attempts || 1)) {
         setHasCompletedAttempt(true);
         setAttemptsUsed(completedCount);
@@ -726,7 +667,6 @@ export function useExamLoader(
         return;
       }
 
-      // Case B: Existing attempts, none in-progress
       if (allAttempts.length > 0) {
         const latest = allAttempts[0];
         setAttemptsUsed(completedCount);
@@ -767,7 +707,6 @@ export function useExamLoader(
         }
       }
 
-      // Case C: Fresh attempt ready
       setAttemptsUsed(0);
       setHasCompletedAttempt(false);
       setAttemptId(null);
@@ -784,74 +723,69 @@ export function useExamLoader(
     loadExam();
   }, [loadExam]);
 
-  // ── Start New Attempt ──────────────────────────────────────────────────
+  const startNewAttempt = useCallback(async (): Promise<StartAttemptResult | null> => {
+    try {
+      const session = await requireSession();
 
-  const startNewAttempt =
-    useCallback(async (): Promise<StartAttemptResult | null> => {
-      try {
-        const session = await requireSession();
-
-        const existing = await findInProgressAttempt(examId, session.userId);
-        if (existing?.started_at) {
-          setExamTerminated(false);
-          return {
-            attemptId: existing.id,
-            isResuming: true,
-            attemptNumber: existing.attempt_number,
-            started_at: existing.started_at,
-          };
-        }
-
-        if (!exam || !profile) {
-          toast.error("Exam data not loaded");
-          return null;
-        }
-
-        const allAttempts = await fetchAttempts(examId, session.userId);
-        const completedCount = getCompletedAttempts(allAttempts).length;
-        const attemptNumber = completedCount + 1;
-
-        const objCount = allQuestions.filter((q) => q.type !== "theory").length;
-        const theoCount = allQuestions.filter(
-          (q) => q.type === "theory"
-        ).length;
-
-        const teacherObjMax = Number(exam.objective_max);
-        const objectiveMax = Number.isFinite(teacherObjMax) && teacherObjMax > 0 
-          ? teacherObjMax 
-          : (objCount * 0.5);
-
-        const teacherTheoryMax = Number(exam.theory_max);
-        const theoryMax = theoCount > 0
-          ? (Number.isFinite(teacherTheoryMax) && teacherTheoryMax > 0 ? teacherTheoryMax : Math.max(0, 60 - objectiveMax))
-          : 0;
-
-        const teacherTotal = Number(exam.total_marks);
-        const actualTotalMarks = Number.isFinite(teacherTotal) && teacherTotal > 0
-          ? teacherTotal
-          : (objectiveMax + theoryMax);
-
+      const existing = await findInProgressAttempt(examId, session.userId);
+      if (existing?.started_at) {
         setExamTerminated(false);
-        return await createAttempt({
-          examId,
-          studentId: session.userId,
-          studentName:
-            profile.full_name || session.email.split("@")[0] || "Student",
-          studentEmail: session.email,
-          studentClass: (profile.class as string) || "",
-          attemptNumber,
-          exam,
-          objectiveMax,
-          theoryMax,
-          actualTotalMarks,
-        });
-      } catch {
-        toast.error("Failed to start exam");
+        return {
+          attemptId: existing.id,
+          isResuming: true,
+          attemptNumber: existing.attempt_number,
+          started_at: existing.started_at,
+        };
+      }
+
+      if (!exam || !profile) {
+        toast.error("Exam data not loaded");
         return null;
       }
-    }, [examId, exam, profile, allQuestions]);
 
-  // ── Resume Existing Attempt ────────────────────────────────────────────
+      const allAttempts = await fetchAttempts(examId, session.userId);
+      const completedCount = getCompletedAttempts(allAttempts).length;
+      const attemptNumber = completedCount + 1;
+
+      const objCount = allQuestions.filter((q) => q.type !== "theory").length;
+      const theoCount = allQuestions.filter(
+        (q) => q.type === "theory"
+      ).length;
+
+      const teacherObjMax = Number(exam.objective_max);
+      const objectiveMax = Number.isFinite(teacherObjMax) && teacherObjMax > 0 
+        ? teacherObjMax 
+        : (objCount * 0.5);
+
+      const teacherTheoryMax = Number(exam.theory_max);
+      const theoryMax = theoCount > 0
+        ? (Number.isFinite(teacherTheoryMax) && teacherTheoryMax > 0 ? teacherTheoryMax : Math.max(0, 60 - objectiveMax))
+        : 0;
+
+      const teacherTotal = Number(exam.total_marks);
+      const actualTotalMarks = Number.isFinite(teacherTotal) && teacherTotal > 0
+        ? teacherTotal
+        : (objectiveMax + theoryMax);
+
+      setExamTerminated(false);
+      return await createAttempt({
+        examId,
+        studentId: session.userId,
+        studentName:
+          profile.full_name || session.email.split("@")[0] || "Student",
+        studentEmail: session.email,
+        studentClass: (profile.class as string) || "",
+        attemptNumber,
+        exam,
+        objectiveMax,
+        theoryMax,
+        actualTotalMarks,
+      });
+    } catch {
+      toast.error("Failed to start exam");
+      return null;
+    }
+  }, [examId, exam, profile, allQuestions]);
 
   const handleResumeExam = useCallback(async (): Promise<ResumeData | null> => {
     if (!resumeData) return null;

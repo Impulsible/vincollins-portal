@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, memo, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Header } from "@/components/layout/header";
@@ -341,7 +341,7 @@ const getTermLabel = (value: string) => {
 
 const getAvailableSessions = (currentSession: string): string[] => {
   if (!currentSession) return ["2025/2026", "2026/2027"];
-  const year = parseInt(currentSession.split("/")[0]);
+  const year = parseInt(currentSession.split("/")[0]) || 2025;
   return [
     `${year - 1}/${year}`,
     `${year}/${year + 1}`,
@@ -349,29 +349,49 @@ const getAvailableSessions = (currentSession: string): string[] => {
   ];
 };
 
+const SETTINGS_CACHE_KEY = "vc_school_settings_term_session";
+const SETTINGS_CACHE_TTL = 10 * 60 * 1000; // 10 minutes
+
 async function fetchCurrentTermAndSession(): Promise<{
   term: string;
   session: string;
 }> {
   try {
+    if (typeof window !== "undefined") {
+      const cached = sessionStorage.getItem(SETTINGS_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Date.now() - parsed.ts < SETTINGS_CACHE_TTL) {
+          return { term: parsed.term, session: parsed.session };
+        }
+      }
+    }
+
     const { data: settings } = await supabase
       .from("school_settings")
       .select("current_term, current_session")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (settings)
-      return {
-        term: settings.current_term || "first",
-        session: settings.current_session || "2025/2026",
-      };
-    return { term: "third", session: "2025/2026" };
+
+    const res = {
+      term: settings?.current_term || "first",
+      session: settings?.current_session || "2025/2026",
+    };
+
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem(
+        SETTINGS_CACHE_KEY,
+        JSON.stringify({ ...res, ts: Date.now() })
+      );
+    }
+    return res;
   } catch {
-    return { term: "third", session: "2025/2026" };
+    return { term: "first", session: "2025/2026" };
   }
 }
 
-function StatTile({
+const StatTile = memo(function StatTile({
   label,
   value,
   icon: Icon,
@@ -427,7 +447,6 @@ function StatTile({
     },
   };
   const t = tones[tone];
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -440,7 +459,7 @@ function StatTile({
           className={cn(
             "h-0.5 w-full",
             t.accent,
-            "opacity-60 group-hover:opacity-100 transition-opacity",
+            "opacity-60 group-hover:opacity-100 transition-opacity"
           )}
         />
         <div className="p-3 sm:p-4">
@@ -451,7 +470,7 @@ function StatTile({
             <div
               className={cn(
                 "h-6 w-6 sm:h-7 sm:w-7 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-200",
-                t.iconBg,
+                t.iconBg
               )}
             >
               <Icon className={cn("w-3 h-3 sm:w-3.5 sm:h-3.5", t.iconColor)} />
@@ -460,7 +479,7 @@ function StatTile({
           <p
             className={cn(
               "text-lg sm:text-xl lg:text-2xl font-black leading-none tracking-tight",
-              t.valueColor,
+              t.valueColor
             )}
           >
             {value}
@@ -479,9 +498,9 @@ function StatTile({
       </div>
     </motion.div>
   );
-}
+});
 
-function SubjectTile({
+const SubjectTile = memo(function SubjectTile({
   perf,
   index,
   avgOverall,
@@ -495,7 +514,6 @@ function SubjectTile({
   const grade = getWAECGrade(perf.averageScore);
   const g = getGrade(perf.averageScore);
   const isAboveAvg = perf.averageScore >= avgOverall;
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -521,7 +539,7 @@ function SubjectTile({
                     "text-[9px] font-bold px-1 py-0.5 rounded whitespace-nowrap",
                     isAboveAvg
                       ? "text-emerald-600 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/40"
-                      : "text-red-500 bg-red-50 dark:text-red-400 dark:bg-red-950/40",
+                      : "text-red-500 bg-red-50 dark:text-red-400 dark:bg-red-950/40"
                   )}
                 >
                   {isAboveAvg ? "↑" : "↓"}
@@ -531,13 +549,13 @@ function SubjectTile({
             <div
               className={cn(
                 "shrink-0 h-8 w-8 rounded-lg flex items-center justify-center border-2 shadow-sm dark:bg-slate-900",
-                g.textDark.replace("text-", "border-"),
+                g.textDark.replace("text-", "border-")
               )}
             >
               <span
                 className={cn(
                   "text-[10px] font-black leading-none",
-                  g.textDark,
+                  g.textDark
                 )}
               >
                 {grade}
@@ -548,7 +566,7 @@ function SubjectTile({
             <span
               className={cn(
                 "text-xl font-black leading-none tracking-tight",
-                g.textDark,
+                g.textDark
               )}
             >
               {perf.averageScore}
@@ -585,9 +603,9 @@ function SubjectTile({
       </div>
     </motion.div>
   );
-}
+});
 
-function ResultRow({
+const ResultRow = memo(function ResultRow({
   result,
   index,
   onClick,
@@ -600,7 +618,6 @@ function ResultRow({
   const grade = getWAECGrade(percentage);
   const g = getGrade(percentage);
   const isPending = result.status === "pending_theory";
-
   return (
     <motion.div
       initial={{ opacity: 0, x: -12 }}
@@ -618,8 +635,8 @@ function ResultRow({
               isPending
                 ? "bg-amber-400"
                 : result.is_passed
-                  ? "bg-emerald-500"
-                  : "bg-red-500",
+                ? "bg-emerald-500"
+                : "bg-red-500"
             )}
           />
           <div className="flex-1 p-3 sm:p-4 min-w-0">
@@ -629,13 +646,13 @@ function ResultRow({
                   className={cn(
                     "h-12 w-12 sm:h-14 sm:w-14 rounded-xl flex flex-col items-center justify-center border-2 shadow-sm",
                     g.bg,
-                    g.border,
+                    g.border
                   )}
                 >
                   <span
                     className={cn(
                       "text-[8px] sm:text-[9px] font-bold uppercase leading-none opacity-70",
-                      g.text,
+                      g.text
                     )}
                   >
                     Grade
@@ -643,7 +660,7 @@ function ResultRow({
                   <span
                     className={cn(
                       "text-sm sm:text-base font-black leading-none mt-0.5",
-                      g.text,
+                      g.text
                     )}
                   >
                     {grade}
@@ -664,8 +681,8 @@ function ResultRow({
                       isPending
                         ? "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400"
                         : result.is_passed
-                          ? "bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
-                          : "bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-400",
+                        ? "bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
+                        : "bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-400"
                     )}
                   >
                     {isPending ? (
@@ -688,9 +705,7 @@ function ResultRow({
                   {result.has_ca && (
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950/40 text-purple-700 dark:text-purple-400 whitespace-nowrap">
                       CA: {result.ca1_score} | Obj: {result.objective_score}{" "}
-                      {result.theory_score
-                        ? `| Th: ${result.theory_score}`
-                        : ""}
+                      {result.theory_score ? `| Th: ${result.theory_score}` : ""}
                     </span>
                   )}
                   {result.term && (
@@ -704,7 +719,7 @@ function ResultRow({
                     <span
                       className={cn(
                         "text-lg sm:text-xl font-black leading-none",
-                        g.textDark,
+                        g.textDark
                       )}
                     >
                       {percentage}
@@ -731,7 +746,7 @@ function ResultRow({
                     }}
                     className={cn(
                       "h-full rounded-full bg-gradient-to-r",
-                      g.gradient,
+                      g.gradient
                     )}
                   />
                 </div>
@@ -740,9 +755,7 @@ function ResultRow({
                   <span>{formatDate(result.completed_at)}</span>
                   {formatTime(result.completed_at) && (
                     <>
-                      <span className="text-slate-300 dark:text-slate-600">
-                        ·
-                      </span>
+                      <span className="text-slate-300 dark:text-slate-600">·</span>
                       <span>{formatTime(result.completed_at)}</span>
                     </>
                   )}
@@ -754,7 +767,7 @@ function ResultRow({
       </div>
     </motion.div>
   );
-}
+});
 
 export default function StudentResultsPage() {
   const router = useRouter();
@@ -776,7 +789,6 @@ export default function StudentResultsPage() {
   >([]);
   const [availableSubjects, setAvailableSubjects] = useState<string[]>([]);
   const [showAllSubjects, setShowAllSubjects] = useState(false);
-
   const [currentTerm, setCurrentTerm] = useState("");
   const [currentSession, setCurrentSession] = useState("");
   const [isLoadingTerm, setIsLoadingTerm] = useState(true);
@@ -786,7 +798,6 @@ export default function StudentResultsPage() {
     "2025/2026",
     "2026/2027",
   ]);
-
   const [stats, setStats] = useState({
     totalExams: 0,
     passedExams: 0,
@@ -798,8 +809,10 @@ export default function StudentResultsPage() {
   });
 
   useEffect(() => {
+    let mounted = true;
     const loadTerm = async () => {
       const { term, session } = await fetchCurrentTermAndSession();
+      if (!mounted) return;
       setCurrentTerm(term);
       setCurrentSession(session);
       setSelectedTerm(term);
@@ -808,6 +821,9 @@ export default function StudentResultsPage() {
       setIsLoadingTerm(false);
     };
     loadTerm();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -821,11 +837,13 @@ export default function StudentResultsPage() {
           if (m) window.location.replace("/portal");
           return;
         }
+
         const { data: pd } = await supabase
           .from("profiles")
-          .select("*")
+          .select("id, full_name, first_name, last_name, email, class, department, vin_id, photo_url, role")
           .eq("id", session.user.id)
           .maybeSingle();
+
         if (!pd || pd.role !== "student") {
           toast.error("Access denied");
           router.push("/portal");
@@ -866,23 +884,31 @@ export default function StudentResultsPage() {
       try {
         const completedResults: ExamResult[] = [];
 
-        // SOURCE A: ONLINE CBT EXAM ATTEMPTS
+        // SOURCE A: ONLINE CBT EXAM ATTEMPTS (Explicit light projection)
         const { data: attemptsData } = await supabase
           .from("exam_attempts")
-          .select("*")
+          .select("id, exam_id, status, objective_score, objective_total, theory_score, theory_total, attempt_number, started_at, submitted_at, created_at")
           .eq("student_id", profile.id)
           .order("created_at", { ascending: false });
+
+        // Common CA Scores Fetch (Query once, reuse everywhere)
+        const { data: caScoresData } = await supabase
+          .from("ca_scores")
+          .select("id, exam_id, subject, term, academic_year, session_year, ca1_score, ca2_score, ca_total, total_score, percentage, exam_score, grade, created_at")
+          .eq("student_id", profile.id);
 
         if (attemptsData && attemptsData.length > 0) {
           const examIds = [
             ...new Set(attemptsData.map((a) => a.exam_id).filter(Boolean)),
           ];
+
           const { data: examsData } = await supabase
             .from("exams")
             .select(
-              "id, title, subject, passing_percentage, objective_max, theory_max, total_marks, term, session_year",
+              "id, title, subject, passing_percentage, objective_max, theory_max, total_marks, term, session_year, academic_year"
             )
             .in("id", examIds);
+
           const examMap: Record<string, any> = {};
           examsData?.forEach((e) => {
             examMap[e.id] = e;
@@ -897,10 +923,6 @@ export default function StudentResultsPage() {
             );
           });
 
-          const { data: caScoresData } = await supabase
-            .from("ca_scores")
-            .select("*")
-            .eq("student_id", profile.id);
           const caScoresMap: Record<string, any> = {};
           caScoresData?.forEach((ca) => {
             if (ca.exam_id) caScoresMap[ca.exam_id] = ca;
@@ -909,16 +931,17 @@ export default function StudentResultsPage() {
           for (const attempt of filteredAttempts) {
             if (
               !["completed", "graded", "pending_theory"].includes(
-                attempt.status,
+                attempt.status
               )
             )
               continue;
+
             const exam = examMap[attempt.exam_id];
             if (!exam) continue;
+
             const ca = caScoresMap[attempt.exam_id];
             const hasCA = !!(ca?.ca1_score || ca?.ca2_score || ca?.ca_total);
 
-            // 🛠️ DYNAMIC MATH FROM DATABASE
             const objectiveMax =
               attempt.objective_total || exam.objective_max || 20;
             const objectiveScore = Number(attempt.objective_score) || 0;
@@ -931,7 +954,6 @@ export default function StudentResultsPage() {
             let totalScore = 0;
 
             if (attempt.status === "pending_theory") {
-              // Formula: (Objective / Objective Max) * 100
               percentage =
                 objectiveMax > 0
                   ? Math.round((objectiveScore / objectiveMax) * 100)
@@ -942,11 +964,9 @@ export default function StudentResultsPage() {
               attempt.status === "graded"
             ) {
               if (hasCA && caTotal > 0) {
-                // Formula: ((CA + Objective + Theory) / 100) * 100
                 totalScore = caTotal + objectiveScore + theoryScore;
                 percentage = Math.round((totalScore / 100) * 100);
               } else {
-                // Formula: ((Objective + Theory) / (Objective Max + Theory Max)) * 100
                 const examMax = objectiveMax + theoryMax;
                 totalScore = objectiveScore + theoryScore;
                 percentage =
@@ -987,26 +1007,30 @@ export default function StudentResultsPage() {
         // SOURCE B: REPORT CARDS FALLBACK
         const { data: reportCards } = await supabase
           .from("report_cards")
-          .select("*")
+          .select("id, term, academic_year, session_year, subject_scores, subjects_data, created_at")
           .eq("student_id", profile.id);
+
         if (reportCards && reportCards.length > 0) {
           const matchingReport = reportCards.find(
             (r) =>
               isTermMatch(r.term, selectedTerm) &&
               (r.academic_year === selectedSession ||
-                r.session_year === selectedSession),
+                r.session_year === selectedSession)
           );
+
           if (matchingReport) {
             const subjects =
               matchingReport.subject_scores?.length > 0
                 ? matchingReport.subject_scores
                 : matchingReport.subjects_data || [];
+
             subjects.forEach((subj: any, index: number) => {
               const subjectName = subj.name || subj.subject || "Subject";
               const existingIndex = completedResults.findIndex(
                 (r) =>
-                  r.exam_subject.toLowerCase() === subjectName.toLowerCase(),
+                  r.exam_subject.toLowerCase() === subjectName.toLowerCase()
               );
+
               const total = Number(subj.total || subj.score || 0);
               const caScore = Number(subj.ca || subj.ca_score || 0);
               const examScore = Number(subj.exam || subj.exam_score || 0);
@@ -1038,6 +1062,7 @@ export default function StudentResultsPage() {
                 term: selectedTerm,
                 academic_year: selectedSession,
               };
+
               if (existingIndex >= 0)
                 completedResults[existingIndex] = reportResult;
               else completedResults.push(reportResult);
@@ -1045,45 +1070,40 @@ export default function StudentResultsPage() {
           }
         }
 
-        // SOURCE C: DIRECT CA_SCORES TABLE
-        if (completedResults.length === 0) {
-          const { data: caScoresDirect } = await supabase
-            .from("ca_scores")
-            .select("*")
-            .eq("student_id", profile.id);
-          if (caScoresDirect && caScoresDirect.length > 0) {
-            const filteredCa = caScoresDirect.filter(
-              (ca) =>
-                isTermMatch(ca.term, selectedTerm) &&
-                (ca.academic_year === selectedSession ||
-                  ca.session_year === selectedSession),
-            );
-            filteredCa.forEach((ca, index) => {
-              const total = Number(ca.total_score || ca.percentage || 0);
-              completedResults.push({
-                id: ca.id || `ca-${index}`,
-                exam_id: ca.id || `ca-${index}`,
-                exam_title: `${ca.subject} Score`,
-                exam_subject: ca.subject || "Subject",
-                status: "graded",
-                percentage: total,
-                total_score: total,
-                total_marks: 100,
-                objective_score: ca.exam_score || 0,
-                objective_total: 60,
-                ca1_score: ca.ca_total || ca.ca1_score || 0,
-                has_ca: true,
-                is_passed: total >= 40,
-                started_at: ca.created_at || new Date().toISOString(),
-                completed_at: ca.created_at || new Date().toISOString(),
-                attempt_number: 1,
-                passing_percentage: 40,
-                grade: ca.grade || getWAECGrade(total),
-                term: selectedTerm,
-                academic_year: selectedSession,
-              });
+        // SOURCE C: DIRECT CA_SCORES (Reuses `caScoresData` without refetching)
+        if (completedResults.length === 0 && caScoresData && caScoresData.length > 0) {
+          const filteredCa = caScoresData.filter(
+            (ca) =>
+              isTermMatch(ca.term, selectedTerm) &&
+              (ca.academic_year === selectedSession ||
+                ca.session_year === selectedSession)
+          );
+
+          filteredCa.forEach((ca, index) => {
+            const total = Number(ca.total_score || ca.percentage || 0);
+            completedResults.push({
+              id: ca.id || `ca-${index}`,
+              exam_id: ca.id || `ca-${index}`,
+              exam_title: `${ca.subject} Score`,
+              exam_subject: ca.subject || "Subject",
+              status: "graded",
+              percentage: total,
+              total_score: total,
+              total_marks: 100,
+              objective_score: ca.exam_score || 0,
+              objective_total: 60,
+              ca1_score: ca.ca_total || ca.ca1_score || 0,
+              has_ca: true,
+              is_passed: total >= 40,
+              started_at: ca.created_at || new Date().toISOString(),
+              completed_at: ca.created_at || new Date().toISOString(),
+              attempt_number: 1,
+              passing_percentage: 40,
+              grade: ca.grade || getWAECGrade(total),
+              term: selectedTerm,
+              academic_year: selectedSession,
             });
-          }
+          });
         }
 
         const subjectScores: Record<string, number[]> = {};
@@ -1092,6 +1112,7 @@ export default function StudentResultsPage() {
           failedCount = 0,
           highestScore = 0,
           lowestScore = 100;
+
         for (const res of completedResults) {
           const subj = res.exam_subject;
           if (!subjectScores[subj]) subjectScores[subj] = [];
@@ -1136,6 +1157,7 @@ export default function StudentResultsPage() {
           lowestScore: lowestScore === 100 ? 0 : lowestScore,
           pendingResults: 0,
         });
+
         if (showToast) toast.success("Results refreshed!");
       } catch (e) {
         console.error(e);
@@ -1145,7 +1167,7 @@ export default function StudentResultsPage() {
         setRefreshing(false);
       }
     },
-    [profile?.id, selectedTerm, selectedSession],
+    [profile?.id, selectedTerm, selectedSession]
   );
 
   useEffect(() => {
@@ -1155,8 +1177,9 @@ export default function StudentResultsPage() {
       selectedTerm &&
       selectedSession &&
       !isLoadingTerm
-    )
+    ) {
       loadResults();
+    }
   }, [
     authChecking,
     profile,
@@ -1172,27 +1195,29 @@ export default function StudentResultsPage() {
       f = f.filter((r) => r.exam_subject === subjectFilter);
     if (activeTab === "passed") f = f.filter((r) => r.is_passed);
     else if (activeTab === "failed") f = f.filter((r) => !r.is_passed);
+
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       f = f.filter(
         (r) =>
           r.exam_title.toLowerCase().includes(q) ||
-          r.exam_subject.toLowerCase().includes(q),
+          r.exam_subject.toLowerCase().includes(q)
       );
     }
+
     switch (sortOrder) {
       case "newest":
         f.sort(
           (a, b) =>
             new Date(b.completed_at || "").getTime() -
-            new Date(a.completed_at || "").getTime(),
+            new Date(a.completed_at || "").getTime()
         );
         break;
       case "oldest":
         f.sort(
           (a, b) =>
             new Date(a.completed_at || "").getTime() -
-            new Date(b.completed_at || "").getTime(),
+            new Date(b.completed_at || "").getTime()
         );
         break;
       case "highest":
@@ -1202,6 +1227,7 @@ export default function StudentResultsPage() {
         f.sort((a, b) => a.percentage - b.percentage);
         break;
     }
+
     setFilteredResults(f);
   }, [results, subjectFilter, activeTab, searchQuery, sortOrder]);
 
@@ -1211,11 +1237,18 @@ export default function StudentResultsPage() {
     window.location.replace("/portal");
   };
 
-  const overallGrade = getSimpleGrade(stats.averageScore);
-  const passRate =
-    stats.totalExams > 0
-      ? Math.round((stats.passedExams / stats.totalExams) * 100)
-      : 0;
+  const overallGrade = useMemo(
+    () => getSimpleGrade(stats.averageScore),
+    [stats.averageScore]
+  );
+
+  const passRate = useMemo(
+    () =>
+      stats.totalExams > 0
+        ? Math.round((stats.passedExams / stats.totalExams) * 100)
+        : 0,
+    [stats.passedExams, stats.totalExams]
+  );
 
   if (authChecking || loading || isLoadingTerm) {
     return (
@@ -1254,7 +1287,6 @@ export default function StudentResultsPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50/20 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 transition-colors duration-300 overflow-x-hidden">
       <Header user={formatProfileForHeader(profile)} onLogout={handleLogout} />
-
       <div className="flex overflow-x-hidden">
         <StudentSidebar
           profile={profile}
@@ -1269,7 +1301,7 @@ export default function StudentResultsPage() {
             "flex-1 min-h-screen transition-all duration-300 overflow-x-hidden",
             "pt-16 lg:pt-20",
             "pb-24 lg:pb-8",
-            sidebarCollapsed ? "lg:ml-20" : "lg:ml-72",
+            sidebarCollapsed ? "lg:ml-20" : "lg:ml-72"
           )}
         >
           <div className="w-full px-3 sm:px-4 lg:px-6 py-4 sm:py-6 max-w-7xl mx-auto">
@@ -1354,7 +1386,6 @@ export default function StudentResultsPage() {
                 </Button>
               </div>
             </motion.div>
-
             {currentTerm && currentSession && (
               <div className="mb-4 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-1.5">
                 <Calendar className="h-3 w-3 text-slate-400 dark:text-slate-500" />
@@ -1374,7 +1405,6 @@ export default function StudentResultsPage() {
                 )}
               </div>
             )}
-
             <AnimatePresence>
               {refreshing && (
                 <motion.div
@@ -1402,7 +1432,7 @@ export default function StudentResultsPage() {
                       <div className="relative shrink-0">
                         <Avatar
                           className={cn(
-                            "relative h-14 w-14 sm:h-20 sm:w-20 ring-2 sm:ring-4 shadow-xl ring-amber-400/40",
+                            "relative h-14 w-14 sm:h-20 sm:w-20 ring-2 sm:ring-4 shadow-xl ring-amber-400/40"
                           )}
                         >
                           <AvatarImage src={profile?.photo_url || undefined} />
@@ -1442,13 +1472,12 @@ export default function StudentResultsPage() {
                         </div>
                       </div>
                     </div>
-
                     {stats.totalExams > 0 && (
                       <div className="flex items-center gap-3 sm:flex-col sm:items-center sm:gap-1 shrink-0">
                         <div
                           className={cn(
                             "relative rounded-xl border-2 shadow-xl bg-slate-900/95",
-                            overallGrade.border,
+                            overallGrade.border
                           )}
                         >
                           <div className="rounded-xl px-4 sm:px-6 py-2 sm:py-3 flex flex-col items-center min-w-[90px] sm:min-w-[110px]">
@@ -1458,7 +1487,7 @@ export default function StudentResultsPage() {
                             <p
                               className={cn(
                                 "text-3xl sm:text-4xl font-black leading-none",
-                                overallGrade.text,
+                                overallGrade.text
                               )}
                             >
                               {overallGrade.grade}
@@ -1466,7 +1495,7 @@ export default function StudentResultsPage() {
                             <p
                               className={cn(
                                 "text-xs sm:text-sm font-bold mt-0.5 sm:mt-1 opacity-80",
-                                overallGrade.text,
+                                overallGrade.text
                               )}
                             >
                               {stats.averageScore}%
@@ -1479,7 +1508,6 @@ export default function StudentResultsPage() {
                       </div>
                     )}
                   </div>
-
                   {stats.totalExams > 0 && (
                     <div className="mt-4 pt-4 border-t border-white/15 dark:border-white/10">
                       <div className="flex items-center justify-between mb-1.5">
@@ -1645,7 +1673,7 @@ export default function StudentResultsPage() {
                         <span
                           className={cn(
                             "h-1.5 w-1.5 rounded-full shrink-0",
-                            tab.dot,
+                            tab.dot
                           )}
                         />
                       )}
@@ -1655,7 +1683,7 @@ export default function StudentResultsPage() {
                           "text-[10px] px-1.5 py-0 rounded-full font-black min-w-[18px] text-center",
                           activeTab === tab.value
                             ? "bg-white/20 dark:bg-slate-900/20 text-white dark:text-slate-900"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400",
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
                         )}
                       >
                         {tab.count}
@@ -1664,7 +1692,6 @@ export default function StudentResultsPage() {
                   ))}
                 </TabsList>
               </Tabs>
-
               <div className="flex items-center gap-2">
                 <div className="relative flex-1 min-w-0">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
@@ -1803,7 +1830,9 @@ export default function StudentResultsPage() {
                       index={i}
                       onClick={() =>
                         router.push(
-                          `/student/results/${result.exam_id}?term=${selectedTerm}&session=${encodeURIComponent(selectedSession)}`,
+                          `/student/results/${result.exam_id}?term=${selectedTerm}&session=${encodeURIComponent(
+                            selectedSession
+                          )}`
                         )
                       }
                     />

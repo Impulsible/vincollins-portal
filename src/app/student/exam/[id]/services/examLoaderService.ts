@@ -1,6 +1,6 @@
 // src/app/student/exam/[id]/services/examLoaderService.ts
 
-import { supabase } from "@/lib/supabase"
+import { supabase } from "@/lib/supabase";
 import type {
   Exam,
   Profile,
@@ -9,39 +9,39 @@ import type {
   ExamResult,
   StartAttemptResult,
   Question,
-} from "../types"
+} from "../types";
 
 const TERMINAL_STATUSES: readonly AttemptStatus[] = [
   "completed",
   "pending_theory",
   "graded",
   "terminated",
-]
+];
 
 // ── Auth ───────────────────────────────────────────────────────────────────
 
 export async function requireSession(): Promise<{
-  userId: string
-  email: string
+  userId: string;
+  email: string;
 }> {
-  const { data } = await supabase.auth.getSession()
+  const { data } = await supabase.auth.getSession();
   if (data.session) {
     return {
       userId: data.session.user.id,
       email: data.session.user.email ?? "",
-    }
+    };
   }
 
-  await new Promise((r) => setTimeout(r, 1500))
-  const retry = await supabase.auth.getSession()
+  await new Promise((r) => setTimeout(r, 1500));
+  const retry = await supabase.auth.getSession();
   if (retry.data.session) {
     return {
       userId: retry.data.session.user.id,
       email: retry.data.session.user.email ?? "",
-    }
+    };
   }
 
-  throw new Error("NO_SESSION")
+  throw new Error("NO_SESSION");
 }
 
 // ── Profile ────────────────────────────────────────────────────────────────
@@ -49,10 +49,11 @@ export async function requireSession(): Promise<{
 export async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data } = await supabase
     .from("profiles")
-    .select("*")
+    .select("id, full_name, email, role, class, admission_number")
     .eq("id", userId)
-    .single()
-  return data as Profile | null
+    .maybeSingle();
+
+  return data as Profile | null;
 }
 
 // ── Exam ───────────────────────────────────────────────────────────────────
@@ -60,12 +61,18 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
 export async function fetchExam(examId: string): Promise<Exam> {
   const { data, error } = await supabase
     .from("exams")
-    .select("*")
+    .select(`
+      id, title, subject, subject_name, duration, duration_minutes,
+      total_marks, objective_max, theory_max, passing_percentage,
+      max_attempts, shuffle_questions, shuffle_options, has_theory,
+      term, session_year, instructions, description, is_active,
+      questions, objective_questions, objectives, theory_questions, theory
+    `)
     .eq("id", examId)
-    .single()
+    .maybeSingle();
 
-  if (error || !data) throw new Error("EXAM_NOT_FOUND")
-  return data as Exam
+  if (error || !data) throw new Error("EXAM_NOT_FOUND");
+  return data as Exam;
 }
 
 // ── Attempts ───────────────────────────────────────────────────────────────
@@ -76,67 +83,76 @@ export async function fetchAttempts(
 ): Promise<ExamAttempt[]> {
   const { data } = await supabase
     .from("exam_attempts")
-    .select("*")
+    .select(`
+      id, exam_id, student_id, status, started_at, submitted_at,
+      total_score, total_marks, percentage, is_passed,
+      objective_score, objective_total, theory_score, theory_total,
+      correct_count, incorrect_count, unanswered_count,
+      tab_switches, fullscreen_exits, unload_count, attempt_number,
+      answers, theory_answers, is_auto_submitted, auto_submit_reason,
+      graded_by, graded_at, current_index, flagged_questions,
+      created_at
+    `)
     .eq("exam_id", examId)
     .eq("student_id", studentId)
-    .order("created_at", { ascending: false })
+    .order("created_at", { ascending: false });
 
-  return (data ?? []) as ExamAttempt[]
+  return (data ?? []) as ExamAttempt[];
 }
 
 export function getCompletedAttempts(attempts: ExamAttempt[]): ExamAttempt[] {
   return attempts.filter((a) =>
     (TERMINAL_STATUSES as readonly string[]).includes(a.status),
-  )
+  );
 }
 
 export function getActiveAttempt(attempts: ExamAttempt[]): ExamAttempt | undefined {
-  return attempts.find((a) => a.status === "in_progress")
+  return attempts.find((a) => a.status === "in_progress");
 }
 
 // ── Percentage Calculator (pure) ──────────────────────────────────────────
 
 export function calculateFlexiblePercentage(
   attempt: ExamAttempt,
-  exam: Exam,
+  _exam: Exam,
   objectiveMax: number,
   theoryMax: number,
 ): number {
-  const objMax = attempt.objective_total || objectiveMax
-  const theoMax = attempt.theory_total || theoryMax
-  const objScore = attempt.objective_score || 0
-  const theoScore = attempt.theory_score || 0
+  const objMax = attempt.objective_total || objectiveMax;
+  const theoMax = attempt.theory_total || theoryMax;
+  const objScore = attempt.objective_score || 0;
+  const theoScore = attempt.theory_score || 0;
   const caScore = Math.max(
     0,
     Number(attempt.total_score ?? 0) - objScore - theoScore,
-  )
+  );
 
   if (attempt.status === "pending_theory") {
-    const totalMax = objMax + (caScore > 0 ? 40 : 0)
+    const totalMax = objMax + (caScore > 0 ? 40 : 0);
     return totalMax > 0
       ? Math.round(((objScore + caScore) / totalMax) * 100)
-      : 0
+      : 0;
   }
 
   if (attempt.status === "graded" || attempt.status === "completed") {
-    const totalMax = objMax + theoMax + 40
+    const totalMax = objMax + theoMax + 40;
     return totalMax > 0
       ? Math.round(((objScore + theoScore + caScore) / totalMax) * 100)
-      : 0
+      : 0;
   }
 
-  return attempt.percentage || 0
+  return attempt.percentage || 0;
 }
 
 // ── Result Builder ─────────────────────────────────────────────────────────
 
 export interface BuildResultParams {
-  attempt: ExamAttempt
-  exam: Exam
-  objectiveMax: number
-  theoryMax: number
-  actualTotalMarks: number
-  completedCount: number
+  attempt: ExamAttempt;
+  exam: Exam;
+  objectiveMax: number;
+  theoryMax: number;
+  actualTotalMarks: number;
+  completedCount: number;
 }
 
 export function buildExamResult({
@@ -152,7 +168,7 @@ export function buildExamResult({
     exam,
     objectiveMax,
     theoryMax,
-  )
+  );
 
   return {
     score: attempt.total_score || 0,
@@ -173,24 +189,24 @@ export function buildExamResult({
     submitted_at: attempt.submitted_at,
     graded_by: attempt.graded_by ?? null,
     graded_at: attempt.graded_at ?? null,
-  }
+  };
 }
 
 // ── Auto-Submit on Excessive Unloads ──────────────────────────────────────
 
 export interface AutoSubmitParams {
-  attemptId: string
-  answers: Record<string, string>
-  allQuestions: Question[]
-  exam: Exam
-  objectiveMax: number
-  theoryMax: number
-  actualTotalMarks: number
-  unloadCount: number
+  attemptId: string;
+  answers: Record<string, string>;
+  allQuestions: Question[];
+  exam: Exam;
+  objectiveMax: number;
+  theoryMax: number;
+  actualTotalMarks: number;
+  unloadCount: number;
   calcScore: (
     questions: Question[],
     answers: Record<string, string>,
-  ) => { score: number; correct: number; incorrect: number; unanswered: number }
+  ) => { score: number; correct: number; incorrect: number; unanswered: number };
 }
 
 export async function autoSubmitOnUnloadExceeded({
@@ -204,24 +220,24 @@ export async function autoSubmitOnUnloadExceeded({
   unloadCount,
   calcScore,
 }: AutoSubmitParams): Promise<ExamResult> {
-  const result = calcScore(allQuestions, answers)
+  const result = calcScore(allQuestions, answers);
   const autoPercentage =
     actualTotalMarks > 0
       ? Math.round((result.score / actualTotalMarks) * 100)
-      : 0
+      : 0;
 
-  const objectiveAnswers: Record<string, string> = {}
-  const theoryAnswers: Record<string, string> = {}
+  const objectiveAnswers: Record<string, string> = {};
+  const theoryAnswers: Record<string, string> = {};
   for (const q of allQuestions) {
     if (q.type === "theory") {
-      theoryAnswers[q.id] = answers[q.id] ?? ""
+      theoryAnswers[q.id] = answers[q.id] ?? "";
     } else {
-      objectiveAnswers[q.id] = answers[q.id] ?? ""
+      objectiveAnswers[q.id] = answers[q.id] ?? "";
     }
   }
 
-  const status = exam.has_theory ? "pending_theory" : "completed"
-  const passingPct = exam.passing_percentage || 50
+  const status = exam.has_theory ? "pending_theory" : "completed";
+  const passingPct = exam.passing_percentage || 50;
 
   await supabase
     .from("exam_attempts")
@@ -245,7 +261,7 @@ export async function autoSubmitOnUnloadExceeded({
       incorrect_count: result.incorrect,
       unanswered_count: result.unanswered,
     })
-    .eq("id", attemptId)
+    .eq("id", attemptId);
 
   return {
     score: result.score,
@@ -264,7 +280,7 @@ export async function autoSubmitOnUnloadExceeded({
     attempts_used: 1,
     max_attempts: exam.max_attempts || 1,
     submitted_at: new Date().toISOString(),
-  }
+  };
 }
 
 // ── Unload Count ───────────────────────────────────────────────────────────
@@ -276,7 +292,7 @@ export async function incrementUnloadCount(
   await supabase
     .from("exam_attempts")
     .update({ unload_count: newCount })
-    .eq("id", attemptId)
+    .eq("id", attemptId);
 }
 
 // ── Start / Resume Attempt ────────────────────────────────────────────────
@@ -291,22 +307,22 @@ export async function findInProgressAttempt(
     .eq("exam_id", examId)
     .eq("student_id", studentId)
     .eq("status", "in_progress")
-    .maybeSingle()
+    .maybeSingle();
 
-  return data as ExamAttempt | null
+  return data as ExamAttempt | null;
 }
 
 export interface CreateAttemptParams {
-  examId: string
-  studentId: string
-  studentName: string
-  studentEmail: string
-  studentClass: string
-  attemptNumber: number
-  exam: Exam
-  objectiveMax: number
-  theoryMax: number
-  actualTotalMarks: number
+  examId: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  studentClass: string;
+  attemptNumber: number;
+  exam: Exam;
+  objectiveMax: number;
+  theoryMax: number;
+  actualTotalMarks: number;
 }
 
 export async function createAttempt({
@@ -321,7 +337,7 @@ export async function createAttempt({
   theoryMax,
   actualTotalMarks,
 }: CreateAttemptParams): Promise<StartAttemptResult> {
-  const startedAt = new Date().toISOString()
+  const startedAt = new Date().toISOString();
 
   const { data, error } = await supabase
     .from("exam_attempts")
@@ -359,14 +375,14 @@ export async function createAttempt({
       unanswered_count: 0,
     })
     .select("id")
-    .single()
+    .maybeSingle();
 
-  if (error || !data) throw new Error("CREATE_ATTEMPT_FAILED")
+  if (error || !data) throw new Error("CREATE_ATTEMPT_FAILED");
 
   return {
     attemptId: data.id,
     isResuming: false,
     attemptNumber,
     started_at: startedAt,
-  }
+  };
 }

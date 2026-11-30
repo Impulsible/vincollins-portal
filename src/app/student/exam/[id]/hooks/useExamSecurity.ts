@@ -1,11 +1,10 @@
 // src/app/student/exam/[id]/hooks/useExamSecurity.ts
+"use client";
 
-"use client"
-
-import { useState, useEffect, useCallback, useRef } from "react"
-import { toast } from "sonner"
-import { supabase } from "@/lib/supabase"
-import { TAB_SWITCH_LIMIT, FULLSCREEN_EXIT_LIMIT } from "../constants"
+import { useState, useEffect, useCallback, useRef } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/lib/supabase";
+import { TAB_SWITCH_LIMIT, FULLSCREEN_EXIT_LIMIT } from "../constants";
 
 // Type definitions
 interface BatteryManager {
@@ -19,7 +18,7 @@ interface BatteryManager {
 
 interface PendingUpdate {
   attemptId: string;
-  type: 'tab' | 'fullscreen' | 'network' | 'display';
+  type: "tab" | "fullscreen" | "network" | "display";
   count: number;
   timestamp: number;
 }
@@ -45,7 +44,7 @@ export interface AutoSubmitResultPayload {
   correctCount: number;
   incorrectCount: number;
   unansweredCount: number;
-  status: 'pending_theory' | 'completed';
+  status: "pending_theory" | "completed";
   isAutoSubmitted: boolean;
   reason: string;
   objectiveAnswers: Record<string, string>;
@@ -75,217 +74,200 @@ export function useExamSecurity({
   questions = [],
   onAutoSubmit,
 }: UseExamSecurityProps) {
-  const [tabSwitches, setTabSwitches] = useState(initialTabSwitches)
-  const [fullscreenExits, setFullscreenExits] = useState(initialFullscreenExits)
-  const [fullscreen, setFullscreen] = useState(false)
-  const [showFullscreenPrompt, setShowFullscreenPrompt] = useState(false)
-  const [securityViolated, setSecurityViolated] = useState(false)
-  const [examTerminated, setExamTerminated] = useState(false)
-  const [isOnline, setIsOnline] = useState(typeof window !== 'undefined' ? navigator.onLine : true)
-  const [networkWarnings, setNetworkWarnings] = useState(0)
-  const [isSystemSleeping, setIsSystemSleeping] = useState(false)
-  const [displayOffCount, setDisplayOffCount] = useState(0)
+  const [tabSwitches, setTabSwitches] = useState(initialTabSwitches);
+  const [fullscreenExits, setFullscreenExits] = useState(initialFullscreenExits);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [showFullscreenPrompt, setShowFullscreenPrompt] = useState(false);
+  const [securityViolated, setSecurityViolated] = useState(false);
+  const [examTerminated, setExamTerminated] = useState(false);
+  const [isOnline, setIsOnline] = useState(typeof window !== "undefined" ? navigator.onLine : true);
+  const [networkWarnings, setNetworkWarnings] = useState(0);
+  const [isSystemSleeping, setIsSystemSleeping] = useState(false);
+  const [displayOffCount, setDisplayOffCount] = useState(0);
+  const [pendingUpdatesCount, setPendingUpdatesCount] = useState(0);
 
-  const violationRef = useRef(false)
-  const blurCountRef = useRef(0)
-  const attemptIdRef = useRef(attemptId)
-  const lastNetworkWarningRef = useRef<number>(0)
-  const reloadCountRef = useRef(0)
-  const maxReloads = 3
-  const reloadWindowMs = 60000
-  const isSubmittingRef = useRef(false)
+  const violationRef = useRef(false);
+  const blurCountRef = useRef(0);
+  const blurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const attemptIdRef = useRef(attemptId);
+  const lastNetworkWarningRef = useRef<number>(0);
+  const reloadCountRef = useRef(0);
+  const maxReloads = 3;
+  const isSubmittingRef = useRef(false);
 
-  // Keep attemptIdRef in sync
   useEffect(() => {
-    attemptIdRef.current = attemptId
-  }, [attemptId])
+    attemptIdRef.current = attemptId;
+  }, [attemptId]);
 
-  // ═══════════════════════════════════════════════════════════════════════
-  // ✅ FIX: Sync counters from props when they change.
-  //    useState only uses the initial value on the FIRST render.
-  //    When resumeData loads asynchronously, initialTabSwitches and
-  //    initialFullscreenExits change from 0 to the real values, but
-  //    useState ignores the update. These useEffects fix that.
-  //
-  //    We use Math.max to never downgrade a counter — if sessionStorage
-  //    already restored a higher value, we keep it.
-  // ═══════════════════════════════════════════════════════════════════════
   useEffect(() => {
     if (initialTabSwitches > 0) {
-      setTabSwitches(prev => Math.max(prev, initialTabSwitches))
+      setTabSwitches((prev) => Math.max(prev, initialTabSwitches));
     }
-  }, [initialTabSwitches])
+  }, [initialTabSwitches]);
 
   useEffect(() => {
     if (initialFullscreenExits > 0) {
-      setFullscreenExits(prev => Math.max(prev, initialFullscreenExits))
+      setFullscreenExits((prev) => Math.max(prev, initialFullscreenExits));
     }
-  }, [initialFullscreenExits])
+  }, [initialFullscreenExits]);
 
-  // System event tracking with grace periods
-  const lastVisibilityChangeRef = useRef<number>(Date.now())
-  const visibilityTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const isSystemSleepRef = useRef(false)
-  const displayOffStartTimeRef = useRef<number | null>(null)
-  const lastUserActivityRef = useRef<number>(Date.now())
-  const isUserActiveRef = useRef(true)
-  const lastBlurTimeRef = useRef<number>(0)
-  const blurStartTimeRef = useRef<number>(0)
-  const isBlurCountingRef = useRef<boolean>(false)
-  const lastTabSwitchTimeRef = useRef<number>(0)
-  const lastFullscreenExitTimeRef = useRef<number>(0)
+  // System event tracking refs
+  const lastVisibilityChangeRef = useRef<number>(Date.now());
+  const visibilityTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isSystemSleepRef = useRef(false);
+  const displayOffStartTimeRef = useRef<number | null>(null);
+  const lastUserActivityRef = useRef<number>(Date.now());
+  const lastBlurTimeRef = useRef<number>(0);
+  const blurStartTimeRef = useRef<number>(0);
+  const isBlurCountingRef = useRef<boolean>(false);
+  const lastTabSwitchTimeRef = useRef<number>(0);
+  const lastFullscreenExitTimeRef = useRef<number>(0);
 
   // Grace periods and limits
-  const SYSTEM_EVENT_GRACE_PERIOD = 10000
-  const DISPLAY_OFF_GRACE_PERIOD = 30000
-  const NETWORK_WARNING_LIMIT = 5
-  const DISPLAY_OFF_LIMIT = 5
-  const BLUR_GRACE_PERIOD = 3000
-  const TAB_SWITCH_GRACE_PERIOD = 5000
-  const BLUR_DURATION_THRESHOLD = 2000
-  const INACTIVITY_THRESHOLD = 120000
-  const NETWORK_RECONNECT_GRACE = 60000
+  const SYSTEM_EVENT_GRACE_PERIOD = 10000;
+  const DISPLAY_OFF_GRACE_PERIOD = 30000;
+  const NETWORK_WARNING_LIMIT = 5;
+  const DISPLAY_OFF_LIMIT = 5;
+  const BLUR_GRACE_PERIOD = 3000;
+  const TAB_SWITCH_GRACE_PERIOD = 5000;
+  const BLUR_DURATION_THRESHOLD = 2000;
+  const INACTIVITY_THRESHOLD = 120000;
+  const NETWORK_RECONNECT_GRACE = 60000;
 
   const getStorageKey = useCallback(() => {
-    return `exam_security_${attemptIdRef.current || 'default'}`
-  }, [])
+    return `exam_security_${attemptIdRef.current || "default"}`;
+  }, []);
 
-  // Clear security session state on submit
   const clearSecurityStorage = useCallback(() => {
     try {
       if (attemptIdRef.current) {
-        sessionStorage.removeItem(getStorageKey())
+        sessionStorage.removeItem(getStorageKey());
       }
-      localStorage.removeItem('pending_exam_updates')
+      localStorage.removeItem("pending_exam_updates");
+      setPendingUpdatesCount(0);
     } catch (e) {
-      console.error('Failed to clear security storage:', e)
+      console.error("Failed to clear security storage:", e);
     }
-  }, [getStorageKey])
+  }, [getStorageKey]);
 
-  // ✅ Auto-save & submit on security violation
-  const autoSaveAndSubmit = useCallback(async (reason: string) => {
-    if (isSubmittingRef.current || examEndedRef.current) return
-    if (!attemptIdRef.current) return
+  const autoSaveAndSubmit = useCallback(
+    async (reason: string) => {
+      if (isSubmittingRef.current || examEndedRef.current || !attemptIdRef.current) return;
 
-    isSubmittingRef.current = true
-    examEndedRef.current = true
+      isSubmittingRef.current = true;
+      examEndedRef.current = true;
 
-    try {
-      console.log(`🔒 Security termination triggered: ${reason}`)
+      try {
+        let objectiveScore = 0;
+        let theoryScore = 0;
+        let correctCount = 0;
+        let incorrectCount = 0;
+        let unansweredCount = 0;
+        let totalMax = 0;
+        let hasTheoryQuestions = false;
 
-      let objectiveScore = 0
-      let theoryScore = 0
-      let correctCount = 0
-      let incorrectCount = 0
-      let unansweredCount = 0
-      let totalMax = 0
-      let hasTheoryQuestions = false
+        const objectiveAnswers: Record<string, string> = {};
+        const theoryAnswers: Record<string, string> = {};
 
-      const objectiveAnswers: Record<string, string> = {}
-      const theoryAnswers: Record<string, string> = {}
+        questions.forEach((q: any) => {
+          const answer = answers[q.id] || "";
+          const isTheory = q.type === "theory" || (q.sub_questions && q.sub_questions.length > 0);
+          const qPoints = Number(q.marks || q.points || (isTheory ? 10 : 1));
+          totalMax += qPoints;
 
-      questions.forEach((q: any) => {
-        const answer = answers[q.id] || ''
-        const isTheory = q.type === 'theory' || (q.sub_questions && q.sub_questions.length > 0)
-        const qPoints = Number(q.marks || q.points || (isTheory ? 10 : 1))
-        totalMax += qPoints
-
-        if (isTheory) {
-          hasTheoryQuestions = true
-          theoryAnswers[q.id] = answer
-          theoryScore += 0
-        } else {
-          objectiveAnswers[q.id] = answer
-          const correctAnswer = String(q.correct_answer || '').trim().toLowerCase()
-          const studentAnswer = String(answer).trim().toLowerCase()
-
-          if (studentAnswer) {
-            if (studentAnswer === correctAnswer) {
-              objectiveScore += qPoints
-              correctCount++
-            } else {
-              incorrectCount++
-            }
+          if (isTheory) {
+            hasTheoryQuestions = true;
+            theoryAnswers[q.id] = answer;
           } else {
-            unansweredCount++
+            objectiveAnswers[q.id] = answer;
+            const correctAnswer = String(q.correct_answer || "").trim().toLowerCase();
+            const studentAnswer = String(answer).trim().toLowerCase();
+
+            if (studentAnswer) {
+              if (studentAnswer === correctAnswer) {
+                objectiveScore += qPoints;
+                correctCount++;
+              } else {
+                incorrectCount++;
+              }
+            } else {
+              unansweredCount++;
+            }
+          }
+        });
+
+        const totalScore = objectiveScore + theoryScore;
+        const percentage = totalMax > 0 ? Math.round((totalScore / totalMax) * 100) : 0;
+        const finalStatus: "pending_theory" | "completed" = hasTheoryQuestions ? "pending_theory" : "completed";
+
+        const resultPayload: AutoSubmitResultPayload = {
+          attemptId: attemptIdRef.current,
+          objectiveScore,
+          theoryScore,
+          totalScore,
+          maxScore: totalMax,
+          percentage,
+          correctCount,
+          incorrectCount,
+          unansweredCount,
+          status: finalStatus,
+          isAutoSubmitted: true,
+          reason,
+          objectiveAnswers,
+          theoryAnswers,
+        };
+
+        const { error } = await supabase
+          .from("exam_attempts")
+          .update({
+            answers: objectiveAnswers,
+            theory_answers: theoryAnswers,
+            objective_score: objectiveScore,
+            theory_score: theoryScore,
+            total_score: totalScore,
+            percentage: percentage,
+            correct_count: correctCount,
+            incorrect_count: incorrectCount,
+            unanswered_count: unansweredCount,
+            status: finalStatus,
+            submitted_at: new Date().toISOString(),
+            is_auto_submitted: true,
+            auto_submit_reason: reason,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", attemptIdRef.current);
+
+        if (error) {
+          try {
+            const pending = JSON.parse(localStorage.getItem("pending_exam_submissions") || "[]");
+            pending.push({
+              attemptId: attemptIdRef.current,
+              answers,
+              reason,
+              timestamp: Date.now(),
+            });
+            localStorage.setItem("pending_exam_submissions", JSON.stringify(pending));
+          } catch (e) {
+            console.error("Failed to store pending submission:", e);
           }
         }
-      })
 
-      const totalScore = objectiveScore + theoryScore
-      const percentage = totalMax > 0 ? Math.round((totalScore / totalMax) * 100) : 0
-      const finalStatus: 'pending_theory' | 'completed' = hasTheoryQuestions ? 'pending_theory' : 'completed'
+        clearSecurityStorage();
 
-      const resultPayload: AutoSubmitResultPayload = {
-        attemptId: attemptIdRef.current,
-        objectiveScore,
-        theoryScore,
-        totalScore,
-        maxScore: totalMax,
-        percentage,
-        correctCount,
-        incorrectCount,
-        unansweredCount,
-        status: finalStatus,
-        isAutoSubmitted: true,
-        reason,
-        objectiveAnswers,
-        theoryAnswers,
-      }
-
-      const { error } = await supabase
-        .from('exam_attempts')
-        .update({
-          answers: objectiveAnswers,
-          theory_answers: theoryAnswers,
-          objective_score: objectiveScore,
-          theory_score: theoryScore,
-          total_score: totalScore,
-          percentage: percentage,
-          correct_count: correctCount,
-          incorrect_count: incorrectCount,
-          unanswered_count: unansweredCount,
-          status: finalStatus,
-          submitted_at: new Date().toISOString(),
-          is_auto_submitted: true,
-          auto_submit_reason: reason,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', attemptIdRef.current)
-
-      if (error) {
-        console.error('Auto-submit DB error:', error)
-        try {
-          const pending = JSON.parse(localStorage.getItem('pending_exam_submissions') || '[]')
-          pending.push({
-            attemptId: attemptIdRef.current,
-            answers,
-            reason,
-            timestamp: Date.now()
-          })
-          localStorage.setItem('pending_exam_submissions', JSON.stringify(pending))
-        } catch (e) {
-          console.error('Failed to store pending submission:', e)
+        if (onAutoSubmit) {
+          await onAutoSubmit(reason, resultPayload);
         }
-      } else {
-        console.log(`✅ Exam auto-submitted & terminated: ${reason}`)
+      } catch (error) {
+        console.error("Auto-submit error:", error);
+      } finally {
+        isSubmittingRef.current = false;
       }
+    },
+    [answers, questions, onAutoSubmit, examEndedRef, clearSecurityStorage]
+  );
 
-      clearSecurityStorage()
-
-      if (onAutoSubmit) {
-        await onAutoSubmit(reason, resultPayload)
-      }
-    } catch (error) {
-      console.error('Auto-submit error:', error)
-    } finally {
-      isSubmittingRef.current = false
-    }
-  }, [answers, questions, onAutoSubmit, examEndedRef, clearSecurityStorage])
-
-  // Save security state to sessionStorage
   const saveSecurityState = useCallback(() => {
-    if (!attemptIdRef.current || examEndedRef.current) return
+    if (!attemptIdRef.current || examEndedRef.current) return;
     try {
       const state: SecurityState = {
         tabSwitches,
@@ -295,545 +277,536 @@ export function useExamSecurity({
         reloadCount: reloadCountRef.current,
         lastReloadTime: Date.now(),
         timestamp: Date.now(),
-        isSystemSleeping: isSystemSleepRef.current
-      }
-      sessionStorage.setItem(getStorageKey(), JSON.stringify(state))
-    } catch (e) {
-      console.error('Failed to save security state:', e)
+        isSystemSleeping: isSystemSleepRef.current,
+      };
+      sessionStorage.setItem(getStorageKey(), JSON.stringify(state));
+    } catch {
+      // Ignore storage errors
     }
-  }, [tabSwitches, fullscreenExits, networkWarnings, displayOffCount, getStorageKey, examEndedRef])
+  }, [tabSwitches, fullscreenExits, networkWarnings, displayOffCount, getStorageKey, examEndedRef]);
 
-  // Restore state from sessionStorage
   const restoreSecurityState = useCallback(() => {
-    if (!attemptIdRef.current || examEndedRef.current) return
+    if (!attemptIdRef.current || examEndedRef.current) return;
     try {
-      const stored = sessionStorage.getItem(getStorageKey())
+      const stored = sessionStorage.getItem(getStorageKey());
       if (stored) {
-        const data: SecurityState = JSON.parse(stored)
-        const timeSinceLastReload = Date.now() - (data.lastReloadTime || 0)
+        const data: SecurityState = JSON.parse(stored);
+        const timeSinceLastReload = Date.now() - (data.lastReloadTime || 0);
 
         if (timeSinceLastReload < 300000) {
-          // ✅ FIX: Use Math.max to never downgrade counters below
-          //    what the props already provided from the DB.
-          setTabSwitches(prev => Math.max(prev, data.tabSwitches || 0, initialTabSwitches))
-          setFullscreenExits(prev => Math.max(prev, data.fullscreenExits || 0, initialFullscreenExits))
-          setNetworkWarnings(prev => Math.max(prev, data.networkWarnings || 0))
-          setDisplayOffCount(prev => Math.max(prev, data.displayOffCount || 0))
-          reloadCountRef.current = Math.max(reloadCountRef.current, data.reloadCount || 0)
-          isSystemSleepRef.current = data.isSystemSleeping || false
+          setTabSwitches((prev) => Math.max(prev, data.tabSwitches || 0, initialTabSwitches));
+          setFullscreenExits((prev) => Math.max(prev, data.fullscreenExits || 0, initialFullscreenExits));
+          setNetworkWarnings((prev) => Math.max(prev, data.networkWarnings || 0));
+          setDisplayOffCount((prev) => Math.max(prev, data.displayOffCount || 0));
+          reloadCountRef.current = Math.max(reloadCountRef.current, data.reloadCount || 0);
+          isSystemSleepRef.current = data.isSystemSleeping || false;
 
-          const effectiveTabSwitches = Math.max(data.tabSwitches || 0, initialTabSwitches)
-          const effectiveFullscreenExits = Math.max(data.fullscreenExits || 0, initialFullscreenExits)
+          const effectiveTabSwitches = Math.max(data.tabSwitches || 0, initialTabSwitches);
+          const effectiveFullscreenExits = Math.max(data.fullscreenExits || 0, initialFullscreenExits);
 
-          if (effectiveTabSwitches >= TAB_SWITCH_LIMIT ||
-              effectiveFullscreenExits >= FULLSCREEN_EXIT_LIMIT) {
-            autoSaveAndSubmit("Security limit reached before reload")
+          if (effectiveTabSwitches >= TAB_SWITCH_LIMIT || effectiveFullscreenExits >= FULLSCREEN_EXIT_LIMIT) {
+            void autoSaveAndSubmit("Security limit reached before reload");
           }
         } else {
-          sessionStorage.removeItem(getStorageKey())
+          sessionStorage.removeItem(getStorageKey());
         }
       }
-    } catch (e) {
-      console.error('Failed to restore security state:', e)
+    } catch {
+      // Ignore restore errors
     }
-  }, [getStorageKey, autoSaveAndSubmit, examEndedRef, initialTabSwitches, initialFullscreenExits])
+  }, [getStorageKey, autoSaveAndSubmit, examEndedRef, initialTabSwitches, initialFullscreenExits]);
 
-  // Restore on mount
   useEffect(() => {
     if (examStarted && !examEndedRef.current) {
-      restoreSecurityState()
+      restoreSecurityState();
     }
-  }, [examStarted, restoreSecurityState, examEndedRef])
+  }, [examStarted, restoreSecurityState, examEndedRef]);
 
-  const persistViolation = async (type: 'tab' | 'fullscreen' | 'network' | 'display', count: number) => {
-    if (!attemptIdRef.current || examEndedRef.current) return
+  const persistViolation = useCallback(
+    async (type: "tab" | "fullscreen" | "network" | "display", count: number) => {
+      if (!attemptIdRef.current || examEndedRef.current) return;
 
-    const maxRetries = 3
-    let retries = 0
+      const updateData =
+        type === "tab"
+          ? { tab_switches: count }
+          : type === "fullscreen"
+          ? { fullscreen_exits: count }
+          : type === "network"
+          ? { network_warnings: count }
+          : { display_off_count: count };
 
-    const updateData = type === 'tab'
-      ? { tab_switches: count }
-      : type === 'fullscreen'
-      ? { fullscreen_exits: count }
-      : type === 'network'
-      ? { network_warnings: count }
-      : { display_off_count: count }
-
-    while (retries < maxRetries) {
       try {
         const { error } = await supabase
-          .from('exam_attempts')
+          .from("exam_attempts")
           .update(updateData)
-          .eq('id', attemptIdRef.current)
+          .eq("id", attemptIdRef.current);
 
-        if (error) throw error
-
-        saveSecurityState()
-        return
-      } catch (e) {
-        retries++
-        console.error(`Failed to persist violation (attempt ${retries}/${maxRetries}):`, e)
-
-        if (retries === maxRetries) {
-          try {
-            const pendingUpdates: PendingUpdate[] = JSON.parse(localStorage.getItem('pending_exam_updates') || '[]')
-            pendingUpdates.push({
-              attemptId: attemptIdRef.current!,
-              type,
-              count,
-              timestamp: Date.now()
-            })
-            localStorage.setItem('pending_exam_updates', JSON.stringify(pendingUpdates))
-
-            toast.warning("Network issue - Security update saved locally")
-          } catch (err) {
-            console.error('Failed to store pending update:', err)
-          }
+        if (error) throw error;
+        saveSecurityState();
+      } catch {
+        try {
+          const pendingUpdates: PendingUpdate[] = JSON.parse(localStorage.getItem("pending_exam_updates") || "[]");
+          pendingUpdates.push({
+            attemptId: attemptIdRef.current!,
+            type,
+            count,
+            timestamp: Date.now(),
+          });
+          localStorage.setItem("pending_exam_updates", JSON.stringify(pendingUpdates));
+          setPendingUpdatesCount(pendingUpdates.length);
+          toast.warning("Network issue - Security update saved locally");
+        } catch {
+          // Ignore fallback storage error
         }
-
-        await new Promise(resolve => setTimeout(resolve, 1000 * Math.pow(2, retries)))
       }
-    }
-  }
+    },
+    [examEndedRef, saveSecurityState]
+  );
 
-  // Sync pending updates
   const syncPendingUpdates = useCallback(async () => {
     try {
-      const pending: PendingUpdate[] = JSON.parse(localStorage.getItem('pending_exam_updates') || '[]')
-      if (pending.length === 0) return
+      const pending: PendingUpdate[] = JSON.parse(localStorage.getItem("pending_exam_updates") || "[]");
+      if (pending.length === 0) return;
 
       for (const update of pending) {
         try {
-          const { error } = await supabase
-            .from('exam_attempts')
-            .update(
-              update.type === 'tab'
-                ? { tab_switches: update.count }
-                : update.type === 'fullscreen'
-                ? { fullscreen_exits: update.count }
-                : update.type === 'network'
-                ? { network_warnings: update.count }
-                : { display_off_count: update.count }
-            )
-            .eq('id', update.attemptId)
+          const updateData =
+            update.type === "tab"
+              ? { tab_switches: update.count }
+              : update.type === "fullscreen"
+              ? { fullscreen_exits: update.count }
+              : update.type === "network"
+              ? { network_warnings: update.count }
+              : { display_off_count: update.count };
 
-          if (error) throw error
-        } catch (e) {
-          console.error('Failed to sync update:', e)
+          await supabase.from("exam_attempts").update(updateData).eq("id", update.attemptId);
+        } catch {
+          // Ignore sync failure
         }
       }
 
-      localStorage.removeItem('pending_exam_updates')
-    } catch (e) {
-      console.error('Failed to sync pending updates:', e)
+      localStorage.removeItem("pending_exam_updates");
+      setPendingUpdatesCount(0);
+    } catch {
+      // Ignore
     }
-  }, [])
+  }, []);
 
-  // Trigger violation and execute auto-submit
-  const triggerViolation = useCallback((reason: string) => {
-    if (violationRef.current || examTerminated || examEndedRef.current) return
-    violationRef.current = true
+  const triggerViolation = useCallback(
+    (reason: string) => {
+      if (violationRef.current || examTerminated || examEndedRef.current) return;
+      violationRef.current = true;
 
-    setSecurityViolated(true)
-    setExamTerminated(true)
+      setSecurityViolated(true);
+      setExamTerminated(true);
 
-    toast.error(`SECURITY VIOLATION: ${reason} - Exam submitted automatically!`)
+      toast.error(`SECURITY VIOLATION: ${reason} - Exam submitted automatically!`);
 
-    autoSaveAndSubmit(`Security violation: ${reason}`).then(() => {
-      setTimeout(() => onViolation(), 300)
-    }).catch((err) => {
-      console.error('Failed autoSaveAndSubmit during violation:', err)
-      setTimeout(() => onViolation(), 300)
-    })
-  }, [onViolation, examTerminated, autoSaveAndSubmit, examEndedRef])
+      autoSaveAndSubmit(`Security violation: ${reason}`)
+        .then(() => {
+          setTimeout(() => onViolation(), 300);
+        })
+        .catch(() => {
+          setTimeout(() => onViolation(), 300);
+        });
+    },
+    [onViolation, examTerminated, autoSaveAndSubmit, examEndedRef]
+  );
 
-  const handleViolation = useCallback((reason: string) => {
-    triggerViolation(reason)
-  }, [triggerViolation])
+  const handleViolation = useCallback(
+    (reason: string) => {
+      triggerViolation(reason);
+    },
+    [triggerViolation]
+  );
 
   // --- System Sleep Detection ---
   useEffect(() => {
-    if (!examStarted || examEndedRef.current || examTerminated) return
+    if (!examStarted || examEndedRef.current || examTerminated) return;
 
     const handleVisibilityChange = () => {
-      const now = Date.now()
-      const timeSinceActivity = now - lastUserActivityRef.current
+      const now = Date.now();
+      const timeSinceActivity = now - lastUserActivityRef.current;
 
       if (document.hidden) {
-        lastVisibilityChangeRef.current = now
-        displayOffStartTimeRef.current = now
+        lastVisibilityChangeRef.current = now;
+        displayOffStartTimeRef.current = now;
 
         if (timeSinceActivity > INACTIVITY_THRESHOLD) {
           if (visibilityTimeoutRef.current) {
-            clearTimeout(visibilityTimeoutRef.current)
+            clearTimeout(visibilityTimeoutRef.current);
           }
 
           visibilityTimeoutRef.current = setTimeout(() => {
             if (document.hidden && !examEndedRef.current && !examTerminated) {
-              const stillInactive = Date.now() - lastUserActivityRef.current > INACTIVITY_THRESHOLD
+              const stillInactive = Date.now() - lastUserActivityRef.current > INACTIVITY_THRESHOLD;
               if (stillInactive) {
-                isSystemSleepRef.current = true
-                setIsSystemSleeping(true)
+                isSystemSleepRef.current = true;
+                setIsSystemSleeping(true);
 
-                const sleepDuration = Date.now() - (displayOffStartTimeRef.current || now)
+                const sleepDuration = Date.now() - (displayOffStartTimeRef.current || now);
                 if (sleepDuration > DISPLAY_OFF_GRACE_PERIOD) {
-                  setDisplayOffCount(prev => {
-                    const n = prev + 1
-                    persistViolation('display', n)
+                  setDisplayOffCount((prev) => {
+                    const n = prev + 1;
+                    void persistViolation("display", n);
                     if (n >= DISPLAY_OFF_LIMIT) {
-                      handleViolation("Excessive system sleep/displays off detected")
+                      handleViolation("Excessive system sleep/displays off detected");
                     }
-                    return n
-                  })
+                    return n;
+                  });
                 }
               }
             }
-          }, SYSTEM_EVENT_GRACE_PERIOD)
+          }, SYSTEM_EVENT_GRACE_PERIOD);
         }
       } else {
         if (visibilityTimeoutRef.current) {
-          clearTimeout(visibilityTimeoutRef.current)
-          visibilityTimeoutRef.current = null
+          clearTimeout(visibilityTimeoutRef.current);
+          visibilityTimeoutRef.current = null;
         }
 
         if (displayOffStartTimeRef.current) {
-          const sleepDuration = now - displayOffStartTimeRef.current
-          displayOffStartTimeRef.current = null
+          const sleepDuration = now - displayOffStartTimeRef.current;
+          displayOffStartTimeRef.current = null;
 
           if (isSystemSleepRef.current && sleepDuration > 5000) {
-            isSystemSleepRef.current = false
-            setIsSystemSleeping(false)
+            isSystemSleepRef.current = false;
+            setIsSystemSleeping(false);
           }
         }
 
-        lastVisibilityChangeRef.current = now
+        lastVisibilityChangeRef.current = now;
         if (isSystemSleepRef.current) {
-          isSystemSleepRef.current = false
-          setIsSystemSleeping(false)
+          isSystemSleepRef.current = false;
+          setIsSystemSleeping(false);
         }
       }
-    }
+    };
 
-    document.addEventListener("visibilitychange", handleVisibilityChange)
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange)
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (visibilityTimeoutRef.current) {
-        clearTimeout(visibilityTimeoutRef.current)
+        clearTimeout(visibilityTimeoutRef.current);
       }
-    }
-  }, [examStarted, examTerminated, examEndedRef, persistViolation, handleViolation])
+    };
+  }, [examStarted, examTerminated, examEndedRef, persistViolation, handleViolation]);
 
   // --- User Activity Detection ---
   useEffect(() => {
-    if (!examStarted || examEndedRef.current || examTerminated) return
+    if (!examStarted || examEndedRef.current || examTerminated) return;
 
     const handleUserActivity = () => {
-      lastUserActivityRef.current = Date.now()
-      isUserActiveRef.current = true
-
+      lastUserActivityRef.current = Date.now();
       if (isSystemSleepRef.current) {
-        isSystemSleepRef.current = false
-        setIsSystemSleeping(false)
+        isSystemSleepRef.current = false;
+        setIsSystemSleeping(false);
       }
-    }
+    };
 
-    const activityEvents = ['mousedown', 'keydown', 'touchstart', 'scroll', 'click', 'mousemove']
-    activityEvents.forEach(event => {
-      document.addEventListener(event, handleUserActivity, { passive: true })
-    })
+    const activityEvents = ["mousedown", "keydown", "touchstart", "scroll", "click"];
+    activityEvents.forEach((event) => {
+      document.addEventListener(event, handleUserActivity, { passive: true });
+    });
 
     return () => {
-      activityEvents.forEach(event => {
-        document.removeEventListener(event, handleUserActivity)
-      })
-    }
-  }, [examStarted, examTerminated, examEndedRef])
+      activityEvents.forEach((event) => {
+        document.removeEventListener(event, handleUserActivity);
+      });
+    };
+  }, [examStarted, examTerminated, examEndedRef]);
 
   // --- Screen Sleep/Wake Detection ---
   useEffect(() => {
-    if (!examStarted || examEndedRef.current || examTerminated) return
+    if (!examStarted || examEndedRef.current || examTerminated) return;
 
     const handleFocus = () => {
       if (isSystemSleepRef.current) {
-        isSystemSleepRef.current = false
-        setIsSystemSleeping(false)
+        isSystemSleepRef.current = false;
+        setIsSystemSleeping(false);
       }
-      isBlurCountingRef.current = false
-      blurStartTimeRef.current = 0
-    }
+      isBlurCountingRef.current = false;
+      blurStartTimeRef.current = 0;
+    };
 
-    window.addEventListener('focus', handleFocus)
-    return () => window.removeEventListener('focus', handleFocus)
-  }, [examStarted, examTerminated, examEndedRef])
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [examStarted, examTerminated, examEndedRef]);
 
   // --- Network Status Monitoring ---
   useEffect(() => {
-    if (!examStarted || examEndedRef.current || examTerminated) return
+    if (!examStarted || examEndedRef.current || examTerminated) return;
 
-    let reconnectTimeout: NodeJS.Timeout | null = null
+    let reconnectTimeout: NodeJS.Timeout | null = null;
 
     const handleOnline = async () => {
-      setIsOnline(true)
-      toast.success("Network connection restored")
+      setIsOnline(true);
+      toast.success("Network connection restored");
 
       if (reconnectTimeout) {
-        clearTimeout(reconnectTimeout)
-        reconnectTimeout = null
+        clearTimeout(reconnectTimeout);
+        reconnectTimeout = null;
       }
 
-      await syncPendingUpdates()
-    }
+      await syncPendingUpdates();
+    };
 
     const handleOffline = () => {
-      setIsOnline(false)
-      const now = Date.now()
+      setIsOnline(false);
+      const now = Date.now();
 
-      if (now - lastNetworkWarningRef.current < 30000) return
-      lastNetworkWarningRef.current = now
+      if (now - lastNetworkWarningRef.current < 30000) return;
+      lastNetworkWarningRef.current = now;
 
-      setNetworkWarnings(prev => {
-        const n = prev + 1
-        persistViolation('network', n)
+      setNetworkWarnings((prev) => {
+        const n = prev + 1;
+        void persistViolation("network", n);
 
         if (n === 1) {
-          toast.warning("Network connection lost! Please check your internet")
+          toast.warning("Network connection lost! Please check your internet");
         } else if (n >= NETWORK_WARNING_LIMIT) {
           if (reconnectTimeout) {
-            clearTimeout(reconnectTimeout)
+            clearTimeout(reconnectTimeout);
           }
           reconnectTimeout = setTimeout(() => {
             if (!navigator.onLine) {
-              handleViolation("Extended network interruption detected")
+              handleViolation("Extended network interruption detected");
             }
-          }, NETWORK_RECONNECT_GRACE)
+          }, NETWORK_RECONNECT_GRACE);
         }
-        return n
-      })
-    }
+        return n;
+      });
+    };
 
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
 
     return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
       if (reconnectTimeout) {
-        clearTimeout(reconnectTimeout)
+        clearTimeout(reconnectTimeout);
       }
-    }
-  }, [examStarted, examTerminated, examEndedRef, syncPendingUpdates, persistViolation, handleViolation])
+    };
+  }, [examStarted, examTerminated, examEndedRef, syncPendingUpdates, persistViolation, handleViolation]);
 
   // --- Page Reload Handling ---
   useEffect(() => {
-    if (!examStarted || examEndedRef.current || examTerminated) return
+    if (!examStarted || examEndedRef.current || examTerminated) return;
 
-    const handlePageLoad = () => {
-      const now = Date.now()
-      const isUserReload = typeof performance !== 'undefined' && performance?.navigation?.type === 1
+    const navEntries = typeof performance !== "undefined" ? performance.getEntriesByType("navigation") : [];
+    const isUserReload = navEntries.length > 0 && (navEntries[0] as PerformanceNavigationTiming).type === "reload";
 
-      if (isUserReload) {
-        reloadCountRef.current++
-        if (reloadCountRef.current <= maxReloads) {
-          toast.warning(`Page reload (${reloadCountRef.current}/${maxReloads}) - Avoid refreshing`)
-        }
-
-        if (reloadCountRef.current >= maxReloads) {
-          handleViolation("Excessive page reloads detected")
-        }
+    if (isUserReload) {
+      reloadCountRef.current++;
+      if (reloadCountRef.current <= maxReloads) {
+        toast.warning(`Page reload (${reloadCountRef.current}/${maxReloads}) - Avoid refreshing`);
       }
 
-      saveSecurityState()
+      if (reloadCountRef.current >= maxReloads) {
+        handleViolation("Excessive page reloads detected");
+      }
     }
+
+    saveSecurityState();
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (isSystemSleepRef.current || examEndedRef.current || examTerminated) return
+      if (isSystemSleepRef.current || examEndedRef.current || examTerminated) return;
+      saveSecurityState();
+      e.preventDefault();
+      e.returnValue = "You have an exam in progress! Are you sure you want to leave?";
+      return e.returnValue;
+    };
 
-      saveSecurityState()
-      e.preventDefault()
-      e.returnValue = "You have an exam in progress! Are you sure you want to leave?"
-      return e.returnValue
-    }
-
-    window.addEventListener('load', handlePageLoad)
-    window.addEventListener('beforeunload', handleBeforeUnload)
-
+    window.addEventListener("beforeunload", handleBeforeUnload);
     return () => {
-      window.removeEventListener('load', handlePageLoad)
-      window.removeEventListener('beforeunload', handleBeforeUnload)
-    }
-  }, [examStarted, examTerminated, examEndedRef, saveSecurityState, handleViolation])
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [examStarted, examTerminated, examEndedRef, saveSecurityState, handleViolation]);
 
   // --- Tab Switch Detection ---
   useEffect(() => {
-    if (!examStarted || examEndedRef.current || examTerminated) return
+    if (!examStarted || examEndedRef.current || examTerminated) return;
 
-    const h = () => {
-      if (isSystemSleepRef.current) return
+    const handleVisibility = () => {
+      if (isSystemSleepRef.current) return;
 
       if (document.hidden && !examEndedRef.current && !examTerminated) {
-        const now = Date.now()
-        if (now - lastTabSwitchTimeRef.current < TAB_SWITCH_GRACE_PERIOD) return
-        lastTabSwitchTimeRef.current = now
+        const now = Date.now();
+        if (now - lastTabSwitchTimeRef.current < TAB_SWITCH_GRACE_PERIOD) return;
+        lastTabSwitchTimeRef.current = now;
 
-        setTabSwitches(prev => {
-          const n = prev + 1
-          persistViolation('tab', n)
-          if (n === 1) toast.warning(`Tab switch! (${n}/${TAB_SWITCH_LIMIT})`)
-          else if (n === 2) toast.error(`Final warning! (${n}/${TAB_SWITCH_LIMIT})`)
-          else if (n >= TAB_SWITCH_LIMIT) handleViolation("Tab switch limit exceeded")
-          return n
-        })
+        setTabSwitches((prev) => {
+          const n = prev + 1;
+          void persistViolation("tab", n);
+          if (n === 1) toast.warning(`Tab switch! (${n}/${TAB_SWITCH_LIMIT})`);
+          else if (n === 2) toast.error(`Final warning! (${n}/${TAB_SWITCH_LIMIT})`);
+          else if (n >= TAB_SWITCH_LIMIT) handleViolation("Tab switch limit exceeded");
+          return n;
+        });
       }
-    }
-    document.addEventListener("visibilitychange", h)
-    return () => document.removeEventListener("visibilitychange", h)
-  }, [examStarted, examTerminated, examEndedRef, persistViolation, handleViolation])
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [examStarted, examTerminated, examEndedRef, persistViolation, handleViolation]);
 
   // --- Fullscreen Detection ---
   useEffect(() => {
-    if (!examStarted || examEndedRef.current || examTerminated) return
+    if (!examStarted || examEndedRef.current || examTerminated) return;
 
-    const h = () => {
-      const fs = !!(document.fullscreenElement || (document as any).webkitFullscreenElement)
-      setFullscreen(fs)
+    const handleFullscreen = () => {
+      const fs = !!(document.fullscreenElement || (document as any).webkitFullscreenElement);
+      setFullscreen(fs);
 
-      if (isSystemSleepRef.current) return
+      if (isSystemSleepRef.current) return;
 
       if (!fs && !examEndedRef.current && !examTerminated) {
-        const now = Date.now()
-        if (now - lastFullscreenExitTimeRef.current < 5000) return
-        lastFullscreenExitTimeRef.current = now
+        const now = Date.now();
+        if (now - lastFullscreenExitTimeRef.current < 5000) return;
+        lastFullscreenExitTimeRef.current = now;
 
-        setFullscreenExits(prev => {
-          const n = prev + 1
-          persistViolation('fullscreen', n)
+        setFullscreenExits((prev) => {
+          const n = prev + 1;
+          void persistViolation("fullscreen", n);
           if (n === 1) {
-            toast.warning(`Fullscreen exit! (${n}/${FULLSCREEN_EXIT_LIMIT})`)
-            setShowFullscreenPrompt(true)
+            toast.warning(`Fullscreen exit! (${n}/${FULLSCREEN_EXIT_LIMIT})`);
+            setShowFullscreenPrompt(true);
+          } else if (n === 2) {
+            toast.error(`Final warning! (${n}/${FULLSCREEN_EXIT_LIMIT})`);
+            setShowFullscreenPrompt(true);
+          } else if (n >= FULLSCREEN_EXIT_LIMIT) {
+            handleViolation("Fullscreen exit limit exceeded");
           }
-          else if (n === 2) {
-            toast.error(`Final warning! (${n}/${FULLSCREEN_EXIT_LIMIT})`)
-            setShowFullscreenPrompt(true)
-          }
-          else if (n >= FULLSCREEN_EXIT_LIMIT) handleViolation("Fullscreen exit limit exceeded")
-          return n
-        })
+          return n;
+        });
       }
-    }
-    document.addEventListener("fullscreenchange", h)
-    document.addEventListener("webkitfullscreenchange", h)
+    };
+
+    document.addEventListener("fullscreenchange", handleFullscreen);
+    document.addEventListener("webkitfullscreenchange", handleFullscreen);
     return () => {
-      document.removeEventListener("fullscreenchange", h)
-      document.removeEventListener("webkitfullscreenchange", h)
-    }
-  }, [examStarted, examTerminated, examEndedRef, persistViolation, handleViolation])
+      document.removeEventListener("fullscreenchange", handleFullscreen);
+      document.removeEventListener("webkitfullscreenchange", handleFullscreen);
+    };
+  }, [examStarted, examTerminated, examEndedRef, persistViolation, handleViolation]);
 
-  // --- Window Blur Detection ---
+  // --- Window Blur Detection (No memory leaks) ---
   useEffect(() => {
-    if (!examStarted || examEndedRef.current || examTerminated) return
+    if (!examStarted || examEndedRef.current || examTerminated) return;
 
-    const h = () => {
-      if (examEndedRef.current || examTerminated || isSystemSleepRef.current) return
+    const handleBlur = () => {
+      if (examEndedRef.current || examTerminated || isSystemSleepRef.current) return;
 
-      const now = Date.now()
-      if (now - lastBlurTimeRef.current < BLUR_GRACE_PERIOD) return
+      const now = Date.now();
+      if (now - lastBlurTimeRef.current < BLUR_GRACE_PERIOD) return;
 
-      lastBlurTimeRef.current = now
-      blurStartTimeRef.current = now
-      isBlurCountingRef.current = true
+      lastBlurTimeRef.current = now;
+      blurStartTimeRef.current = now;
+      isBlurCountingRef.current = true;
 
-      setTimeout(() => {
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+      }
+
+      blurTimeoutRef.current = setTimeout(() => {
         if (document.hidden && isBlurCountingRef.current && !examEndedRef.current) {
-          const blurDuration = Date.now() - blurStartTimeRef.current
+          const blurDuration = Date.now() - blurStartTimeRef.current;
           if (blurDuration > BLUR_DURATION_THRESHOLD) {
-            blurCountRef.current++
+            blurCountRef.current++;
 
             if (blurCountRef.current >= 3) {
-              handleViolation("Window focus lost multiple times")
+              handleViolation("Window focus lost multiple times");
             } else if (blurCountRef.current === 1) {
-              toast.warning("Window lost focus! Do not leave the exam")
+              toast.warning("Window lost focus! Do not leave the exam");
             } else if (blurCountRef.current === 2) {
-              toast.error("Final warning! Window focus lost again")
+              toast.error("Final warning! Window focus lost again");
             }
           }
-          isBlurCountingRef.current = false
+          isBlurCountingRef.current = false;
         }
-      }, BLUR_DURATION_THRESHOLD + 100)
-    }
+      }, BLUR_DURATION_THRESHOLD + 100);
+    };
 
-    window.addEventListener("blur", h)
+    window.addEventListener("blur", handleBlur);
     return () => {
-      window.removeEventListener("blur", h)
-      isBlurCountingRef.current = false
-    }
-  }, [examStarted, examTerminated, examEndedRef, handleViolation])
+      window.removeEventListener("blur", handleBlur);
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+        blurTimeoutRef.current = null;
+      }
+      isBlurCountingRef.current = false;
+    };
+  }, [examStarted, examTerminated, examEndedRef, handleViolation]);
 
   // --- Keyboard Shortcuts Blocked ---
   useEffect(() => {
-    if (!examStarted || examTerminated || examEndedRef.current) return
+    if (!examStarted || examTerminated || examEndedRef.current) return;
 
     const keydown = (e: KeyboardEvent) => {
-      if (isSystemSleepRef.current) return
+      if (isSystemSleepRef.current) return;
 
-      const blockedKeys = ['F5', 'F12', 'F11']
-      const blockedCtrlKeys = ['c', 'v', 'x', 'p', 'a', 'r', 'w', 't', 'n', 'u', 'i']
+      const blockedKeys = ["F5", "F12", "F11"];
+      const blockedCtrlKeys = ["c", "v", "x", "p", "a", "r", "w", "t", "n", "u", "i"];
 
       if (blockedKeys.includes(e.key)) {
-        e.preventDefault()
-        toast.warning("Refresh blocked during exam")
-        return
+        e.preventDefault();
+        toast.warning("Refresh blocked during exam");
+        return;
       }
 
       if (e.ctrlKey && blockedCtrlKeys.includes(e.key.toLowerCase())) {
-        e.preventDefault()
-        toast.warning("Keyboard shortcut blocked")
-        return
+        e.preventDefault();
+        toast.warning("Keyboard shortcut blocked");
+        return;
       }
 
-      if (e.altKey && e.key === 'Tab') {
-        e.preventDefault()
-        toast.warning("Alt+Tab blocked during exam")
-        return
+      if (e.altKey && e.key === "Tab") {
+        e.preventDefault();
+        toast.warning("Alt+Tab blocked during exam");
+        return;
       }
-    }
+    };
 
-    document.addEventListener("keydown", keydown, true)
-    return () => document.removeEventListener("keydown", keydown, true)
-  }, [examStarted, examTerminated, examEndedRef])
+    document.addEventListener("keydown", keydown, true);
+    return () => document.removeEventListener("keydown", keydown, true);
+  }, [examStarted, examTerminated, examEndedRef]);
 
   // --- Context Menu Blocked ---
   useEffect(() => {
-    if (!examStarted || examTerminated || examEndedRef.current) return
+    if (!examStarted || examTerminated || examEndedRef.current) return;
     const prevent = (e: Event) => {
-      if (isSystemSleepRef.current) return
-      e.preventDefault()
-    }
-    document.addEventListener("contextmenu", prevent, true)
-    return () => document.removeEventListener("contextmenu", prevent, true)
-  }, [examStarted, examTerminated, examEndedRef])
+      if (isSystemSleepRef.current) return;
+      e.preventDefault();
+    };
+    document.addEventListener("contextmenu", prevent, true);
+    return () => document.removeEventListener("contextmenu", prevent, true);
+  }, [examStarted, examTerminated, examEndedRef]);
 
   const enterFullscreen = useCallback(async () => {
     try {
-      const elem = document.documentElement
-      if (elem.requestFullscreen) await elem.requestFullscreen()
-      else if ((elem as any).webkitRequestFullscreen) await (elem as any).webkitRequestFullscreen()
-      setFullscreen(true)
-      setShowFullscreenPrompt(false)
-      toast.success("Fullscreen mode active")
-    } catch (e) {
-      toast.error("Failed to enter fullscreen mode")
+      const elem = document.documentElement;
+      if (elem.requestFullscreen) await elem.requestFullscreen();
+      else if ((elem as any).webkitRequestFullscreen) await (elem as any).webkitRequestFullscreen();
+      setFullscreen(true);
+      setShowFullscreenPrompt(false);
+      toast.success("Fullscreen mode active");
+    } catch {
+      toast.error("Failed to enter fullscreen mode");
     }
-  }, [])
+  }, []);
 
-  // Clean up stored state on exam end or termination
   useEffect(() => {
-    if (examEndedRef.current || examTerminated) {
-      clearSecurityStorage()
+    if (examTerminated) {
+      clearSecurityStorage();
       if (visibilityTimeoutRef.current) {
-        clearTimeout(visibilityTimeoutRef.current)
+        clearTimeout(visibilityTimeoutRef.current);
+      }
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
       }
     }
-  }, [examEndedRef.current, examTerminated, clearSecurityStorage])
+  }, [examTerminated, clearSecurityStorage]);
 
   return {
     tabSwitches,
@@ -849,13 +822,6 @@ export function useExamSecurity({
     networkWarnings,
     isSystemSleeping,
     displayOffCount,
-    pendingUpdates: (() => {
-      try {
-        const pending: PendingUpdate[] = JSON.parse(localStorage.getItem('pending_exam_updates') || '[]')
-        return pending.length
-      } catch {
-        return 0
-      }
-    })()
-  }
+    pendingUpdates: pendingUpdatesCount,
+  };
 }

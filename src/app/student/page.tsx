@@ -1,4 +1,4 @@
-// src/app/student/page.tsx - FIXED: Accurate CA + Objective + Theory Averaging
+// src/app/student/page.tsx - OPTIMIZED: Cached + Selective queries + Polling removed
 'use client'
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
@@ -100,29 +100,38 @@ const DEFAULT_STATS: DashboardStats = {
 const cachedHeaderUser = getCachedHeaderUser()
 
 // ============================================
-// DYNAMIC TERM FETCHING
+// DYNAMIC TERM FETCHING (CACHED IN SESSIONSTORAGE)
 // ============================================
 async function fetchCurrentTermAndSession(): Promise<{ term: string; session: string }> {
   try {
-    const { data: termData, error: termError } = await supabase
+    const cached = typeof window !== 'undefined' ? sessionStorage.getItem('cached_term_session') : null
+    if (cached) {
+      try { return JSON.parse(cached) } catch {}
+    }
+
+    const { data: termData } = await supabase
       .from('terms')
       .select('term_code, session_year')
       .eq('is_current', true)
-      .single()
+      .maybeSingle()
 
-    if (!termError && termData) {
-      return { term: termData.term_code, session: termData.session_year }
+    if (termData?.term_code && termData?.session_year) {
+      const result = { term: termData.term_code, session: termData.session_year }
+      sessionStorage.setItem('cached_term_session', JSON.stringify(result))
+      return result
     }
 
-    const { data: settings, error: settingsError } = await supabase
+    const { data: settings } = await supabase
       .from('school_settings')
       .select('current_term, current_session')
       .order('created_at', { ascending: false })
       .limit(1)
-      .single()
+      .maybeSingle()
 
-    if (!settingsError && settings?.current_term && settings?.current_session) {
-      return { term: settings.current_term, session: settings.current_session }
+    if (settings?.current_term && settings?.current_session) {
+      const result = { term: settings.current_term, session: settings.current_session }
+      sessionStorage.setItem('cached_term_session', JSON.stringify(result))
+      return result
     }
     return { term: '', session: '' }
   } catch (error) {
@@ -131,7 +140,7 @@ async function fetchCurrentTermAndSession(): Promise<{ term: string; session: st
 }
 
 // ============================================
-// PUBLISHED EXAMS
+// PUBLISHED EXAMS (COLUMNS RESTRICTED)
 // ============================================
 async function fetchPublishedExams(
   userClass: string,
@@ -141,17 +150,18 @@ async function fetchPublishedExams(
 ): Promise<any[]> {
   const { data, error } = await supabase
     .from('exams')
-    .select('*')
+    .select('id, title, subject, class, target_audience, is_archived, term, session_year, status, is_active, objective_max, theory_max')
     .eq('status', 'published')
     .eq('is_active', true)
     .eq('session_year', session)
     .order('created_at', { ascending: false })
+    .limit(50)
 
-  if (error) return []
+  if (error || !data) return []
 
   const studentDept = (deptOf(userClass) || department || '').toLowerCase()
 
-  return (data || []).filter((e: any) => {
+  return data.filter((e: any) => {
     if (e.is_archived === true) return false
     if (normTerm(e.term) !== normTerm(term)) return false
     if (normYear(e.class) !== normYear(userClass)) return false
@@ -181,7 +191,7 @@ async function buildDashboardData(params: {
     .from('profiles')
     .select('is_active')
     .eq('id', userId)
-    .single()
+    .maybeSingle()
 
   const isUserActive = myProfile?.is_active !== false
 
@@ -193,64 +203,65 @@ async function buildDashboardData(params: {
   let notes: any[] = []
 
   if (isUserActive) {
-    const { data: classmatesData } = await supabase
-      .from('profiles')
-      .select('id, full_name, email, photo_url, class, department, first_name, last_name, display_name, vin_id')
-      .eq('role', 'student')
-      .eq('is_active', true)
-      .neq('id', userId)
-      .ilike('class', `%${userYear}%`)
+    const [classmatesRes, assignmentsRes, notesRes, fetchedExams] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, full_name, email, photo_url, class, department, vin_id')
+        .eq('role', 'student')
+        .eq('is_active', true)
+        .neq('id', userId)
+        .ilike('class', `%${userYear}%`)
+        .limit(40),
+      supabase
+        .from('assignments')
+        .select('id, title, subject, class, classes, status, due_date, total_points, created_at')
+        .eq('status', 'published')
+        .or(`classes.cs.{${userClass}},class.eq.${userClass}`)
+        .order('created_at', { ascending: false })
+        .limit(10),
+      supabase
+        .from('notes')
+        .select('id, title, subject, class, created_at')
+        .eq('class', userClass)
+        .order('created_at', { ascending: false })
+        .limit(10),
+      fetchPublishedExams(userClass, department, term, session)
+    ])
 
-    classmates = classmatesData || []
-    exams = await fetchPublishedExams(userClass, department, term, session)
-
-    const { data: assignmentsData } = await supabase
-      .from('assignments')
-      .select('*')
-      .eq('status', 'published')
-      .or(`classes.cs.{${userClass}},class.eq.${userClass}`)
-      .order('created_at', { ascending: false })
-      .limit(10)
-
-    assignments = assignmentsData || []
-
-    const { data: notesData } = await supabase
-      .from('notes')
-      .select('*')
-      .eq('class', userClass)
-      .order('created_at', { ascending: false })
-      .limit(10)
-
-    notes = notesData || []
+    classmates = classmatesRes.data || []
+    assignments = assignmentsRes.data || []
+    notes = notesRes.data || []
+    exams = fetchedExams || []
   }
 
-  const { data: attemptsData } = await supabase
-    .from('exam_attempts')
-    .select('*')
-    .eq('student_id', userId)
-    .eq('term', term)
-    .eq('session_year', session)
-    .order('created_at', { ascending: false })
+  const [attemptsRes, caScoresRes, progressRes] = await Promise.all([
+    supabase
+      .from('exam_attempts')
+      .select('id, exam_id, status, objective_score, theory_score, objective_total, theory_total, percentage, created_at')
+      .eq('student_id', userId)
+      .eq('term', term)
+      .eq('session_year', session)
+      .order('created_at', { ascending: false })
+      .limit(50),
+    supabase
+      .from('ca_scores')
+      .select('id, exam_id, subject, ca1_score, ca2_score')
+      .eq('student_id', userId)
+      .eq('term', term)
+      .eq('academic_year', session)
+      .limit(50),
+    supabase
+      .from('student_term_progress')
+      .select('student_id, term, session_year, total_subjects')
+      .eq('student_id', userId)
+      .eq('term', term)
+      .eq('session_year', session)
+      .maybeSingle()
+  ])
 
-  const { data: caScoresData } = await supabase
-    .from('ca_scores')
-    .select('*')
-    .eq('student_id', userId)
-    .eq('term', term)
-    .eq('academic_year', session)
-    .order('created_at', { ascending: false })
-
-  const { data: progressData } = await supabase
-    .from('student_term_progress')
-    .select('*')
-    .eq('student_id', userId)
-    .eq('term', term)
-    .eq('session_year', session)
-    .maybeSingle()
-
-  const attempts = attemptsData || []
-  const caScores = caScoresData || []
-  const progress = progressData
+  const attempts = attemptsRes.data || []
+  const caScores = caScoresRes.data || []
+  const progress = progressRes.data
 
   const caScoresMap: Record<string, any> = {}
   caScores.forEach((ca: any) => { if (ca.exam_id) caScoresMap[ca.exam_id] = ca })
@@ -262,7 +273,7 @@ async function buildDashboardData(params: {
     const { data: examDetails } = await supabase
       .from('exams')
       .select('id, title, subject, objective_max, theory_max')
-      .in('id', examIds.slice(0, 50))
+      .in('id', examIds.slice(0, 30))
     examDetails?.forEach((e: any) => { examMap[e.id] = e })
   }
 
@@ -286,7 +297,6 @@ async function buildDashboardData(params: {
 
   const pendingTheoryCount = enrichedAttempts.filter((a: any) => a.status === 'pending_theory').length
 
-  // 🛠️ THE FIX: FORCE CA1 + CA2 MATH
   let totalPct = 0, passedCount = 0, failedCount = 0
 
   allSubmitted.forEach((a: any) => {
@@ -295,7 +305,6 @@ async function buildDashboardData(params: {
     const objScore = Number(a.objective_score) || 0
     const thyScore = Number(a.theory_score) || 0
     
-    // FORCE CA Math: Add CA1 + CA2 directly (Ignore total_score entirely)
     const ca1 = Number(a.ca_score?.ca1_score) || 0
     const ca2 = Number(a.ca_score?.ca2_score) || 0
     const caTotal = ca1 + ca2
@@ -499,16 +508,6 @@ function StudentDashboardContent() {
       }, LOADING_TIMEOUT_MS)
 
       try {
-        const oldCache = localStorage.getItem('student_dashboard_cache')
-        if (oldCache) {
-          try {
-            const parsed = JSON.parse(oldCache)
-            if (parsed.termProgress?.term !== currentTerm || parsed.termProgress?.session_year !== currentSession) {
-              localStorage.removeItem('student_dashboard_cache')
-            }
-          } catch (e) { localStorage.removeItem('student_dashboard_cache') }
-        }
-
         const { data, isActive } = await buildDashboardData({
           userId: contextUser.id,
           userClass: contextUser.class || '',
@@ -553,14 +552,12 @@ function StudentDashboardContent() {
     window.location.reload()
   }
 
+  // MANUAL REFRESH ONLY - Aggressive polling interval removed!
   const handleBackgroundRefresh = useCallback(async () => {
     if (!isAuthenticated || !contextUser?.id || refreshing || isLoadingTerm) return
     if (!currentTerm || !currentSession) return
 
     setRefreshing(true)
-    // 🛠️ Clear cache on background refresh so it always gets fresh DB data
-    localStorage.removeItem('student_dashboard_cache')
-
     try {
       const { data, isActive } = await buildDashboardData({
         userId: contextUser.id,
@@ -576,18 +573,11 @@ function StudentDashboardContent() {
       setDashboardData(data)
       localStorage.setItem('student_dashboard_cache', JSON.stringify(data))
     } catch (error) {
-      console.error('Background refresh failed:', error)
+      console.error('Refresh failed:', error)
     } finally {
       setRefreshing(false)
     }
   }, [contextUser, isAuthenticated, refreshing, currentTerm, currentSession, isLoadingTerm])
-
-  useEffect(() => {
-    if (!isAuthenticated || !contextUser || isLoadingTerm) return
-    if (!currentTerm || !currentSession) return
-    const interval = setInterval(() => handleBackgroundRefresh(), 30000)
-    return () => clearInterval(interval)
-  }, [isAuthenticated, contextUser, handleBackgroundRefresh, isLoadingTerm, currentTerm, currentSession])
 
   const dashboardMetrics = useMemo(() => {
     const completedExams = stats.completedExams || 0

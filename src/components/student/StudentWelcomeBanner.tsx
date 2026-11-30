@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { 
@@ -48,7 +48,6 @@ const STORAGE_KEY = 'student_session_start'
 const getSubjectCountByClassLevel = (className: string): number => {
   if (!className) return 0
   const normalizedClass = className.trim().toUpperCase().replace(/\s/g, '')
-  // 👇 UPDATED to 18
   if (normalizedClass.includes('JSS1') || normalizedClass.includes('JSS2') || normalizedClass.includes('JSS3')) return 18
   if (normalizedClass.includes('SS1') || normalizedClass.includes('SS2') || normalizedClass.includes('SS3')) return 10
   return 0
@@ -141,45 +140,64 @@ const isDepartmentRedundant = (className: string, department?: string) => {
   return c.includes(d)
 }
 
+// ── In-Memory Grade Rules Cache ──────────────────────────────────────────────
+let gradeRulesCache: Array<{ min_score: number; max_score: number; grade: string; color: string; description: string }> | null = null
+
 async function getGradeFromDB(percentage: number): Promise<{ grade: string; color: string; description: string }> {
   try {
-    const { data, error } = await supabase
-      .from('grade_system')
-      .select('grade, color, description')
-      .lte('min_score', percentage)
-      .gte('max_score', percentage)
-      .limit(1)
-      .maybeSingle()
+    if (!gradeRulesCache) {
+      const cached = typeof window !== 'undefined' ? sessionStorage.getItem('cached_grade_rules') : null
+      if (cached) {
+        gradeRulesCache = JSON.parse(cached)
+      } else {
+        const { data, error } = await supabase
+          .from('grade_system')
+          .select('min_score, max_score, grade, color, description')
+          .order('min_score', { ascending: false })
 
-    if (error || !data) {
-      if (percentage >= 80) return { grade: 'A', color: 'text-emerald-400', description: 'Excellent' }
-      if (percentage >= 70) return { grade: 'B', color: 'text-blue-400', description: 'Very Good' }
-      if (percentage >= 60) return { grade: 'C', color: 'text-amber-400', description: 'Good' }
-      if (percentage >= 50) return { grade: 'P', color: 'text-purple-400', description: 'Pass' }
-      return { grade: 'F', color: 'text-red-400', description: 'Fail' }
+        if (!error && data && data.length > 0) {
+          gradeRulesCache = data
+          if (typeof window !== 'undefined') {
+            sessionStorage.setItem('cached_grade_rules', JSON.stringify(data))
+          }
+        }
+      }
     }
 
-    return {
-      grade: data.grade,
-      color: data.color || 'text-slate-400',
-      description: data.description || ''
+    if (gradeRulesCache) {
+      const match = gradeRulesCache.find(r => percentage >= r.min_score && percentage <= r.max_score)
+      if (match) {
+        return {
+          grade: match.grade,
+          color: match.color || 'text-slate-400',
+          description: match.description || ''
+        }
+      }
     }
-  } catch (error) {
-    console.error('Error fetching grade:', error)
-    if (percentage >= 80) return { grade: 'A', color: 'text-emerald-400', description: 'Excellent' }
-    if (percentage >= 70) return { grade: 'B', color: 'text-blue-400', description: 'Very Good' }
-    if (percentage >= 60) return { grade: 'C', color: 'text-amber-400', description: 'Good' }
-    if (percentage >= 50) return { grade: 'P', color: 'text-purple-400', description: 'Pass' }
-    return { grade: 'F', color: 'text-red-400', description: 'Fail' }
+  } catch {
+    // Failover to client evaluation
   }
+
+  if (percentage >= 80) return { grade: 'A', color: 'text-emerald-400', description: 'Excellent' }
+  if (percentage >= 70) return { grade: 'B', color: 'text-blue-400', description: 'Very Good' }
+  if (percentage >= 60) return { grade: 'C', color: 'text-amber-400', description: 'Good' }
+  if (percentage >= 50) return { grade: 'P', color: 'text-purple-400', description: 'Pass' }
+  return { grade: 'F', color: 'text-red-400', description: 'Fail' }
 }
 
 async function getSubjectCountFromDB(className: string): Promise<number> {
   if (!className) return 0
-  try {
-    const classCount = getSubjectCountByClassLevel(className)
-    if (classCount > 0) return classCount
+  
+  const classCount = getSubjectCountByClassLevel(className)
+  if (classCount > 0) return classCount
 
+  const cacheKey = `class_subj_count_${className}`
+  if (typeof window !== 'undefined') {
+    const cached = sessionStorage.getItem(cacheKey)
+    if (cached) return Number(cached)
+  }
+
+  try {
     const { data: exams, error: examsError } = await supabase
       .from('exams')
       .select('subject')
@@ -188,13 +206,17 @@ async function getSubjectCountFromDB(className: string): Promise<number> {
 
     if (!examsError && exams && exams.length > 0) {
       const uniqueSubjects = new Set(exams.map((e: any) => e.subject))
-      if (uniqueSubjects.size > 0) return uniqueSubjects.size
+      if (uniqueSubjects.size > 0) {
+        if (typeof window !== 'undefined') {
+          sessionStorage.setItem(cacheKey, String(uniqueSubjects.size))
+        }
+        return uniqueSubjects.size
+      }
     }
-    return 0
-  } catch (error) {
-    console.error('Error fetching subject count:', error)
-    return getSubjectCountByClassLevel(className)
+  } catch {
+    // Ignore error
   }
+  return 0
 }
 
 function formatSessionDuration(totalSeconds: number): string {
@@ -215,6 +237,8 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
   const [subjectCount, setSubjectCount] = useState<number>(0)
   const [langIndex, setLangIndex] = useState<number>(0)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
+  
+  const refreshTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   const firstName = getFirstName(profile?.full_name || 'Student')
   const studentClass = profile?.class || 'Not Assigned'
@@ -231,38 +255,36 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
     }
   }, [profile?.class])
 
-  // Realtime stats listener
+  // Unified Realtime channel (single connection per student)
   useEffect(() => {
     if (!profile?.id) return
 
-    const attemptsChannel = supabase
-      .channel(`student-stats-attempts-${profile.id}`)
+    const handleDebouncedRefresh = () => {
+      if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current)
+      refreshTimeoutRef.current = setTimeout(() => {
+        onRefresh?.()
+      }, 2000)
+    }
+
+    const channel = supabase
+      .channel(`student-stats-${profile.id}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'exam_attempts',
         filter: `student_id=eq.${profile.id}`
-      }, () => { onRefresh?.() })
-      .subscribe()
-
-    const caScoresChannel = supabase
-      .channel(`student-stats-ca-${profile.id}`)
+      }, handleDebouncedRefresh)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'ca_scores',
         filter: `student_id=eq.${profile.id}`
-      }, () => { onRefresh?.() })
-      .subscribe()
-
-    const reportCardsChannel = supabase
-      .channel(`student-stats-rc-${profile.id}`)
+      }, handleDebouncedRefresh)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'report_cards',
         filter: `student_id=eq.${profile.id}`
-      }, () => { onRefresh?.() })
+      }, handleDebouncedRefresh)
       .subscribe()
 
     return () => {
-      attemptsChannel.unsubscribe()
-      caScoresChannel.unsubscribe()
-      reportCardsChannel.unsubscribe()
+      if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current)
+      supabase.removeChannel(channel)
     }
   }, [profile?.id, onRefresh])
 
@@ -374,7 +396,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
     if (liveStats?.currentGrade && liveStats?.gradeColor) {
       setGradeInfo({ grade: liveStats.currentGrade, color: liveStats.gradeColor, description: '' })
     } else if (averageScore > 0) {
-      getGradeFromDB(averageScore).then(setGradeInfo).catch(console.error)
+      getGradeFromDB(averageScore).then(setGradeInfo).catch(() => {})
     } else {
       setGradeInfo({ grade: 'N/A', color: 'text-slate-400', description: '' })
     }
@@ -427,7 +449,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
             </span>
           </div>
 
-          {/* Heading Container with FIXED MIN-HEIGHT to prevent layout jumps */}
+          {/* Heading */}
           <div className="flex items-start justify-between gap-3 mb-2">
             <div className="min-w-0 flex-1 min-h-[56px] sm:min-h-[64px] flex flex-col justify-center relative">
               <AnimatePresence mode="popLayout">
@@ -477,7 +499,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
             {greeting.message}
           </p>
 
-          {/* Quote Container with FIXED MIN-HEIGHT to prevent layout jumps */}
+          {/* Quote */}
           <div className="min-h-[52px] sm:min-h-[60px] flex items-center mb-4">
             <AnimatePresence mode="popLayout">
               <motion.div
@@ -591,7 +613,6 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
 
           <div className={cn("group cursor-default bg-white/5 border rounded-xl p-3 hover:bg-white/10 transition-colors", hasProgress ? "border-teal-500/30" : "border-slate-700/50")}>
             <div className="flex items-center justify-between mb-1">
-              {/* 👇 UPDATED to toFixed(2) */}
               <p className={cn("text-2xl md:text-3xl font-bold transition-colors", hasProgress ? "text-white group-hover:text-emerald-300" : "text-slate-500")}>
                 {hasProgress ? `${averageScore.toFixed(2)}%` : '—'}
               </p>

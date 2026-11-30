@@ -1,43 +1,43 @@
 // src/app/student/exam/[id]/services/examSubmissionService.ts
 
-import { supabase } from "@/lib/supabase"
-import { calculateScore } from "../utils/scoring"
-import { EXAM_CONFIG, TERMINAL_STATUSES } from "../constants"
-import type { ExamResult, Question } from "../types"
+import { supabase } from "@/lib/supabase";
+import { calculateScore } from "../utils/scoring";
+import { EXAM_CONFIG, TERMINAL_STATUSES } from "../constants";
+import type { ExamResult, Question } from "../types";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
 export interface SubmitExamParams {
-  attemptId: string
-  examId: string
-  studentId: string | undefined
-  answers: Record<string, string>
-  allQuestions: Question[]
-  examDuration: number
-  passingPercentage: number
-  maxAttempts: number
-  tabSwitches: number
-  fullscreenExits: number
-  isAuto: boolean
-  reason: string
-  theoryQuestionCount: number
+  attemptId: string;
+  examId: string;
+  studentId: string | undefined;
+  answers: Record<string, string>;
+  allQuestions: Question[];
+  examDuration: number;
+  passingPercentage: number;
+  maxAttempts: number;
+  tabSwitches: number;
+  fullscreenExits: number;
+  isAuto: boolean;
+  reason: string;
+  theoryQuestionCount: number;
 }
 
 export interface SubmitExamResult {
-  success: boolean
-  result?: ExamResult
-  error?: string
+  success: boolean;
+  result?: ExamResult;
+  error?: string;
 }
 
 export interface CanonicalStartInfo {
-  startedAtMs: number | null
-  extraTimeMinutes: number
+  startedAtMs: number | null;
+  extraTimeMinutes: number;
 }
 
 export interface AttemptExtraSnapshot {
-  extraTimeMinutes: number
-  extraTimeUpdatedAt: string | null
-  startedAtMs: number | null
+  extraTimeMinutes: number;
+  extraTimeUpdatedAt: string | null;
+  startedAtMs: number | null;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -46,27 +46,27 @@ function partitionAnswers(
   allQuestions: Question[],
   answers: Record<string, string>,
 ) {
-  const objective: Record<string, string> = {}
-  const theory: Record<string, string> = {}
+  const objective: Record<string, string> = {};
+  const theory: Record<string, string> = {};
 
   for (const q of allQuestions) {
     if (q.type === "theory") {
-      theory[q.id] = answers[q.id] ?? ""
+      theory[q.id] = answers[q.id] ?? "";
     } else {
-      objective[q.id] = answers[q.id] ?? ""
+      objective[q.id] = answers[q.id] ?? "";
     }
   }
 
-  return { objective, theory }
+  return { objective, theory };
 }
 
 function computeScores(params: {
-  objectiveScore: number
-  theoryScore: number
-  caScore: number
-  actualObjectiveMax: number
-  status: string
-  passingPercentage: number
+  objectiveScore: number;
+  theoryScore: number;
+  caScore: number;
+  actualObjectiveMax: number;
+  status: string;
+  passingPercentage: number;
 }) {
   const {
     objectiveScore,
@@ -75,28 +75,28 @@ function computeScores(params: {
     actualObjectiveMax,
     status,
     passingPercentage,
-  } = params
+  } = params;
 
-  const { EXAM_PORTION_MAX, CA_PORTION_MAX } = EXAM_CONFIG
-  const grandTotalMax = EXAM_PORTION_MAX + CA_PORTION_MAX
+  const { EXAM_PORTION_MAX, CA_PORTION_MAX } = EXAM_CONFIG;
+  const grandTotalMax = EXAM_PORTION_MAX + CA_PORTION_MAX;
 
-  let percentage = 0
-  let isPassed = false
+  let percentage = 0;
+  let isPassed = false;
 
   if (status === "pending_theory") {
     percentage =
       actualObjectiveMax > 0
         ? Math.round((objectiveScore / actualObjectiveMax) * 100)
-        : 0
+        : 0;
   } else if (status === "completed") {
-    const numerator = caScore + objectiveScore + theoryScore
-    const denominator = caScore > 0 ? grandTotalMax : EXAM_PORTION_MAX
+    const numerator = caScore + objectiveScore + theoryScore;
+    const denominator = caScore > 0 ? grandTotalMax : EXAM_PORTION_MAX;
     percentage =
-      denominator > 0 ? Math.round((numerator / denominator) * 100) : 0
-    isPassed = percentage >= passingPercentage
+      denominator > 0 ? Math.round((numerator / denominator) * 100) : 0;
+    isPassed = percentage >= passingPercentage;
   }
 
-  return { percentage, isPassed, grandTotalMax }
+  return { percentage, isPassed, grandTotalMax };
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -108,19 +108,18 @@ export async function checkAttemptAlreadySubmitted(
     .from("exam_attempts")
     .select("submitted_at, status")
     .eq("id", attemptId)
-    .single()
+    .maybeSingle();
 
-  if (error || !data) return false
+  if (error || !data) return false;
 
   return (
     !!data.submitted_at ||
     (TERMINAL_STATUSES as readonly string[]).includes(String(data.status))
-  )
+  );
 }
 
 /**
  * Fetches the canonical start ms + extra minutes in ONE call.
- * Used on initial entry and resume.
  */
 export async function fetchCanonicalStartInfo(
   attemptId: string,
@@ -129,35 +128,27 @@ export async function fetchCanonicalStartInfo(
     .from("exam_attempts")
     .select("started_at, created_at, extra_time_minutes")
     .eq("id", attemptId)
-    .single()
+    .maybeSingle();
 
   if (error || !data) {
-    return { startedAtMs: null, extraTimeMinutes: 0 }
+    return { startedAtMs: null, extraTimeMinutes: 0 };
   }
 
-  const raw = data.started_at ?? data.created_at
-  const ms = raw ? new Date(raw).getTime() : NaN
-  const startedAtMs = Number.isFinite(ms) ? ms : null
-  const extraTimeMinutes = Number(data.extra_time_minutes) || 0
+  const raw = data.started_at ?? data.created_at;
+  const ms = raw ? new Date(raw).getTime() : NaN;
+  const startedAtMs = Number.isFinite(ms) ? ms : null;
+  const extraTimeMinutes = Number(data.extra_time_minutes) || 0;
 
-  return { startedAtMs, extraTimeMinutes }
+  return { startedAtMs, extraTimeMinutes };
 }
 
-/**
- * Backwards-compatible shim.
- */
 export async function fetchCanonicalStartMs(
   attemptId: string,
 ): Promise<number | null> {
-  const info = await fetchCanonicalStartInfo(attemptId)
-  return info.startedAtMs
+  const info = await fetchCanonicalStartInfo(attemptId);
+  return info.startedAtMs;
 }
 
-/**
- * ✅ NEW: snapshot for useExtraTimeSync — used by Realtime AND polling.
- * Includes `extra_time_updated_at` so we can distinguish "no change" from
- * "value changed but happens to be the same number".
- */
 export async function fetchAttemptExtraSnapshot(
   attemptId: string,
 ): Promise<AttemptExtraSnapshot> {
@@ -165,20 +156,20 @@ export async function fetchAttemptExtraSnapshot(
     .from("exam_attempts")
     .select("started_at, created_at, extra_time_minutes, extra_time_updated_at")
     .eq("id", attemptId)
-    .single()
+    .maybeSingle();
 
   if (error || !data) {
-    return { extraTimeMinutes: 0, extraTimeUpdatedAt: null, startedAtMs: null }
+    return { extraTimeMinutes: 0, extraTimeUpdatedAt: null, startedAtMs: null };
   }
 
-  const raw = data.started_at ?? data.created_at
-  const ms = raw ? new Date(raw).getTime() : NaN
+  const raw = data.started_at ?? data.created_at;
+  const ms = raw ? new Date(raw).getTime() : NaN;
 
   return {
     extraTimeMinutes: Number(data.extra_time_minutes) || 0,
     extraTimeUpdatedAt: data.extra_time_updated_at ?? null,
     startedAtMs: Number.isFinite(ms) ? ms : null,
-  }
+  };
 }
 
 async function fetchCaScores(
@@ -190,27 +181,28 @@ async function fetchCaScores(
     .select("ca1_score, ca2_score")
     .eq("student_id", studentId)
     .eq("exam_id", examId)
-    .maybeSingle()
+    .maybeSingle();
 
-  const ca1 = Number(data?.ca1_score) || 0
-  const ca2 = Number(data?.ca2_score) || 0
-  return { ca1, ca2, total: ca1 + ca2 }
+  const ca1 = Number(data?.ca1_score) || 0;
+  const ca2 = Number(data?.ca2_score) || 0;
+  return { ca1, ca2, total: ca1 + ca2 };
 }
 
 async function fetchCompletedAttemptCount(
   examId: string,
   studentId: string | undefined,
 ): Promise<number> {
-  if (!studentId) return 1
+  if (!studentId) return 1;
 
-  const { data } = await supabase
+  // Zero-egress HEAD query: counts rows directly via headers without fetching body
+  const { count } = await supabase
     .from("exam_attempts")
-    .select("id")
+    .select("id", { count: "exact", head: true })
     .eq("exam_id", examId)
     .eq("student_id", studentId)
-    .in("status", [...TERMINAL_STATUSES])
+    .in("status", [...TERMINAL_STATUSES]);
 
-  return data?.length ?? 1
+  return count ?? 1;
 }
 
 export async function submitExam(
@@ -229,27 +221,27 @@ export async function submitExam(
     isAuto,
     reason,
     theoryQuestionCount,
-  } = params
+  } = params;
 
   try {
-    const scoreResult = calculateScore(allQuestions, answers)
-    const objectiveQuestions = allQuestions.filter((q) => q.type !== "theory")
+    const scoreResult = calculateScore(allQuestions, answers);
+    const objectiveQuestions = allQuestions.filter((q) => q.type !== "theory");
     const actualObjectiveMax = objectiveQuestions.reduce(
       (sum, q) => sum + Number(q.marks ?? q.points ?? 1),
       0,
-    )
+    );
     const actualTheoryMax = Math.max(
       0,
       EXAM_CONFIG.EXAM_PORTION_MAX - actualObjectiveMax,
-    )
-    const hasTheory = actualTheoryMax > 0 && theoryQuestionCount > 0
-    const status = hasTheory ? "pending_theory" : "completed"
+    );
+    const hasTheory = actualTheoryMax > 0 && theoryQuestionCount > 0;
+    const status = hasTheory ? "pending_theory" : "completed";
 
-    const { objective, theory } = partitionAnswers(allQuestions, answers)
+    const { objective, theory } = partitionAnswers(allQuestions, answers);
 
     const ca = studentId
       ? await fetchCaScores(studentId, examId)
-      : { ca1: 0, ca2: 0, total: 0 }
+      : { ca1: 0, ca2: 0, total: 0 };
 
     const { percentage, isPassed, grandTotalMax } = computeScores({
       objectiveScore: scoreResult.score,
@@ -258,7 +250,7 @@ export async function submitExam(
       actualObjectiveMax,
       status,
       passingPercentage,
-    })
+    });
 
     const { error: updateError } = await supabase
       .from("exam_attempts")
@@ -284,13 +276,13 @@ export async function submitExam(
         incorrect_count: scoreResult.incorrect,
         unanswered_count: scoreResult.unanswered,
       })
-      .eq("id", attemptId)
+      .eq("id", attemptId);
 
     if (updateError) {
-      return { success: false, error: updateError.message }
+      return { success: false, error: updateError.message };
     }
 
-    const attemptsUsed = await fetchCompletedAttemptCount(examId, studentId)
+    const attemptsUsed = await fetchCompletedAttemptCount(examId, studentId);
 
     const result: ExamResult = {
       ...scoreResult,
@@ -311,12 +303,12 @@ export async function submitExam(
       ca1_score: ca.ca1,
       ca2_score: ca.ca2,
       grade: isPassed ? "P" : "F",
-    }
+    };
 
-    return { success: true, result }
+    return { success: true, result };
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "Unknown submission error"
-    return { success: false, error: message }
+      err instanceof Error ? err.message : "Unknown submission error";
+    return { success: false, error: message };
   }
 }

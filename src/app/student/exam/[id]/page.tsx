@@ -96,6 +96,7 @@ export default function TakeExamPage() {
 
   const examEndedRef = useRef(false)
   const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [calmingDone, setCalmingDone] = useState(false)
   const [isCheckingAdmission, setIsCheckingAdmission] = useState(false)
@@ -222,6 +223,18 @@ export default function TakeExamPage() {
     },
   })
 
+  // Extra time banner cleanup
+  useEffect(() => {
+    if (!extraTimeBanner) return
+    if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current)
+    bannerTimerRef.current = setTimeout(() => {
+      setExtraTimeBanner(null)
+    }, 6000)
+    return () => {
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current)
+    }
+  }, [extraTimeBanner])
+
   useEffect(() => {
     if (liveExtraMinutes !== dbExtraMinutes) {
       setDbExtraMinutes(liveExtraMinutes)
@@ -329,6 +342,7 @@ export default function TakeExamPage() {
   useEffect(() => {
     return () => {
       if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current)
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current)
     }
   }, [])
 
@@ -439,7 +453,7 @@ export default function TakeExamPage() {
     }
   }, [setFullscreen, setShowFullscreenPrompt])
 
-  const handleCheckAdmissionStatus = async () => {
+  const handleCheckAdmissionStatus = useCallback(async () => {
     setIsCheckingAdmission(true)
     try {
       const supabase = createClient()
@@ -447,7 +461,7 @@ export default function TakeExamPage() {
         .from("exams")
         .select("excluded_student_ids, is_published, is_active, is_archived, status")
         .eq("id", examId)
-        .single()
+        .maybeSingle()
 
       if (error) throw error
 
@@ -482,7 +496,7 @@ export default function TakeExamPage() {
     } finally {
       setIsCheckingAdmission(false)
     }
-  }
+  }, [examId, router, studentCandidateIds])
 
   const isTerminated = examTerminated || securityViolated
 
@@ -541,7 +555,7 @@ export default function TakeExamPage() {
           <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl text-xs text-slate-600 dark:text-slate-400 mb-6 text-left border border-slate-200 dark:border-slate-800 space-y-1.5">
             <p className="font-semibold text-slate-800 dark:text-slate-200">How to gain access:</p>
             <p>1. Present yourself to the invigilator in the hall.</p>
-            <p>2. Ask the invigilator to click <strong>"Admit Late"</strong> for you.</p>
+            <p>2. Ask the invigilator to click <strong>&quot;Admit Late&quot;</strong> for you.</p>
             <p>3. This screen will automatically unlock, or you can click below.</p>
           </div>
 
@@ -664,9 +678,6 @@ export default function TakeExamPage() {
         <div
           role="status"
           className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-emerald-600 text-white shadow-2xl shadow-emerald-500/30 font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-top-2"
-          onAnimationEnd={() => {
-            setTimeout(() => setExtraTimeBanner(null), 6000)
-          }}
         >
           ⏱️ +{extraTimeBanner.delta} min added! Timer extended.
         </div>
