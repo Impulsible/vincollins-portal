@@ -25,7 +25,7 @@ export async function requireSession(): Promise<{
   email: string
 }> {
   const { data } = await supabase.auth.getSession()
-  if (data.session) {
+  if (data.session?.user) {
     return {
       userId: data.session.user.id,
       email: data.session.user.email ?? "",
@@ -34,7 +34,7 @@ export async function requireSession(): Promise<{
 
   await new Promise((r) => setTimeout(r, 1500))
   const retry = await supabase.auth.getSession()
-  if (retry.data.session) {
+  if (retry.data.session?.user) {
     return {
       userId: retry.data.session.user.id,
       email: retry.data.session.user.email ?? "",
@@ -47,12 +47,17 @@ export async function requireSession(): Promise<{
 // ── Profile ────────────────────────────────────────────────────────────────
 
 export async function fetchProfile(userId: string): Promise<Profile | null> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("profiles")
     .select("*")
     .eq("id", userId)
-    .single()
-  return data as Profile | null
+    .maybeSingle()
+
+  if (error) {
+    console.error("fetchProfile error:", error)
+  }
+
+  return (data as Profile) || null
 }
 
 // ── Exam ───────────────────────────────────────────────────────────────────
@@ -62,7 +67,7 @@ export async function fetchExam(examId: string): Promise<Exam> {
     .from("exams")
     .select("*")
     .eq("id", examId)
-    .single()
+    .maybeSingle()
 
   if (error || !data) throw new Error("EXAM_NOT_FOUND")
   return data as Exam
@@ -74,23 +79,30 @@ export async function fetchAttempts(
   examId: string,
   studentId: string,
 ): Promise<ExamAttempt[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("exam_attempts")
     .select("*")
     .eq("exam_id", examId)
     .eq("student_id", studentId)
     .order("created_at", { ascending: false })
 
+  if (error) {
+    console.error("fetchAttempts error:", error)
+    return []
+  }
+
   return (data ?? []) as ExamAttempt[]
 }
 
 export function getCompletedAttempts(attempts: ExamAttempt[]): ExamAttempt[] {
+  if (!Array.isArray(attempts)) return []
   return attempts.filter((a) =>
     (TERMINAL_STATUSES as readonly string[]).includes(a.status),
   )
 }
 
 export function getActiveAttempt(attempts: ExamAttempt[]): ExamAttempt | undefined {
+  if (!Array.isArray(attempts)) return undefined
   return attempts.find((a) => a.status === "in_progress")
 }
 
@@ -222,12 +234,13 @@ export async function autoSubmitOnUnloadExceeded({
 
   const status = exam.has_theory ? "pending_theory" : "completed"
   const passingPct = exam.passing_percentage || 50
+  const now = new Date().toISOString()
 
   await supabase
     .from("exam_attempts")
     .update({
       status,
-      submitted_at: new Date().toISOString(),
+      submitted_at: now,
       is_auto_submitted: true,
       auto_submit_reason: "Excessive page refreshes - suspicious activity",
       unload_count: unloadCount,
@@ -263,7 +276,7 @@ export async function autoSubmitOnUnloadExceeded({
     theory_total: theoryMax,
     attempts_used: 1,
     max_attempts: exam.max_attempts || 1,
-    submitted_at: new Date().toISOString(),
+    submitted_at: now,
   }
 }
 
@@ -293,7 +306,7 @@ export async function findInProgressAttempt(
     .eq("status", "in_progress")
     .maybeSingle()
 
-  return data as ExamAttempt | null
+  return (data as ExamAttempt) || null
 }
 
 export interface CreateAttemptParams {
@@ -359,7 +372,7 @@ export async function createAttempt({
       unanswered_count: 0,
     })
     .select("id")
-    .single()
+    .maybeSingle()
 
   if (error || !data) throw new Error("CREATE_ATTEMPT_FAILED")
 
