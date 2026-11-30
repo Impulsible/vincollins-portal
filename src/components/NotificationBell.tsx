@@ -24,7 +24,6 @@ interface Notification {
   type: string
   read: boolean
   link: string | null
-  metadata: any
   created_at: string
 }
 
@@ -53,20 +52,20 @@ export function NotificationBell({ userId, userRole }: NotificationBellProps) {
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [open, setOpen] = useState(false)
-  const [loading, setLoading] = useState(false)
 
   const loadNotifications = useCallback(async () => {
     if (!userId) return
     
+    // ✅ Specific columns only, avoid fetching heavy metadata
     const { data, error } = await supabase
       .from('notifications')
-      .select('*')
+      .select('id, title, message, type, read, link, created_at')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
-      .limit(20)
+      .limit(15)
     
     if (!error && data) {
-      setNotifications(data)
+      setNotifications(data as Notification[])
       setUnreadCount(data.filter(n => !n.read).length)
     }
   }, [userId])
@@ -74,9 +73,8 @@ export function NotificationBell({ userId, userRole }: NotificationBellProps) {
   useEffect(() => {
     loadNotifications()
     
-    // Real-time subscription for new notifications
     const channel = supabase
-      .channel('notifications')
+      .channel(`notifications-${userId}`)
       .on(
         'postgres_changes',
         {
@@ -85,15 +83,14 @@ export function NotificationBell({ userId, userRole }: NotificationBellProps) {
           table: 'notifications',
           filter: `user_id=eq.${userId}`
         },
-        (payload) => {
-          console.log('🔔 New notification:', payload.new)
+        () => {
           loadNotifications()
         }
       )
       .subscribe()
     
     return () => {
-      channel.unsubscribe()
+      supabase.removeChannel(channel)
     }
   }, [userId, loadNotifications])
 
@@ -229,14 +226,12 @@ export function NotificationBell({ userId, userRole }: NotificationBellProps) {
                     </div>
                   </div>
                   
-                  {/* Unread indicator */}
                   {!notification.read && (
                     <div className="ml-7 mt-1">
                       <span className="inline-block h-2 w-2 bg-blue-500 rounded-full" />
                     </div>
                   )}
                   
-                  {/* Delete button (visible on hover) */}
                   <button
                     className="absolute right-3 top-3 opacity-0 group-hover:opacity-100 transition-opacity"
                     onClick={(e) => {

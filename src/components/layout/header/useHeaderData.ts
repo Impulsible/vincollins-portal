@@ -1,4 +1,4 @@
-// components/layout/header/useHeaderData.ts - FINAL VERSION (FIXED GREETING)
+// components/layout/header/useHeaderData.ts
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
@@ -7,7 +7,6 @@ import { useUser } from '@/contexts/UserContext'
 import { HeaderUser, SchoolSettings, Notification, UserRole } from './types'
 import { getCachedAuthState, getCachedHeaderUser } from '@/lib/auth-utils'
 
-// ✅ Get cached auth state synchronously (runs before React renders)
 const cachedHeaderUser = getCachedHeaderUser()
 const cachedIsAuthenticated = getCachedAuthState().isAuthenticated
 
@@ -19,7 +18,6 @@ export function useHeaderData() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [mounted, setMounted] = useState(false)
   
-  // ✅ Extract first name correctly
   const user: HeaderUser | null = useMemo(() => {
     if (contextUser) {
       const displayName =
@@ -27,13 +25,11 @@ export function useHeaderData() {
         contextUser.first_name ||
         'User'
 
-      // ✅ Priority: explicit first_name field → first word of full_name → 'User'
       const rawFirstName =
         (contextUser.first_name && contextUser.first_name.trim()) ||
         displayName.trim().split(/\s+/)[0] ||
         'User'
 
-      // ✅ Capitalize nicely ("esther" → "Esther", "ESTHER" → "Esther")
       const firstName =
         rawFirstName.charAt(0).toUpperCase() +
         rawFirstName.slice(1).toLowerCase()
@@ -47,7 +43,7 @@ export function useHeaderData() {
       return {
         id: contextUser.id,
         name: displayName,
-        firstName,                        // ✅ "Esther", "Asher"
+        firstName,
         email: contextUser.email || '',
         role,
         avatar: contextUser.avatar_url || contextUser.photo_url || undefined,
@@ -57,25 +53,32 @@ export function useHeaderData() {
     return cachedHeaderUser
   }, [contextUser])
 
-  // ✅ Immediate authentication state (no waiting)
   const immediateIsAuthenticated = cachedIsAuthenticated || !!contextUser
 
   useEffect(() => {
     setMounted(true)
   }, [])
 
-  // Load school settings in background
+  // ✅ CACHED SCHOOL SETTINGS (Does NOT query Supabase repeatedly)
   useEffect(() => {
     if (!mounted) return
     
     const fetchSettings = async () => {
       try {
+        const cached = sessionStorage.getItem('cached_school_settings')
+        if (cached) {
+          setSchoolSettings(JSON.parse(cached))
+          return
+        }
+
         const { data, error } = await supabase
           .from('school_settings')
           .select('school_name, logo_path, school_phone, school_email')
+          .limit(1)
           .single()
         
         if (!error && data) {
+          sessionStorage.setItem('cached_school_settings', JSON.stringify(data))
           setSchoolSettings(data as SchoolSettings)
         }
       } catch {
@@ -85,15 +88,16 @@ export function useHeaderData() {
     fetchSettings()
   }, [mounted])
 
+  // ✅ ONLY FETCH LIGHTWEIGHT NOTIFICATION FIELDS (No select *)
   const loadNotifications = useCallback(async () => {
     if (!user?.id) return
     try {
       const { data, error } = await supabase
         .from('notifications')
-        .select('*')
+        .select('id, title, message, type, read, created_at, link')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
-        .limit(20)
+        .limit(10)
       
       if (!error && data) {
         setNotifications(data as Notification[])
@@ -104,12 +108,13 @@ export function useHeaderData() {
     }
   }, [user?.id])
 
+  // ✅ POLLED SAFELY (Every 10 minutes instead of every 60 seconds)
   useEffect(() => {
     if (!user?.id) return
     
     loadNotifications()
     
-    const interval = setInterval(loadNotifications, 60000)
+    const interval = setInterval(loadNotifications, 1000 * 60 * 10) // 10 minutes
     return () => clearInterval(interval)
   }, [user?.id, loadNotifications])
 
