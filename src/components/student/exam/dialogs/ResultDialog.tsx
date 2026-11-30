@@ -1,37 +1,19 @@
 // src/components/student/exam/dialogs/ResultDialog.tsx
 'use client'
 
-import React, { memo } from 'react'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import {
-  CheckCircle,
-  XCircle,
-  AlertTriangle,
-  ArrowLeft,
-  X,
-  Clock,
-  Target,
-  PenTool,
-  Shield,
-  Trophy,
-  BookOpen,
-  Timer,
-  Hash,
-  Sparkles,
-  TrendingUp,
-  Award,
-  Zap,
+  CheckCircle, XCircle, AlertTriangle, ArrowLeft,
+  X, Clock, Target, PenTool, Shield,
+  Trophy, BookOpen, Timer, Hash, Sparkles,
+  TrendingUp, Award, Zap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import type { ExamResult } from '@/app/student/exam/[id]/types'
 
 interface ResultDialogProps {
@@ -54,21 +36,12 @@ const getWAECGrade = (pct: number): string => {
 
 const getGradeRemark = (grade: string): string => {
   switch (grade) {
-    case 'A1':
-      return 'Excellent'
-    case 'B2':
-      return 'Very Good'
-    case 'B3':
-      return 'Good'
-    case 'C4':
-    case 'C5':
-    case 'C6':
-      return 'Credit'
-    case 'D7':
-    case 'E8':
-      return 'Pass'
-    default:
-      return 'Fail'
+    case 'A1': return 'Excellent'
+    case 'B2': return 'Very Good'
+    case 'B3': return 'Good'
+    case 'C4': case 'C5': case 'C6': return 'Credit'
+    case 'D7': case 'E8': return 'Pass'
+    default: return 'Fail'
   }
 }
 
@@ -90,23 +63,16 @@ const formatDuration = (seconds?: number): string => {
   return `${mins}m ${secs}s`
 }
 
-export const ResultDialog = memo(function ResultDialog({
-  open,
-  onOpenChange,
-  examResult,
-}: ResultDialogProps) {
+export function ResultDialog({ open, onOpenChange, examResult }: ResultDialogProps) {
   const router = useRouter()
 
-  if (!open || !examResult) return null
+  if (!examResult) return null
 
   const isPassed = examResult.is_passed
   const isTerminated = examResult.status === 'terminated'
   const isPendingTheory = examResult.status === 'pending_theory'
 
-  const questionsAttempted =
-    (examResult.correct ?? 0) +
-    (examResult.incorrect ?? 0) +
-    (examResult.unanswered ?? 0)
+  const questionsAttempted = (examResult.correct ?? 0) + (examResult.incorrect ?? 0) + (examResult.unanswered ?? 0)
 
   let objectiveMax = examResult.objective_total || 20
   const objectiveScore = examResult.objective_score ?? 0
@@ -118,78 +84,66 @@ export const ResultDialog = memo(function ResultDialog({
   const theoryMax = examResult.theory_total || 0
   const theoryScore = examResult.theory_score ?? 0
 
-  const totalMax = objectiveMax + theoryMax
   const currentScore = objectiveScore + theoryScore
-  const currentPct = totalMax > 0 ? Math.round((currentScore / totalMax) * 100) : 0
-  const objectivePct = totalMax > 0 ? Math.round((objectiveScore / totalMax) * 100) : 0
-  const theoryPotentialPct = totalMax > 0 ? Math.round((theoryMax / totalMax) * 100) : 0
+  const currentPct = objectiveMax > 0 ? Math.round((currentScore / (objectiveMax + theoryMax)) * 100) : 0
+  const objectivePct = (objectiveMax + theoryMax) > 0 ? Math.round((objectiveScore / (objectiveMax + theoryMax)) * 100) : 0
+  const theoryPotentialPct = (objectiveMax + theoryMax) > 0 ? Math.round((theoryMax / (objectiveMax + theoryMax)) * 100) : 0
 
   const grade = isPendingTheory ? '—' : getWAECGrade(currentPct)
   const remark = isPendingTheory ? 'Pending Review' : getGradeRemark(grade)
 
   const totalAttempted = (examResult.correct ?? 0) + (examResult.incorrect ?? 0)
-  const accuracy =
-    totalAttempted > 0
-      ? Math.round(((examResult.correct ?? 0) / totalAttempted) * 100)
-      : 0
+  const accuracy = totalAttempted > 0
+    ? Math.round(((examResult.correct ?? 0) / totalAttempted) * 100)
+    : 0
 
   const handleClose = () => {
     onOpenChange(false)
-    router.push('/student')
+    router.push('/student/exams')
   }
 
   // 🎨 Theme configuration based on status
-  const theme = isTerminated
-    ? {
-        gradient:
-          'from-slate-700 via-slate-800 to-slate-900 dark:from-slate-800 dark:via-slate-900 dark:to-slate-950',
-        accent: 'bg-slate-500',
-        accentText: 'text-slate-100',
-        icon: AlertTriangle,
-        label: 'Session Terminated',
-        sub: 'Security violation detected',
-        glow: 'shadow-slate-500/20 dark:shadow-slate-950/40',
-        chipBg: 'bg-slate-100 dark:bg-slate-800',
-        chipText: 'text-slate-700 dark:text-slate-300',
-      }
-    : isPendingTheory
-    ? {
-        gradient:
-          'from-blue-500 via-indigo-600 to-violet-600 dark:from-blue-600 dark:via-indigo-700 dark:to-violet-700',
-        accent: 'bg-blue-500',
-        accentText: 'text-blue-100',
-        icon: Clock,
-        label: 'Awaiting Review',
-        sub: 'Theory answers pending grade',
-        glow: 'shadow-blue-500/30 dark:shadow-blue-950/50',
-        chipBg: 'bg-blue-50 dark:bg-blue-950/40',
-        chipText: 'text-blue-700 dark:text-blue-300',
-      }
-    : isPassed
-    ? {
-        gradient:
-          'from-emerald-500 via-teal-600 to-green-600 dark:from-emerald-600 dark:via-teal-700 dark:to-green-700',
-        accent: 'bg-emerald-500',
-        accentText: 'text-emerald-100',
-        icon: Trophy,
-        label: 'Congratulations!',
-        sub: 'You have passed this examination',
-        glow: 'shadow-emerald-500/30 dark:shadow-emerald-950/50',
-        chipBg: 'bg-emerald-50 dark:bg-emerald-950/40',
-        chipText: 'text-emerald-700 dark:text-emerald-300',
-      }
-    : {
-        gradient:
-          'from-rose-500 via-red-600 to-orange-600 dark:from-rose-600 dark:via-red-700 dark:to-orange-700',
-        accent: 'bg-rose-500',
-        accentText: 'text-rose-100',
-        icon: XCircle,
-        label: 'Not Passed',
-        sub: 'Below the required pass mark',
-        glow: 'shadow-rose-500/30 dark:shadow-rose-950/50',
-        chipBg: 'bg-rose-50 dark:bg-rose-950/40',
-        chipText: 'text-rose-700 dark:text-rose-300',
-      }
+  const theme = isTerminated ? {
+    gradient: 'from-slate-700 via-slate-800 to-slate-900 dark:from-slate-800 dark:via-slate-900 dark:to-slate-950',
+    accent: 'bg-slate-500',
+    accentText: 'text-slate-100',
+    icon: AlertTriangle,
+    label: 'Session Terminated',
+    sub: 'Security violation detected',
+    glow: 'shadow-slate-500/20 dark:shadow-slate-950/40',
+    chipBg: 'bg-slate-100 dark:bg-slate-800',
+    chipText: 'text-slate-700 dark:text-slate-300',
+  } : isPendingTheory ? {
+    gradient: 'from-blue-500 via-indigo-600 to-violet-600 dark:from-blue-600 dark:via-indigo-700 dark:to-violet-700',
+    accent: 'bg-blue-500',
+    accentText: 'text-blue-100',
+    icon: Clock,
+    label: 'Awaiting Review',
+    sub: 'Theory answers pending grade',
+    glow: 'shadow-blue-500/30 dark:shadow-blue-950/50',
+    chipBg: 'bg-blue-50 dark:bg-blue-950/40',
+    chipText: 'text-blue-700 dark:text-blue-300',
+  } : isPassed ? {
+    gradient: 'from-emerald-500 via-teal-600 to-green-600 dark:from-emerald-600 dark:via-teal-700 dark:to-green-700',
+    accent: 'bg-emerald-500',
+    accentText: 'text-emerald-100',
+    icon: Trophy,
+    label: 'Congratulations!',
+    sub: 'You have passed this examination',
+    glow: 'shadow-emerald-500/30 dark:shadow-emerald-950/50',
+    chipBg: 'bg-emerald-50 dark:bg-emerald-950/40',
+    chipText: 'text-emerald-700 dark:text-emerald-300',
+  } : {
+    gradient: 'from-rose-500 via-red-600 to-orange-600 dark:from-rose-600 dark:via-red-700 dark:to-orange-700',
+    accent: 'bg-rose-500',
+    accentText: 'text-rose-100',
+    icon: XCircle,
+    label: 'Not Passed',
+    sub: 'Below the required pass mark',
+    glow: 'shadow-rose-500/30 dark:shadow-rose-950/50',
+    chipBg: 'bg-rose-50 dark:bg-rose-950/40',
+    chipText: 'text-rose-700 dark:text-rose-300',
+  }
 
   const StatusIcon = theme.icon
 
@@ -215,7 +169,7 @@ export const ResultDialog = memo(function ResultDialog({
         {/* ═══════════════════════════════════════════════════ */}
         {/* 🎨 HERO HEADER                                      */}
         {/* ═══════════════════════════════════════════════════ */}
-        <div className={cn('relative overflow-hidden bg-gradient-to-br', theme.gradient)}>
+        <div className={cn("relative overflow-hidden bg-gradient-to-br", theme.gradient)}>
           {/* Decorative orbs */}
           <div className="absolute top-0 right-0 h-40 w-40 bg-white/10 rounded-full -mr-20 -mt-20 blur-2xl" />
           <div className="absolute bottom-0 left-0 h-32 w-32 bg-white/5 rounded-full -ml-16 -mb-10 blur-xl" />
@@ -238,7 +192,7 @@ export const ResultDialog = memo(function ResultDialog({
               transition={{ type: 'spring', stiffness: 200, damping: 20 }}
               className="relative mx-auto mb-4 w-fit"
             >
-              <div className={cn('absolute inset-0 rounded-2xl blur-xl', theme.accent, 'opacity-60')} />
+              <div className={cn("absolute inset-0 rounded-2xl blur-xl", theme.accent, "opacity-60")} />
               <div className="relative h-14 w-14 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center shadow-xl">
                 <StatusIcon className="h-7 w-7 text-white" strokeWidth={2.2} />
               </div>
@@ -280,9 +234,7 @@ export const ResultDialog = memo(function ResultDialog({
                   <span className="text-2xl font-bold text-white/70">%</span>
                 </div>
                 <div className="pb-1 flex flex-col items-start">
-                  <span className="text-[10px] uppercase tracking-widest text-white/60 font-semibold">
-                    Grade
-                  </span>
+                  <span className="text-[10px] uppercase tracking-widest text-white/60 font-semibold">Grade</span>
                   <span className="text-xl font-bold leading-none">{grade}</span>
                 </div>
               </motion.div>
@@ -320,9 +272,10 @@ export const ResultDialog = memo(function ResultDialog({
         </div>
 
         {/* ═══════════════════════════════════════════════════ */}
-        {/* 📊 BODY                                             */}
+        {/* 📊 BODY                                              */}
         {/* ═══════════════════════════════════════════════════ */}
         <div className="px-6 py-5 space-y-4">
+
           {/* Progress bar with pass mark */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -343,13 +296,10 @@ export const ResultDialog = memo(function ResultDialog({
                 transition={{ duration: 0.9, ease: 'easeOut', delay: 0.3 }}
                 className={cn(
                   'absolute inset-y-0 left-0 rounded-full z-10',
-                  isTerminated
-                    ? 'bg-gradient-to-r from-slate-400 to-slate-500 dark:from-slate-500 dark:to-slate-600'
-                    : isPendingTheory
-                    ? 'bg-gradient-to-r from-blue-400 to-indigo-500 dark:from-blue-500 dark:to-indigo-600'
-                    : isPassed
-                    ? 'bg-gradient-to-r from-emerald-400 to-teal-500 dark:from-emerald-500 dark:to-teal-600'
-                    : 'bg-gradient-to-r from-rose-400 to-red-500 dark:from-rose-500 dark:to-red-600'
+                  isTerminated ? 'bg-gradient-to-r from-slate-400 to-slate-500 dark:from-slate-500 dark:to-slate-600'
+                  : isPendingTheory ? 'bg-gradient-to-r from-blue-400 to-indigo-500 dark:from-blue-500 dark:to-indigo-600'
+                  : isPassed ? 'bg-gradient-to-r from-emerald-400 to-teal-500 dark:from-emerald-500 dark:to-teal-600'
+                  : 'bg-gradient-to-r from-rose-400 to-red-500 dark:from-rose-500 dark:to-red-600'
                 )}
               />
               {/* Pending theory ghost bar */}
@@ -384,13 +334,7 @@ export const ResultDialog = memo(function ResultDialog({
               { label: 'Correct', value: examResult.correct ?? 0, icon: CheckCircle, color: 'emerald' },
               { label: 'Wrong', value: examResult.incorrect ?? 0, icon: XCircle, color: 'rose' },
               { label: 'Skipped', value: examResult.unanswered ?? 0, icon: Hash, color: 'amber' },
-              {
-                label: 'Points',
-                value: `${currentScore}`,
-                sub: `/${totalMax}`,
-                icon: Zap,
-                color: 'violet',
-              },
+              { label: 'Points', value: `${currentScore}`, sub: `/${objectiveMax + theoryMax}`, icon: Zap, color: 'violet' },
             ].map((stat, i) => (
               <motion.div
                 key={stat.label}
@@ -399,23 +343,18 @@ export const ResultDialog = memo(function ResultDialog({
                 transition={{ delay: 0.4 + i * 0.05 }}
                 className="relative bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-xl p-2.5 overflow-hidden"
               >
-                <stat.icon
-                  className={cn(
-                    'h-3 w-3 mb-1.5',
-                    stat.color === 'emerald' && 'text-emerald-500 dark:text-emerald-400',
-                    stat.color === 'rose' && 'text-rose-500 dark:text-rose-400',
-                    stat.color === 'amber' && 'text-amber-500 dark:text-amber-400',
-                    stat.color === 'violet' && 'text-violet-500 dark:text-violet-400'
-                  )}
-                />
+                <stat.icon className={cn("h-3 w-3 mb-1.5",
+                  stat.color === 'emerald' && 'text-emerald-500 dark:text-emerald-400',
+                  stat.color === 'rose' && 'text-rose-500 dark:text-rose-400',
+                  stat.color === 'amber' && 'text-amber-500 dark:text-amber-400',
+                  stat.color === 'violet' && 'text-violet-500 dark:text-violet-400',
+                )} />
                 <div className="flex items-baseline gap-0.5">
                   <span className="text-base font-bold text-zinc-900 dark:text-zinc-50 tabular-nums leading-none">
                     {stat.value}
                   </span>
                   {stat.sub && (
-                    <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-medium tabular-nums">
-                      {stat.sub}
-                    </span>
+                    <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-medium tabular-nums">{stat.sub}</span>
                   )}
                 </div>
                 <span className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider block mt-0.5">
@@ -433,12 +372,9 @@ export const ResultDialog = memo(function ResultDialog({
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 tabular-nums leading-none">
-                  {accuracy}
-                  <span className="text-xs text-zinc-400">%</span>
+                  {accuracy}<span className="text-xs text-zinc-400">%</span>
                 </p>
-                <p className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider mt-1">
-                  Accuracy
-                </p>
+                <p className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider mt-1">Accuracy</p>
               </div>
             </div>
             <div className="flex items-center gap-2.5 px-3 py-2.5 bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-xl">
@@ -449,9 +385,7 @@ export const ResultDialog = memo(function ResultDialog({
                 <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 tabular-nums leading-none">
                   {formatDuration(parseSeconds(examResult.time_spent))}
                 </p>
-                <p className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider mt-1">
-                  Duration
-                </p>
+                <p className="text-[9px] text-zinc-500 dark:text-zinc-400 font-semibold uppercase tracking-wider mt-1">Duration</p>
               </div>
             </div>
           </div>
@@ -471,21 +405,14 @@ export const ResultDialog = memo(function ResultDialog({
                     <CheckCircle className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                   </div>
                   <div>
-                    <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                      Objective
-                    </p>
-                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Auto-graded
-                    </p>
+                    <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Objective</p>
+                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">Auto-graded</p>
                   </div>
                 </div>
                 <div className="text-right">
                   <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 tabular-nums">
                     {objectiveScore}
-                    <span className="text-zinc-400 dark:text-zinc-600 font-medium">
-                      {' '}
-                      / {objectiveMax}
-                    </span>
+                    <span className="text-zinc-400 dark:text-zinc-600 font-medium"> / {objectiveMax}</span>
                   </p>
                   <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                     {Math.round((objectiveScore / objectiveMax) * 100)}%
@@ -502,9 +429,7 @@ export const ResultDialog = memo(function ResultDialog({
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Theory</p>
-                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Teacher graded
-                    </p>
+                    <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">Teacher graded</p>
                   </div>
                 </div>
                 {isPendingTheory ? (
@@ -515,10 +440,7 @@ export const ResultDialog = memo(function ResultDialog({
                   <div className="text-right">
                     <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 tabular-nums">
                       {theoryScore}
-                      <span className="text-zinc-400 dark:text-zinc-600 font-medium">
-                        {' '}
-                        / {theoryMax}
-                      </span>
+                      <span className="text-zinc-400 dark:text-zinc-600 font-medium"> / {theoryMax}</span>
                     </p>
                     <p className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                       {theoryMax > 0 ? Math.round((theoryScore / theoryMax) * 100) : 0}%
@@ -539,8 +461,7 @@ export const ResultDialog = memo(function ResultDialog({
                 </div>
               </div>
               <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 tabular-nums">
-                {examResult.passing_percentage}
-                <span className="text-zinc-400">%</span>
+                {examResult.passing_percentage}<span className="text-zinc-400">%</span>
               </p>
             </div>
           </div>
@@ -550,11 +471,10 @@ export const ResultDialog = memo(function ResultDialog({
             <motion.div
               initial={{ opacity: 0, y: 5 }}
               animate={{ opacity: 1, y: 0 }}
-              className={cn(
-                'flex items-start gap-3 px-3.5 py-3 rounded-xl border',
+              className={cn("flex items-start gap-3 px-3.5 py-3 rounded-xl border",
                 isTerminated
-                  ? 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800'
-                  : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/50'
+                  ? "bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800"
+                  : "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/50"
               )}
             >
               {isTerminated ? (
@@ -563,24 +483,14 @@ export const ResultDialog = memo(function ResultDialog({
                 <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               )}
               <div>
-                <p
-                  className={cn(
-                    'text-xs font-semibold',
-                    isTerminated
-                      ? 'text-slate-800 dark:text-slate-200'
-                      : 'text-amber-900 dark:text-amber-200'
-                  )}
-                >
+                <p className={cn("text-xs font-semibold",
+                  isTerminated ? "text-slate-800 dark:text-slate-200" : "text-amber-900 dark:text-amber-200"
+                )}>
                   {isTerminated ? 'Session terminated' : 'Awaiting theory review'}
                 </p>
-                <p
-                  className={cn(
-                    'text-[11px] mt-0.5 leading-relaxed',
-                    isTerminated
-                      ? 'text-slate-600 dark:text-slate-400'
-                      : 'text-amber-700 dark:text-amber-400'
-                  )}
-                >
+                <p className={cn("text-[11px] mt-0.5 leading-relaxed",
+                  isTerminated ? "text-slate-600 dark:text-slate-400" : "text-amber-700 dark:text-amber-400"
+                )}>
                   {isTerminated
                     ? 'Your exam was terminated due to a policy violation. Contact your teacher for further details.'
                     : 'Theory answers are under review. Your final grade will update automatically once marked.'}
@@ -610,17 +520,17 @@ export const ResultDialog = memo(function ResultDialog({
           <Button
             onClick={handleClose}
             className={cn(
-              'w-full h-12 text-sm font-bold rounded-xl text-white shadow-lg transition-all',
-              'bg-gradient-to-r hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]',
+              "w-full h-12 text-sm font-bold rounded-xl text-white shadow-lg transition-all",
+              "bg-gradient-to-r hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]",
               theme.gradient,
               theme.glow
             )}
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Dashboard
+            Back to Exams
           </Button>
         </div>
       </DialogContent>
     </Dialog>
   )
-})
+}
