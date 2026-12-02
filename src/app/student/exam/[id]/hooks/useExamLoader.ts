@@ -35,6 +35,9 @@ import type {
 
 const MAX_UNLOADS = 3;
 
+/**
+ * A genuine "security terminated" attempt is one whose status is literally `terminated`.
+ */
 function isSecurityTerminated(attempt: {
   status?: string | null;
   is_auto_submitted?: boolean | null;
@@ -42,6 +45,9 @@ function isSecurityTerminated(attempt: {
   return attempt.status === "terminated";
 }
 
+/**
+ * Standard Fisher-Yates shuffle algorithm
+ */
 function shuffleArray<T>(array: T[]): T[] {
   const arr = [...array];
   for (let i = arr.length - 1; i > 0; i--) {
@@ -51,12 +57,18 @@ function shuffleArray<T>(array: T[]): T[] {
   return arr;
 }
 
+/**
+ * Safely parses marks as floating point numbers without rounding (preserves 0.5).
+ */
 function parseMark(val: any, fallback: number): number {
   if (val === null || val === undefined || val === "") return fallback;
   const num = Number(val);
   return Number.isFinite(num) && num > 0 ? num : fallback;
 }
 
+/**
+ * Strips accidental trailing "Marks: 0.5" or "[1 mark]" appended to the question text.
+ */
 function cleanQuestionText(raw: string): string {
   if (!raw) return "";
   return raw
@@ -66,6 +78,10 @@ function cleanQuestionText(raw: string): string {
     .trim();
 }
 
+/**
+ * Robustly resolves the exam duration in minutes directly from whatever 
+ * the teacher set (90, 120, 45, etc.), overcoming database default mismatches.
+ */
 export function getTeacherExamDuration(exam: any): number {
   if (!exam) return 60;
 
@@ -115,6 +131,10 @@ export function getTeacherExamDuration(exam: any): number {
   return 60;
 }
 
+/**
+ * Safely extracts options from Arrays, JSON strings, Objects, 
+ * or separate columns (option_a, option_b, etc.).
+ */
 function extractOptions(q: any): string[] {
   if (!q) return [];
   let candidates: string[] = [];
@@ -189,6 +209,9 @@ function extractOptions(q: any): string[] {
   return [];
 }
 
+/**
+ * Accurately determines if a question is Theory or Objective.
+ */
 function isQuestionTheory(q: any, opts: string[]): boolean {
   if (opts.length >= 2) return false;
 
@@ -223,8 +246,11 @@ function isQuestionTheory(q: any, opts: string[]): boolean {
 }
 
 /**
- * SAFE CONSOLIDATION:
- * Merges questions from both DB and JSON without deleting questions that share identical prompts.
+ * BULLETPROOF CONSOLIDATION:
+ * 1. Prioritizes Relational DB table questions.
+ * 2. Deduplicates Theory by text signature.
+ * 3. Deduplicates Objectives by Text + Options (prevents "Choose the correct option" from deleting other questions).
+ * 4. Eliminates dual-source duplicates even when UUIDs differ.
  */
 function consolidateExamQuestions(
   examData: any,
@@ -257,20 +283,12 @@ function consolidateExamQuestions(
 
   const objMap = new Map<string, any>();
   const theoryMap = new Map<string, any>();
+
   const seenIds = new Set<string>();
+  const seenSignatures = new Set<string>();
 
   const processQuestion = (q: any, fallbackPrefix: string) => {
     if (!q) return;
-
-    // Use actual question ID if available, otherwise generate a unique key
-    const uniqueId = String(
-      q.id || 
-      q._id || 
-      `${fallbackPrefix}-${q.order || q.question_number || Math.random().toString(36).slice(2, 9)}`
-    );
-
-    if (seenIds.has(uniqueId)) return;
-    seenIds.add(uniqueId);
 
     const opts = extractOptions(q);
     const isTheory = isQuestionTheory(q, opts);
@@ -279,13 +297,40 @@ function consolidateExamQuestions(
     const rawText = q.question_text || q.question || q.prompt || q.text || "";
     const questionText = cleanQuestionText(rawText);
 
-    // Reject non-question instruction banners
+    // Skip non-question instruction headers (e.g. "SECTION B: INSTRUCTIONS")
     const isInstructionHeader =
       questionText.length < 150 &&
       /^(section\s+[ab]|instructions?|part\s+[ab])\s*[:\-]/i.test(questionText.trim()) &&
       !/(what|define|explain|list|calculate|state|describe|discuss|mention|name|differentiate|solve|convert|simplify|choose|which)/i.test(questionText);
 
     if (isInstructionHeader) return;
+
+    // Smart Content Fingerprint
+    let contentSignature = "";
+    if (isTheory) {
+      contentSignature = "th::" + questionText.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 150);
+    } else {
+      const normText = questionText.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 100);
+      const normOpts = opts.map((o) => o.toLowerCase().trim()).sort().join("|");
+      contentSignature = "obj::" + normText + "::" + normOpts;
+    }
+
+    // Skip duplicate content
+    if (contentSignature && seenSignatures.has(contentSignature)) {
+      return;
+    }
+    if (contentSignature) {
+      seenSignatures.add(contentSignature);
+    }
+
+    const uniqueId = String(
+      q.id || 
+      q._id || 
+      `${fallbackPrefix}-${q.order || q.question_number || Math.random().toString(36).slice(2, 9)}`
+    );
+
+    if (seenIds.has(uniqueId)) return;
+    seenIds.add(uniqueId);
 
     if (isTheory) {
       const theoryMarks = parseMark(q.marks ?? q.points, 10.0);
@@ -317,12 +362,12 @@ function consolidateExamQuestions(
     }
   };
 
-  // 1. Process relational DB questions
+  // 1. Process relational DB questions (Primary Source of Truth)
   for (const q of tableQuestions) {
     processQuestion(q, "rel");
   }
 
-  // 2. Also process JSON questions (avoiding ID collisions via seenIds)
+  // 2. Process JSON questions (Content signatures drop duplicates loaded from DB)
   for (const q of jsonQuestions) {
     processQuestion(q, "json");
   }
@@ -333,6 +378,12 @@ function consolidateExamQuestions(
   };
 }
 
+/**
+ * Prepares questions:
+ * - Section A (Objectives) ALWAYS comes first (Q1..Q40).
+ * - Section B (Theory) ALWAYS comes after Objectives (Q41..Q46).
+ * - Only Objectives are shuffled. Theory questions are NEVER shuffled.
+ */
 function processExamQuestions(
   rawObjectives: Question[],
   rawTheory: Question[],
@@ -377,7 +428,7 @@ function processExamQuestions(
     ? false
     : (examSettings.shuffle_options ?? true);
 
-  // 1. Objectives (Section A)
+  // 1. Process Objectives (Section A)
   let orderedObjectives = [...rawObjectives];
   if (allowQuestionShuffle) {
     orderedObjectives = shuffleArray(orderedObjectives);
@@ -389,7 +440,7 @@ function processExamQuestions(
     });
   }
 
-  // 2. Theory (Section B) - NEVER SHUFFLED
+  // 2. Process Theory (Section B) - NEVER SHUFFLED
   const orderedTheory = [...rawTheory].sort((a: any, b: any) => {
     const numA = Number(a.order_number ?? a.order_index ?? a.question_number ?? 0);
     const numB = Number(b.order_number ?? b.order_index ?? b.question_number ?? 0);
@@ -439,6 +490,8 @@ export function useExamLoader(
 
   const loadedRef = useRef(false);
 
+  // ── Main Load ──────────────────────────────────────────────────────────
+
   const loadExam = useCallback(async () => {
     if (loadedRef.current) return;
     loadedRef.current = true;
@@ -446,6 +499,7 @@ export function useExamLoader(
     setLoadError(null);
 
     try {
+      // 1. Auth Check
       let session: { userId: string; email: string };
       try {
         session = await requireSession();
@@ -454,9 +508,11 @@ export function useExamLoader(
         return;
       }
 
+      // 2. Profile Fetch
       const userProfile = await fetchProfile(session.userId);
       if (userProfile) setProfile(userProfile);
 
+      // 3. Exam Row Fetch
       let examData: Exam;
       try {
         examData = await fetchExam(examId);
@@ -466,6 +522,7 @@ export function useExamLoader(
       }
       setExam(examData);
 
+      // 4. Relational Questions Table Fetch
       const supabase = createClient();
       let tableQuestions: any[] = [];
       try {
@@ -481,6 +538,7 @@ export function useExamLoader(
         console.warn("[useExamLoader] Failed to read relational questions:", err);
       }
 
+      // 5. Consolidate & Merge without duplicating
       const { objectiveQuestions, theoryQuestions } = consolidateExamQuestions(
         examData,
         tableQuestions
@@ -489,13 +547,17 @@ export function useExamLoader(
       const subjectName = examData.subject || (examData as any).subject_name || "";
       const examTitle = examData.title || "";
 
+      // 6. Section A & B ordering
       const processedQuestions = processExamQuestions(
         objectiveQuestions,
         theoryQuestions,
         subjectName,
         {
           shuffle_questions: examData.shuffle_questions,
-          shuffle_options: typeof examData.shuffle_options === "boolean" ? examData.shuffle_options : undefined,
+          shuffle_options:
+            typeof examData.shuffle_options === "boolean"
+              ? examData.shuffle_options
+              : undefined,
         },
         examTitle,
         examData
@@ -523,12 +585,14 @@ export function useExamLoader(
 
       const dynamicDuration = getTeacherExamDuration(examData);
 
+      // 7. Attempts Resolution (Avoid 409 Conflict)
       const studentIdToSearch = userProfile?.id ?? session.userId;
       const allAttempts = await fetchAttempts(examId, studentIdToSearch);
       const completed = getCompletedAttempts(allAttempts);
       const active = getActiveAttempt(allAttempts);
       const completedCount = completed.length;
 
+      // In-progress attempt resume check
       if (active) {
         const latest = active;
         setAttemptsUsed(completedCount);
@@ -593,6 +657,7 @@ export function useExamLoader(
         return;
       }
 
+      // Case A: Max attempts reached
       if (completedCount >= (examData.max_attempts || 1)) {
         setHasCompletedAttempt(true);
         setAttemptsUsed(completedCount);
@@ -611,11 +676,32 @@ export function useExamLoader(
         return;
       }
 
+      // Case B: Completed attempt check
       if (allAttempts.length > 0) {
         const latest = allAttempts[0];
         setAttemptsUsed(completedCount);
 
-        if (["completed", "pending_theory", "graded"].includes(String(latest.status))) {
+        if (isSecurityTerminated(latest)) {
+          setHasCompletedAttempt(true);
+          setExamTerminated(true);
+          setExamResult(
+            buildExamResult({
+              attempt: latest,
+              exam: examData,
+              objectiveMax,
+              theoryMax,
+              actualTotalMarks,
+              completedCount,
+            })
+          );
+          return;
+        }
+
+        if (
+          ["completed", "pending_theory", "graded"].includes(
+            String(latest.status)
+          )
+        ) {
           setHasCompletedAttempt(true);
           setExamResult(
             buildExamResult({
@@ -631,11 +717,13 @@ export function useExamLoader(
         }
       }
 
+      // Case C: Fresh attempt ready
       setAttemptsUsed(0);
       setHasCompletedAttempt(false);
       setAttemptId(null);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to load exam";
+      const message =
+        err instanceof Error ? err.message : "Failed to load exam";
       setLoadError(message);
     } finally {
       setLoading(false);
@@ -646,73 +734,82 @@ export function useExamLoader(
     loadExam();
   }, [loadExam]);
 
-  const startNewAttempt = useCallback(async (): Promise<StartAttemptResult | null> => {
-    try {
-      const session = await requireSession();
-      const studentIdToUse = profile?.id ?? session.userId;
+  // ── Start New Attempt (Safe against 409 Conflict) ──────────────────────
 
-      const existing = await findInProgressAttempt(examId, studentIdToUse);
-      if (existing?.started_at) {
+  const startNewAttempt =
+    useCallback(async (): Promise<StartAttemptResult | null> => {
+      try {
+        const session = await requireSession();
+        const studentIdToUse = profile?.id ?? session.userId;
+
+        // 1. Check for existing active attempt first to prevent 409 conflict
+        const existing = await findInProgressAttempt(examId, studentIdToUse);
+        if (existing?.started_at) {
+          setExamTerminated(false);
+          setAttemptId(existing.id);
+          return {
+            attemptId: existing.id,
+            isResuming: true,
+            attemptNumber: existing.attempt_number,
+            started_at: existing.started_at,
+          };
+        }
+
+        if (!exam || !profile) {
+          toast.error("Exam data not loaded");
+          return null;
+        }
+
+        const allAttempts = await fetchAttempts(examId, studentIdToUse);
+        const completedCount = getCompletedAttempts(allAttempts).length;
+        const attemptNumber = completedCount + 1;
+
+        const objCount = allQuestions.filter((q) => q.type !== "theory").length;
+        const theoCount = allQuestions.filter(
+          (q) => q.type === "theory"
+        ).length;
+
+        const teacherObjMax = Number(exam.objective_max);
+        const objectiveMax = Number.isFinite(teacherObjMax) && teacherObjMax > 0 
+          ? teacherObjMax 
+          : (objCount * 0.5);
+
+        const teacherTheoryMax = Number(exam.theory_max);
+        const theoryMax = theoCount > 0
+          ? (Number.isFinite(teacherTheoryMax) && teacherTheoryMax > 0 ? teacherTheoryMax : Math.max(0, 60 - objectiveMax))
+          : 0;
+
+        const teacherTotal = Number(exam.total_marks);
+        const actualTotalMarks = Number.isFinite(teacherTotal) && teacherTotal > 0
+          ? teacherTotal
+          : (objectiveMax + theoryMax);
+
         setExamTerminated(false);
-        setAttemptId(existing.id);
-        return {
-          attemptId: existing.id,
-          isResuming: true,
-          attemptNumber: existing.attempt_number,
-          started_at: existing.started_at,
-        };
-      }
+        const res = await createAttempt({
+          examId,
+          studentId: studentIdToUse,
+          studentName:
+            profile.full_name || session.email.split("@")[0] || "Student",
+          studentEmail: session.email,
+          studentClass: (profile.class as string) || "",
+          attemptNumber,
+          exam,
+          objectiveMax,
+          theoryMax,
+          actualTotalMarks,
+        });
 
-      if (!exam || !profile) {
-        toast.error("Exam data not loaded");
+        if (res?.attemptId) {
+          setAttemptId(res.attemptId);
+        }
+        return res;
+      } catch {
+        toast.error("Failed to start exam");
         return null;
       }
+    }, [examId, exam, profile, allQuestions]);
 
-      const allAttempts = await fetchAttempts(examId, studentIdToUse);
-      const completedCount = getCompletedAttempts(allAttempts).length;
-      const attemptNumber = completedCount + 1;
-
-      const objCount = allQuestions.filter((q) => q.type !== "theory").length;
-      const theoCount = allQuestions.filter((q) => q.type === "theory").length;
-
-      const teacherObjMax = Number(exam.objective_max);
-      const objectiveMax = Number.isFinite(teacherObjMax) && teacherObjMax > 0 
-        ? teacherObjMax 
-        : (objCount * 0.5);
-
-      const teacherTheoryMax = Number(exam.theory_max);
-      const theoryMax = theoCount > 0
-        ? (Number.isFinite(teacherTheoryMax) && teacherTheoryMax > 0 ? teacherTheoryMax : Math.max(0, 60 - objectiveMax))
-        : 0;
-
-      const teacherTotal = Number(exam.total_marks);
-      const actualTotalMarks = Number.isFinite(teacherTotal) && teacherTotal > 0
-        ? teacherTotal
-        : (objectiveMax + theoryMax);
-
-      setExamTerminated(false);
-      const res = await createAttempt({
-        examId,
-        studentId: studentIdToUse,
-        studentName: profile.full_name || session.email.split("@")[0] || "Student",
-        studentEmail: session.email,
-        studentClass: (profile.class as string) || "",
-        attemptNumber,
-        exam,
-        objectiveMax,
-        theoryMax,
-        actualTotalMarks,
-      });
-
-      if (res?.attemptId) {
-        setAttemptId(res.attemptId);
-      }
-      return res;
-    } catch {
-      toast.error("Failed to start exam");
-      return null;
-    }
-  }, [examId, exam, profile, allQuestions]);
+  // ── Resume Existing Attempt ────────────────────────────────────────────
 
   const handleResumeExam = useCallback(async (): Promise<ResumeData | null> => {
     if (!resumeData) return null;
