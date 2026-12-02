@@ -1,5 +1,4 @@
 // src/components/staff/exams/create/steps/TheoryQuestionsStep.tsx
-
 "use client";
 
 import { useState, useMemo, useCallback, useRef } from "react";
@@ -8,7 +7,8 @@ import {
   Pencil, Check, Users, Target, Trash2, AlertCircle,
   Maximize2, Minimize2, Eye, Edit3, Columns, Sparkles,
   Table as TableIcon, Bold, Italic, ListOrdered, Copy,
-  ArrowUp, ArrowDown, HelpCircle, UploadCloud
+  ArrowUp, ArrowDown, HelpCircle, UploadCloud, Sigma,
+  Divide
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,8 +20,48 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { clipboardToMarkdown } from "@/lib/table-paste";
-import { QuestionContent, hasTable } from "@/components/shared/QuestionContent";
+import { QuestionContent, MathText, hasTable } from "@/components/shared/QuestionContent";
 import type { TheoryQuestion } from "../types";
+
+/* ─── Math Formula Quick Snippets ─── */
+
+const THEORY_MATH_SNIPPETS = [
+  { label: "Inline $x$", insert: "$x$", desc: "Inline math" },
+  { label: "Fraction", insert: "$\\frac{a}{b}$", desc: "Fraction a over b" },
+  { label: "x²", insert: "$x^{2}$", desc: "Exponent / Power" },
+  { label: "x₁", insert: "$x_{1}$", desc: "Subscript" },
+  { label: "√x", insert: "$\\sqrt{x}$", desc: "Square root" },
+  { label: "±", insert: "$\\pm$", desc: "Plus-minus" },
+  { label: "π", insert: "$\\pi$", desc: "Pi constant" },
+  { label: "θ", insert: "$\\theta$", desc: "Theta angle" },
+  { label: "≤", insert: "$\\le$", desc: "Less than or equal" },
+  { label: "≥", insert: "$\\ge$", desc: "Greater than or equal" },
+  {
+    label: "Integral ∫",
+    insert: "$$\\int_{a}^{b} f(x)\\,dx$$",
+    desc: "Definite integral",
+  },
+  {
+    label: "Summation Σ",
+    insert: "$$\\sum_{i=1}^{n} x_i$$",
+    desc: "Summation",
+  },
+  {
+    label: "Limit lim",
+    insert: "$$\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1$$",
+    desc: "Limit expression",
+  },
+  {
+    label: "Matrix 2x2",
+    insert: "$$\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}$$",
+    desc: "2x2 Matrix",
+  },
+  {
+    label: "Display Formula $$",
+    insert: "$$\n\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n$$",
+    desc: "Centered block formula",
+  },
+];
 
 /* ─── Helpers ─── */
 
@@ -112,6 +152,7 @@ export function TheoryQuestionsStep({
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [editingMarkId, setEditingMarkId] = useState<string | null>(null);
   const [editMarkVal, setEditMarkVal] = useState("");
+  const [showMathToolbar, setShowMathToolbar] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -143,7 +184,10 @@ export function TheoryQuestionsStep({
 
   const applyFormatting = (prefix: string, suffix: string = "", placeholder: string = "") => {
     const el = textareaRef.current;
-    if (!el) return;
+    if (!el) {
+      setManualQ((p) => ({ ...p, question: p.question + prefix + placeholder + suffix }));
+      return;
+    }
 
     const start = el.selectionStart;
     const end = el.selectionEnd;
@@ -158,6 +202,10 @@ export function TheoryQuestionsStep({
       const cursor = start + prefix.length + selected.length + suffix.length;
       el.setSelectionRange(cursor, cursor);
     });
+  };
+
+  const handleInsertMathSnippet = (snippet: string) => {
+    applyFormatting(snippet, "", "");
   };
 
   const insertSubparts = () => {
@@ -208,7 +256,7 @@ export function TheoryQuestionsStep({
 
     // 2. Table Paste Detection
     const md = clipboardToMarkdown(e.clipboardData);
-    if (!md) return; // normal text paste
+    if (!md) return; // normal text paste (supports LaTeX from ChatGPT)
 
     e.preventDefault();
     const el = e.currentTarget;
@@ -270,8 +318,6 @@ export function TheoryQuestionsStep({
       toast.success("Theory question added");
     }
 
-    // FIXED: Keep marks stable at whatever value the user was using, or standard default (10)
-    // NEVER dynamically overwrite marks to 30!
     setManualQ({
       question: "",
       marks: currentMark,
@@ -377,7 +423,7 @@ export function TheoryQuestionsStep({
                 Theory Section Disabled
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Activate the theory module to add structured essay questions, markdown tables, diagrams, and flexible Answer-N-of-M student options.
+                Activate the theory module to add structured essay questions, LaTeX math formulas, markdown tables, diagrams, and Answer-N-of-M rules.
               </p>
             </div>
             <Button
@@ -629,7 +675,7 @@ export function TheoryQuestionsStep({
                   {editingQuestionId ? "Edit Theory Question" : "Compose Theory Question"}
                 </Label>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                  Markdown tables, sub-questions (a, b, c), and diagram attachments supported
+                  Supports LaTeX math ($...$, $$...$$), markdown tables, subparts (a, b, c), and diagram figures
                 </p>
               </div>
             </div>
@@ -688,44 +734,86 @@ export function TheoryQuestionsStep({
             </div>
           </div>
 
-          {/* Quick Markdown Formatting Toolbar */}
+          {/* Quick Markdown & Math Formatting Toolbar */}
           {editorMode !== "preview" && (
-            <div className="flex flex-wrap items-center gap-1.5 py-1 px-2 bg-slate-50 dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={() => applyFormatting("**", "**", "bold text")}
-                className="p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded hover:text-purple-600 transition-colors"
-                title="Bold (**text**)"
-              >
-                <Bold className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyFormatting("*", "*", "italic text")}
-                className="p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded hover:text-purple-600 transition-colors"
-                title="Italic (*text*)"
-              >
-                <Italic className="h-3.5 w-3.5" />
-              </button>
-              <div className="h-3.5 w-[1px] bg-slate-200 dark:bg-slate-700 mx-1" />
-              <button
-                type="button"
-                onClick={insertSubparts}
-                className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium hover:bg-white dark:hover:bg-slate-800 rounded hover:text-purple-600 transition-colors"
-                title="Insert subparts: (a), (b), (c)"
-              >
-                <ListOrdered className="h-3.5 w-3.5" />
-                <span>(a)(b)(c) Subparts</span>
-              </button>
-              <button
-                type="button"
-                onClick={insertTableTemplate}
-                className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium hover:bg-white dark:hover:bg-slate-800 rounded hover:text-purple-600 transition-colors"
-                title="Insert Markdown Table Structure"
-              >
-                <TableIcon className="h-3.5 w-3.5" />
-                <span>Table Template</span>
-              </button>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 py-1 px-2 bg-slate-50 dark:bg-slate-950 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => applyFormatting("**", "**", "bold text")}
+                    className="p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded hover:text-purple-600 transition-colors"
+                    title="Bold (**text**)"
+                  >
+                    <Bold className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyFormatting("*", "*", "italic text")}
+                    className="p-1.5 hover:bg-white dark:hover:bg-slate-800 rounded hover:text-purple-600 transition-colors"
+                    title="Italic (*text*)"
+                  >
+                    <Italic className="h-3.5 w-3.5" />
+                  </button>
+                  <div className="h-3.5 w-[1px] bg-slate-200 dark:bg-slate-700 mx-1" />
+                  <button
+                    type="button"
+                    onClick={insertSubparts}
+                    className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium hover:bg-white dark:hover:bg-slate-800 rounded hover:text-purple-600 transition-colors"
+                    title="Insert subparts: (a), (b), (c)"
+                  >
+                    <ListOrdered className="h-3.5 w-3.5" />
+                    <span>(a)(b)(c) Subparts</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={insertTableTemplate}
+                    className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium hover:bg-white dark:hover:bg-slate-800 rounded hover:text-purple-600 transition-colors"
+                    title="Insert Markdown Table Structure"
+                  >
+                    <TableIcon className="h-3.5 w-3.5" />
+                    <span>Table Template</span>
+                  </button>
+                </div>
+
+                {/* Math Formulas Ribbon Toggle */}
+                <button
+                  type="button"
+                  onClick={() => setShowMathToolbar((v) => !v)}
+                  className={cn(
+                    "flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md transition-all",
+                    showMathToolbar
+                      ? "bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 ring-1 ring-purple-300 dark:ring-purple-700"
+                      : "hover:bg-white dark:hover:bg-slate-800 text-purple-600 dark:text-purple-400 hover:text-purple-700"
+                  )}
+                  title="Toggle Math Formulas and Symbols Toolbar"
+                >
+                  <Sigma className="h-3.5 w-3.5" />
+                  <span>{showMathToolbar ? "Hide Math Ribbon" : "Math / LaTeX"}</span>
+                </button>
+              </div>
+
+              {/* Math Snippets Ribbon */}
+              {showMathToolbar && (
+                <div className="p-2 bg-purple-50/50 dark:bg-purple-950/20 rounded-xl border border-purple-200/80 dark:border-purple-900/40 flex flex-wrap gap-1 items-center animate-in fade-in duration-200">
+                  <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider mr-1">
+                    Insert Formula:
+                  </span>
+                  {THEORY_MATH_SNIPPETS.map((snip, idx) => (
+                    <Button
+                      key={idx}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleInsertMathSnippet(snip.insert)}
+                      title={snip.desc}
+                      className="h-6 text-[10px] px-2 bg-white dark:bg-slate-900 border-purple-200 dark:border-purple-800 hover:border-purple-400 font-mono text-purple-700 dark:text-purple-300"
+                    >
+                      {snip.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -764,7 +852,12 @@ export function TheoryQuestionsStep({
                     "w-full resize-y text-xs sm:text-sm font-normal leading-relaxed bg-transparent border-0 focus-visible:ring-0 p-3 sm:p-4 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500",
                     isFullscreen ? "flex-1 min-h-[220px]" : "min-h-[160px]"
                   )}
-                  placeholder={`e.g. 1. (a) With the aid of a well-labeled diagram, describe the carbon cycle.\n(b) State three economic benefits of legumes in crop rotation.\n\nTip: Paste Excel/Word tables or screenshots directly into this box.`}
+                  placeholder={`e.g. 1. (a) Solve the differential equation:
+$$\\frac{d^2y}{dx^2} + 4y = 0$$
+(b) Evaluate $\\int_{0}^{\\pi} x \\sin x \\, dx$.
+(c) State two applications of eigenvalues in engineering.
+
+Tip: Paste ChatGPT formulas ($...$ or $$...$$), Word tables, or screenshots directly.`}
                 />
 
                 {isDraggingFile && (
@@ -788,23 +881,23 @@ export function TheoryQuestionsStep({
               >
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-purple-100 dark:border-purple-900/40">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center gap-1">
-                    <Eye className="h-3 w-3" /> Live Formatting Preview
+                    <Eye className="h-3 w-3" /> Live Rendered Preview
                   </span>
-                  <Badge variant="outline" className="text-[9px] h-4 border-purple-200 dark:border-purple-800">
+                  <Badge variant="outline" className="text-[9px] h-4 border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300">
                     {manualQ.marks} Marks
                   </Badge>
                 </div>
 
-                {manualQ.question.trim() ? (
+                {manualQ.question.trim() || manualQ.image_url ? (
                   <QuestionContent
                     text={manualQ.question}
                     imageUrl={manualQ.image_url}
                     imageCaption={manualQ.image_caption}
-                    className="text-slate-700 dark:text-slate-200"
+                    className="text-slate-700 dark:text-slate-200 text-xs sm:text-sm"
                   />
                 ) : (
                   <p className="text-xs text-slate-400 dark:text-slate-500 italic py-6 text-center">
-                    Type question text on the left to see the rendered student preview here.
+                    Type or paste LaTeX questions on the left to see the rendered student view here.
                   </p>
                 )}
               </div>
@@ -862,7 +955,7 @@ export function TheoryQuestionsStep({
                   />
                   <Input
                     type="text"
-                    placeholder="Caption (e.g. Figure 1: Structure of the heart)"
+                    placeholder="Caption (e.g. Figure 1: Structure of the circuit)"
                     value={manualQ.image_caption}
                     onChange={(e) =>
                       setManualQ((p) => ({ ...p, image_caption: e.target.value }))
@@ -1001,7 +1094,7 @@ export function TheoryQuestionsStep({
                       {i + 1}
                     </div>
 
-                    {/* Question Content Display */}
+                    {/* Question Content Display with Live LaTeX Rendering */}
                     <div className="flex-1 min-w-0 space-y-1">
                       <QuestionContent
                         text={q.question}
@@ -1140,7 +1233,7 @@ export function TheoryQuestionsStep({
           <div className="text-center py-12 px-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500">
             <Brain className="h-8 w-8 mx-auto mb-2 opacity-30" />
             <p className="text-xs font-medium">
-              No theory questions created yet. Use the composer box above to add your first question.
+              No theory questions created yet. Use the composer box above to add your first question or paste equations from AI.
             </p>
           </div>
         )}

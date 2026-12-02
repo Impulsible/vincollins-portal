@@ -22,6 +22,8 @@ import {
   PlusCircle,
   MinusCircle,
   Layers,
+  Sigma,
+  HelpCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,7 +42,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { clipboardToMarkdown } from '@/lib/table-paste';
-import { QuestionContent, hasTable } from '@/components/shared/QuestionContent';
+import { QuestionContent, MathText, hasTable } from '@/components/shared/QuestionContent';
 import { hasRelativeOptions } from '@/app/student/exams/constants';
 import { BulkImporter } from '../components/BulkImporter';
 import { ObjectiveCard } from '../components/QuestionCard';
@@ -51,6 +53,30 @@ import {
 } from '@/hooks/useQuestionParser';
 import { OBJECTIVE_TEMPLATE } from '../constants';
 import type { Question, ParseResult, MarkDistribution } from '../types';
+
+/* ─── Math Formula Quick Snippets ─── */
+
+const MATH_SNIPPETS = [
+  { label: 'Inline $x$', insert: '$x$', desc: 'Inline math' },
+  { label: 'Fraction', insert: '$\\frac{a}{b}$', desc: 'Fraction a over b' },
+  { label: 'x²', insert: '$x^{2}$', desc: 'Exponent / Power' },
+  { label: 'x₁', insert: '$x_{1}$', desc: 'Subscript' },
+  { label: '√x', insert: '$\\sqrt{x}$', desc: 'Square root' },
+  { label: '±', insert: '$\\pm$', desc: 'Plus-minus' },
+  { label: 'π', insert: '$\\pi$', desc: 'Pi constant' },
+  { label: 'θ', insert: '$\\theta$', desc: 'Angle theta' },
+  { label: '≠', insert: '$\\neq$', desc: 'Not equal' },
+  { label: '≤', insert: '$\\le$', desc: 'Less than or equal' },
+  { label: '≥', insert: '$\\ge$', desc: 'Greater than or equal' },
+  { label: '×', insert: '$\\times$', desc: 'Multiplication' },
+  { label: '÷', insert: '$\\div$', desc: 'Division' },
+  { label: '°', insert: '$^\\circ$', desc: 'Degrees' },
+  {
+    label: 'Display Formula $$',
+    insert: '$$\n\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\n$$',
+    desc: 'Centered Display Formula',
+  },
+];
 
 /* ─── Helpers & Sanitizers ─── */
 
@@ -79,10 +105,7 @@ const uploadImage = async (
       });
 
     if (error) {
-      console.warn(
-        'Storage upload failed, using Base64 fallback:',
-        error.message
-      );
+      console.warn('Storage upload failed, using Base64 fallback:', error.message);
       const base64 = await fileToBase64(file);
       return { url: base64, isFallback: true };
     }
@@ -105,11 +128,23 @@ const uploadImage = async (
 };
 
 /**
+ * Checks if a string contains LaTeX formulas or delimiters
+ */
+export function hasLatex(text?: string | null): boolean {
+  if (!text) return false;
+  return (
+    text.includes('$') ||
+    text.includes('\\(') ||
+    text.includes('\\[') ||
+    text.includes('\\begin{') ||
+    text.includes('\\frac') ||
+    text.includes('\\sqrt')
+  );
+}
+
+/**
  * Strips leaked dividers (---), markdown headings (##, ###), and instruction
- * keywords from option text so they don't corrupt choices like Option D.
- *
- * NOTE: uses [\s\S] instead of the `s` (dotAll) flag so this compiles
- * under any TS target (the `s` flag requires es2018+).
+ * keywords from option text without damaging LaTeX formulas or backslashes.
  */
 function sanitizeOptionText(opt: string): {
   cleanText: string;
@@ -117,35 +152,39 @@ function sanitizeOptionText(opt: string): {
 } {
   if (!opt || typeof opt !== 'string') return { cleanText: '' };
 
-  let text = opt;
+  let text = opt.trim();
   let leakedHeader: string | undefined;
 
-  // Match embedded markdown dividers or headers
-  // (e.g. "Olo --- ## OBJECTIVES ### Choisissez la bonne réponse")
-  const delimiterMatch = text.match(
-    /\s*(?:---|___|\*\*\*|===|##+|###+)\s*([\s\S]*?)$/i
-  );
-  if (delimiterMatch && delimiterMatch.index !== undefined) {
-    const after = text
-      .substring(delimiterMatch.index)
-      .replace(/^[#\s\-*_=>]+/, '')
-      .trim();
-    if (after) leakedHeader = after;
-    text = text.substring(0, delimiterMatch.index).trim();
-  }
+  // Protect choices that are predominantly LaTeX formulas from delimiter stripping
+  const isPureFormula = text.startsWith('$') && text.endsWith('$');
 
-  // Match inline section headers or instructions
-  const keywordMatch = text.match(
-    /\s+(?:SECTION\s+[A-Z0-9]|PART\s+[A-Z0-9]|OBJECTIVES?|INSTRUCTIONS?|CHOISISSEZ\b|CHOOSE\b)\s*([\s\S]*?)$/i
-  );
-  if (
-    keywordMatch &&
-    keywordMatch.index !== undefined &&
-    keywordMatch.index > 0
-  ) {
-    const after = text.substring(keywordMatch.index).trim();
-    if (after && !leakedHeader) leakedHeader = after;
-    text = text.substring(0, keywordMatch.index).trim();
+  if (!isPureFormula) {
+    // Match embedded markdown dividers or headers
+    const delimiterMatch = text.match(
+      /\s*(?:---|___|\*\*\*|===|##+|###+)\s*([\s\S]*?)$/i
+    );
+    if (delimiterMatch && delimiterMatch.index !== undefined) {
+      const after = text
+        .substring(delimiterMatch.index)
+        .replace(/^[#\s\-*_=>]+/, '')
+        .trim();
+      if (after) leakedHeader = after;
+      text = text.substring(0, delimiterMatch.index).trim();
+    }
+
+    // Match inline section headers or instructions
+    const keywordMatch = text.match(
+      /\s+(?:SECTION\s+[A-Z0-9]|PART\s+[A-Z0-9]|OBJECTIVES?|INSTRUCTIONS?|CHOISISSEZ\b|CHOOSE\b)\s*([\s\S]*?)$/i
+    );
+    if (
+      keywordMatch &&
+      keywordMatch.index !== undefined &&
+      keywordMatch.index > 0
+    ) {
+      const after = text.substring(keywordMatch.index).trim();
+      if (after && !leakedHeader) leakedHeader = after;
+      text = text.substring(0, keywordMatch.index).trim();
+    }
   }
 
   return { cleanText: text, leakedHeader };
@@ -192,6 +231,7 @@ export function ObjectiveQuestionsStep({
   const [isParsingFile, setIsParsingFile] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [showMathHelp, setShowMathHelp] = useState(false);
 
   // Manual composer state with dynamic options (default 4 options A-D)
   const [manualQ, setManualQ] = useState({
@@ -274,6 +314,31 @@ export function ObjectiveQuestionsStep({
     } finally {
       setIsUploadingImage(false);
     }
+  };
+
+  /**
+   * Inserts a formula snippet at the cursor in the manual question prompt
+   */
+  const handleInsertMathSnippet = (snippet: string) => {
+    const el = textareaRef.current;
+    if (!el) {
+      setManualQ((prev) => ({ ...prev, question: prev.question + snippet }));
+      return;
+    }
+
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const currentText = el.value;
+    const nextText =
+      currentText.substring(0, start) + snippet + currentText.substring(end);
+
+    setManualQ((prev) => ({ ...prev, question: nextText }));
+
+    requestAnimationFrame(() => {
+      el.focus();
+      const nextCursor = start + snippet.length;
+      el.setSelectionRange(nextCursor, nextCursor);
+    });
   };
 
   const handleQuestionPaste = async (
@@ -539,8 +604,6 @@ export function ObjectiveQuestionsStep({
       .map((o) => sanitizeOptionText(o).cleanText)
       .filter((o) => o.trim());
 
-    // `satisfies Question` keeps full type-checking on the literal while
-    // allowing section_header / section (declared optional on Question).
     const newQuestion = {
       id: crypto.randomUUID(),
       type: 'mcq' as const,
@@ -568,11 +631,23 @@ export function ObjectiveQuestionsStep({
   }, [manualQ, questions, onQuestionsChange, defaultMark]);
 
   const downloadTemplate = useCallback(() => {
-    const blob = new Blob([OBJECTIVE_TEMPLATE], { type: 'text/plain' });
+    const mathTemplate = `${OBJECTIVE_TEMPLATE}
+
+// --- LaTeX & Mathematical Question Example ---
+1. Solve for $x$ in the equation:
+$$\\frac{2x - 3}{4} + \\frac{x + 1}{2} = 5$$
+A. $x = \\frac{19}{4}$
+B. $x = \\frac{21}{4}$
+C. $x = 5$
+D. $x = \\frac{23}{4}$
+Answer: B
+Marks: 1
+`;
+    const blob = new Blob([mathTemplate], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'objective_template.txt';
+    a.download = 'objective_math_template.txt';
     a.click();
     URL.revokeObjectURL(url);
   }, []);
@@ -854,7 +929,7 @@ export function ObjectiveQuestionsStep({
           modes={[
             {
               id: 'bulk',
-              label: 'Bulk Parser & Word Import',
+              label: 'Bulk Parser & AI Pasting',
               icon: Sparkles,
             },
             {
@@ -876,7 +951,7 @@ export function ObjectiveQuestionsStep({
                 <strong className="text-blue-600 dark:text-blue-400">
                   {defaultMark} mark{defaultMark === 1 ? '' : 's'}
                 </strong>{' '}
-                each
+                each (Supports ChatGPT LaTeX & Formulas)
               </span>
               {!isOver && !isBalanced && roomForMoreQuestions > 0 && (
                 <Badge className="text-[10px] bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-0">
@@ -892,7 +967,22 @@ export function ObjectiveQuestionsStep({
               onParse={handleParse}
               isParsingFile={isParsingFile}
               parseError={parseError}
-              placeholder={`1. What is the chemical symbol for Gold?\nA. Ag\nB. Au\nC. Fe\nD. Pb\nAnswer: B\nMarks: ${defaultMark}`}
+              placeholder={`1. Find the roots of the quadratic equation:
+$$2x^2 - 8 = 0$$
+A. $x = \\pm 2$
+B. $x = \\pm 4$
+C. $x = 0$
+D. $x = 16$
+Answer: A
+Marks: ${defaultMark}
+
+2. Evaluate $\\int_{0}^{\\pi} \\sin(x) \\, dx$:
+A. $0$
+B. $1$
+C. $2$
+D. $-1$
+Answer: C
+Marks: ${defaultMark}`}
               accentColor="emerald"
               onInsertExample={() => onBulkTextChange(OBJECTIVE_TEMPLATE)}
               onDownloadTemplate={downloadTemplate}
@@ -917,7 +1007,7 @@ export function ObjectiveQuestionsStep({
                     Compose Objective Question
                   </Label>
                   <p className="text-[11px] text-slate-400">
-                    Supports tables, diagrams, screenshots, sections, and 2 to 8 choices
+                    Supports LaTeX math, tables, diagrams, screenshots, and 2 to 8 choices
                   </p>
                 </div>
               </div>
@@ -942,10 +1032,45 @@ export function ObjectiveQuestionsStep({
               />
             </div>
 
-            <div>
-              <Label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
-                Question Text / Prompt
-              </Label>
+            {/* Question Text Prompt & Math Snippets Toolbar */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <Sigma className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                  Question Text / Math LaTeX Prompt
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => setShowMathHelp((v) => !v)}
+                  className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                >
+                  <HelpCircle className="h-3 w-3" />
+                  {showMathHelp ? 'Hide Math Bar' : 'Math Symbols Toolbar'}
+                </button>
+              </div>
+
+              {/* Math helper toolbar */}
+              {showMathHelp && (
+                <div className="p-2 bg-slate-100/70 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/60 flex flex-wrap gap-1 items-center animate-in fade-in duration-200">
+                  <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
+                    Insert:
+                  </span>
+                  {MATH_SNIPPETS.map((snippet, idx) => (
+                    <Button
+                      key={idx}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleInsertMathSnippet(snippet.insert)}
+                      title={snippet.desc}
+                      className="h-6 text-[10px] px-2 bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 hover:border-blue-400 font-mono"
+                    >
+                      {snippet.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
+
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -974,7 +1099,7 @@ export function ObjectiveQuestionsStep({
                   onPaste={handleQuestionPaste}
                   rows={4}
                   className="w-full resize-y text-xs sm:text-sm font-normal leading-relaxed bg-transparent border-0 focus-visible:ring-0 p-3 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 min-h-[90px]"
-                  placeholder="e.g. Which of the following organelles is responsible for cellular respiration in eukaryotic cells? (Or paste table / screenshot directly)"
+                  placeholder="e.g. Find the value of $x$ when $2x^2 - 8 = 0$, or paste ChatGPT LaTeX equations directly..."
                 />
 
                 {isDraggingFile && (
@@ -988,9 +1113,10 @@ export function ObjectiveQuestionsStep({
               </div>
             </div>
 
-            {(hasTable(manualQ.question) || manualQ.image_url) && (
-              <div className="rounded-xl border border-dashed border-blue-200 dark:border-blue-800 p-3 bg-slate-50/50 dark:bg-slate-950/50">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1 mb-1.5">
+            {/* Live Render Preview for formulas, markdown tables, diagrams */}
+            {(manualQ.question.trim().length > 0 || manualQ.image_url) && (
+              <div className="rounded-xl border border-dashed border-blue-200 dark:border-blue-800 p-3 bg-slate-50/50 dark:bg-slate-950/50 space-y-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1">
                   <Eye className="h-3 w-3" /> Live Render Preview
                 </span>
                 <QuestionContent
@@ -1002,6 +1128,7 @@ export function ObjectiveQuestionsStep({
               </div>
             )}
 
+            {/* Diagram upload & preview */}
             <div>
               <Label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                 Question Diagram / Figure (Optional)
@@ -1071,7 +1198,7 @@ export function ObjectiveQuestionsStep({
               )}
             </div>
 
-            {/* Dynamic Options Section */}
+            {/* Dynamic Options Choices with LaTeX support */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
@@ -1102,73 +1229,88 @@ export function ObjectiveQuestionsStep({
               {manualQ.options.map((opt, idx) => {
                 const letter = String.fromCharCode(65 + idx);
                 const isCorrect = opt && manualQ.correct_answer === opt;
+                const optHasMath = hasLatex(opt);
+
                 return (
-                  <div key={idx} className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (opt.trim()) {
-                          setManualQ((p) => ({ ...p, correct_answer: opt }));
-                        }
-                      }}
-                      disabled={!opt.trim()}
-                      className={cn(
-                        'w-8 h-9 rounded-xl flex items-center justify-center text-xs font-bold flex-shrink-0 transition-all shadow-2xs',
-                        isCorrect
-                          ? 'bg-emerald-600 text-white ring-2 ring-emerald-300 dark:ring-emerald-800 shadow-xs'
-                          : opt.trim()
-                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60'
-                          : 'bg-slate-50 dark:bg-slate-800/40 text-slate-300 dark:text-slate-600 cursor-not-allowed'
-                      )}
-                      title={
-                        isCorrect
-                          ? 'Correct answer'
-                          : 'Click to mark as correct'
-                      }
-                    >
-                      {letter}
-                    </button>
-
-                    <Input
-                      value={opt}
-                      onChange={(e) => {
-                        const opts = [...manualQ.options];
-                        const oldVal = opts[idx];
-                        opts[idx] = e.target.value;
-                        setManualQ((p) => ({
-                          ...p,
-                          options: opts,
-                          correct_answer:
-                            p.correct_answer === oldVal
-                              ? e.target.value
-                              : p.correct_answer,
-                        }));
-                      }}
-                      className={cn(
-                        'h-9 text-xs sm:text-sm bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 flex-1',
-                        isCorrect &&
-                          'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/20'
-                      )}
-                      placeholder={`Option ${letter}`}
-                    />
-
-                    {manualQ.options.length > 2 && (
-                      <Button
+                  <div key={idx} className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRemoveManualOption(idx)}
-                        className="h-9 w-9 p-0 text-slate-400 hover:text-rose-500"
-                        title="Remove option choice"
+                        onClick={() => {
+                          if (opt.trim()) {
+                            setManualQ((p) => ({ ...p, correct_answer: opt }));
+                          }
+                        }}
+                        disabled={!opt.trim()}
+                        className={cn(
+                          'w-8 h-9 rounded-xl flex items-center justify-center text-xs font-bold flex-shrink-0 transition-all shadow-2xs',
+                          isCorrect
+                            ? 'bg-emerald-600 text-white ring-2 ring-emerald-300 dark:ring-emerald-800 shadow-xs'
+                            : opt.trim()
+                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60'
+                            : 'bg-slate-50 dark:bg-slate-800/40 text-slate-300 dark:text-slate-600 cursor-not-allowed'
+                        )}
+                        title={
+                          isCorrect
+                            ? 'Correct answer'
+                            : 'Click to mark as correct'
+                        }
                       >
-                        <MinusCircle className="h-4 w-4" />
-                      </Button>
+                        {letter}
+                      </button>
+
+                      <Input
+                        value={opt}
+                        onChange={(e) => {
+                          const opts = [...manualQ.options];
+                          const oldVal = opts[idx];
+                          opts[idx] = e.target.value;
+                          setManualQ((p) => ({
+                            ...p,
+                            options: opts,
+                            correct_answer:
+                              p.correct_answer === oldVal
+                                ? e.target.value
+                                : p.correct_answer,
+                          }));
+                        }}
+                        className={cn(
+                          'h-9 text-xs sm:text-sm bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 flex-1',
+                          isCorrect &&
+                            'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/20'
+                        )}
+                        placeholder={`Option ${letter} (e.g. $x = \\pm 2$ or text)`}
+                      />
+
+                      {manualQ.options.length > 2 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveManualOption(idx)}
+                          className="h-9 w-9 p-0 text-slate-400 hover:text-rose-500"
+                          title="Remove option choice"
+                        >
+                          <MinusCircle className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+
+                    {/* Live Option Math Preview Badge */}
+                    {optHasMath && (
+                      <div className="ml-10 px-2.5 py-1 text-xs bg-slate-100 dark:bg-slate-800/60 rounded-md border border-slate-200 dark:border-slate-700/60 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 overflow-x-auto">
+                        <span className="text-[10px] uppercase font-bold text-slate-400">
+                          Rendered Formula:
+                        </span>
+                        <MathText content={opt} />
+                      </div>
                     )}
                   </div>
                 );
               })}
             </div>
 
+            {/* Confirmed Answer Selection */}
             <div>
               <Label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                 Confirmed Correct Answer

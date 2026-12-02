@@ -11,6 +11,7 @@ import { SessionProvider } from '@/components/SessionProvider';
 import { PWAProvider } from '@/components/PWAProvider';
 import { TwoStageSplashScreen } from '@/components/TwoStageSplashScreen';
 import { ThemeProvider } from '@/components/theme-provider';
+import 'katex/dist/katex.min.css';
 
 const inter = Inter({
   subsets: ['latin'],

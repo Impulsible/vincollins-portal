@@ -1,105 +1,106 @@
-// src/app/student/exam/[id]/page.tsx
-"use client"
+"use client";
 
-import { useState, useMemo, useRef, useEffect, useCallback } from "react"
-import { useRouter, useParams, useSearchParams } from "next/navigation"
-import { toast } from "sonner"
-import { Loader2, XCircle, UserX, AlertTriangle, RefreshCw } from "lucide-react"
+import "katex/dist/katex.min.css"; // Preload KaTeX fonts for instant math rendering in ExamInterface
 
-import { createClient } from "@/lib/supabase/client"
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import { useRouter, useParams, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
+import { Loader2, XCircle, UserX, AlertTriangle, RefreshCw } from "lucide-react";
 
-import { useExamLoader } from "./hooks/useExamLoader"
-import { useExamSecurity } from "./hooks/useExamSecurity"
-import { useAutoSave } from "./hooks/useAutoSave"
-import { useNetworkStatus } from "./hooks/useNetworkStatus"
-import { useExamTimer } from "./hooks/useExamTimer"
-import { useExamReducer } from "./hooks/useExamReducer"
-import { useExamSubmission } from "./hooks/useExamSubmission"
-import { useExtraTimeSync } from "./hooks/useExtraTimeSync"
+import { createClient } from "@/lib/supabase/client";
 
-import { fetchCanonicalStartInfo } from "./services/examSubmissionService"
+import { useExamLoader } from "./hooks/useExamLoader";
+import { useExamSecurity } from "./hooks/useExamSecurity";
+import { useAutoSave } from "./hooks/useAutoSave";
+import { useNetworkStatus } from "./hooks/useNetworkStatus";
+import { useExamTimer } from "./hooks/useExamTimer";
+import { useExamReducer } from "./hooks/useExamReducer";
+import { useExamSubmission } from "./hooks/useExamSubmission";
+import { useExtraTimeSync } from "./hooks/useExtraTimeSync";
+
+import { fetchCanonicalStartInfo } from "./services/examSubmissionService";
 
 import {
   EXAM_CONFIG,
   DEFAULT_PASSING_PERCENTAGE,
   DEFAULT_MAX_ATTEMPTS,
-} from "./constants"
+} from "./constants";
 
-import type { ExamResult } from "./types"
+import type { ExamResult } from "./types";
 
-import LoadingView from "@/components/student/exam/views/LoadingView"
-import { ErrorView } from "@/components/student/exam/views/ErrorView"
-import { InstructionsView } from "@/components/student/exam/views/InstructionsView"
-import { ResumeDialog } from "@/components/student/exam/views/ResumeDialog"
-import { ExamInterface } from "@/components/student/exam/views/ExamInterface"
-import { CompletedView } from "@/components/student/exam/views/CompletedView"
-import { FullscreenPrompt } from "@/components/student/exam/views/FullscreenPrompt"
-import { SubmitDialog } from "@/components/student/exam/dialogs/SubmitDialog"
-import { ResultDialog } from "@/components/student/exam/dialogs/ResultDialog"
-import { Card } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
+import LoadingView from "@/components/student/exam/views/LoadingView";
+import { ErrorView } from "@/components/student/exam/views/ErrorView";
+import { InstructionsView } from "@/components/student/exam/views/InstructionsView";
+import { ResumeDialog } from "@/components/student/exam/views/ResumeDialog";
+import { ExamInterface } from "@/components/student/exam/views/ExamInterface";
+import { CompletedView } from "@/components/student/exam/views/CompletedView";
+import { FullscreenPrompt } from "@/components/student/exam/views/FullscreenPrompt";
+import { SubmitDialog } from "@/components/student/exam/dialogs/SubmitDialog";
+import { ResultDialog } from "@/components/student/exam/dialogs/ResultDialog";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function parseStartMs(raw: string | undefined | null): number | null {
-  if (!raw) return null
-  const ms = new Date(raw).getTime()
-  return Number.isFinite(ms) ? ms : null
+  if (!raw) return null;
+  const ms = new Date(raw).getTime();
+  return Number.isFinite(ms) ? ms : null;
 }
 
 function resolveExamDuration(exam: any): number {
-  if (!exam) return 60
+  if (!exam) return 60;
   const candidate =
     exam.duration_minutes ??
     exam.duration ??
     exam.time_limit_minutes ??
     exam.duration_mins ??
-    exam.time_limit
-  const parsed = Number(candidate)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 60
+    exam.time_limit;
+  const parsed = Number(candidate);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 60;
 }
 
 /**
  * Safely requests fullscreen only when supported and does not crash if browser blocks it.
  */
 async function safeRequestFullscreen(): Promise<boolean> {
-  if (typeof document === "undefined") return false
-  if (document.fullscreenElement) return true
+  if (typeof document === "undefined") return false;
+  if (document.fullscreenElement) return true;
 
-  const el = document.documentElement
+  const el = document.documentElement;
   const fn =
     el.requestFullscreen ??
     (el as unknown as { webkitRequestFullscreen?: () => Promise<void> })
-      .webkitRequestFullscreen
+      .webkitRequestFullscreen;
 
-  if (!fn) return false
+  if (!fn) return false;
 
   try {
-    await fn.call(el)
-    return true
+    await fn.call(el);
+    return true;
   } catch {
     // Browser blocked automatic fullscreen (user gesture required)
-    return false
+    return false;
   }
 }
 
 // ── Page Component ─────────────────────────────────────────────────────────
 
 export default function TakeExamPage() {
-  const router = useRouter()
-  const params = useParams()
-  const searchParams = useSearchParams()
-  const examId = params.id as string
-  const isResumeQuery = searchParams.get("resume") === "true"
+  const router = useRouter();
+  const params = useParams();
+  const searchParams = useSearchParams();
+  const examId = params.id as string;
+  const isResumeQuery = searchParams.get("resume") === "true";
 
-  const examEndedRef = useRef(false)
-  const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const examEndedRef = useRef(false);
+  const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [calmingDone, setCalmingDone] = useState(false)
-  const [isCheckingAdmission, setIsCheckingAdmission] = useState(false)
-  const [locallyAdmitted, setLocallyAdmitted] = useState(false)
+  const [calmingDone, setCalmingDone] = useState(false);
+  const [isCheckingAdmission, setIsCheckingAdmission] = useState(false);
+  const [locallyAdmitted, setLocallyAdmitted] = useState(false);
 
   const {
     state,
@@ -108,7 +109,7 @@ export default function TakeExamPage() {
     toggleFlag,
     navigate,
     goToQuestion,
-  } = useExamReducer()
+  } = useExamReducer();
 
   const {
     loading,
@@ -128,49 +129,49 @@ export default function TakeExamPage() {
     examTerminated,
     handleResumeExam,
     startNewAttempt,
-  } = useExamLoader(examId, router)
+  } = useExamLoader(examId, router);
 
-  const { isOnline } = useNetworkStatus()
+  const { isOnline } = useNetworkStatus();
 
-  const [dbStartTime, setDbStartTime] = useState<number | null>(null)
-  const [dbExtraMinutes, setDbExtraMinutes] = useState<number>(0)
-  const [extraTimeBanner, setExtraTimeBanner] = useState<{ delta: number; ts: number } | null>(null)
+  const [dbStartTime, setDbStartTime] = useState<number | null>(null);
+  const [dbExtraMinutes, setDbExtraMinutes] = useState<number>(0);
+  const [extraTimeBanner, setExtraTimeBanner] = useState<{ delta: number; ts: number } | null>(null);
 
-  const dynamicBaseDuration = useMemo(() => resolveExamDuration(exam), [exam])
-  const totalDurationMinutes = dynamicBaseDuration + dbExtraMinutes
+  const dynamicBaseDuration = useMemo(() => resolveExamDuration(exam), [exam]);
+  const totalDurationMinutes = dynamicBaseDuration + dbExtraMinutes;
 
   const studentCandidateIds = useMemo<string[]>(() => {
-    if (!profile) return []
-    const p = profile as Record<string, any>
+    if (!profile) return [];
+    const p = profile as Record<string, any>;
     const ids = [p.id, p.user_id, p.userId, p.student_id, p.studentId]
       .filter(Boolean)
       .map(String)
-      .filter((id) => UUID_RE.test(id))
-    return Array.from(new Set(ids))
-  }, [profile])
+      .filter((id) => UUID_RE.test(id));
+    return Array.from(new Set(ids));
+  }, [profile]);
 
   // ── Attendance Exclusion Gate ──────────────────────────────────────────
   const isExcludedFromAttendance = useMemo(() => {
-    if (locallyAdmitted) return false
-    if (!exam || studentCandidateIds.length === 0) return false
+    if (locallyAdmitted) return false;
+    if (!exam || studentCandidateIds.length === 0) return false;
 
     const excludedList: string[] = ((exam as any).excluded_student_ids || [])
       .map(String)
-      .map((s: string) => s.toLowerCase())
+      .map((s: string) => s.toLowerCase());
 
-    if (excludedList.length === 0) return false
+    if (excludedList.length === 0) return false;
 
-    return studentCandidateIds.some((id) => excludedList.includes(id.toLowerCase()))
-  }, [exam, studentCandidateIds, locallyAdmitted])
+    return studentCandidateIds.some((id) => excludedList.includes(id.toLowerCase()));
+  }, [exam, studentCandidateIds, locallyAdmitted]);
 
   // ── Optimized Realtime Attendance Listener (Only connects if student is excluded) ──
   useEffect(() => {
     // Zero-Socket: Do NOT open WebSockets if student is already inside taking the exam or admitted
     if (!examId || studentCandidateIds.length === 0 || state.examStarted || !isExcludedFromAttendance) {
-      return
+      return;
     }
 
-    const supabase = createClient()
+    const supabase = createClient();
     const channel = supabase
       .channel(`exam-admission-${examId}`)
       .on(
@@ -184,31 +185,31 @@ export default function TakeExamPage() {
         (payload: any) => {
           const excludedList: string[] = (payload.new?.excluded_student_ids || [])
             .map(String)
-            .map((s: string) => s.toLowerCase())
+            .map((s: string) => s.toLowerCase());
 
           const stillExcluded = studentCandidateIds.some((id) =>
             excludedList.includes(id.toLowerCase())
-          )
+          );
 
           if (!stillExcluded) {
-            toast.success("You have been admitted to the exam hall! Unlocking session...")
-            setLocallyAdmitted(true)
+            toast.success("You have been admitted to the exam hall! Unlocking session...");
+            setLocallyAdmitted(true);
           }
         }
       )
-      .subscribe()
+      .subscribe();
 
     const handlePageHide = () => {
-      supabase.removeChannel(channel)
-    }
+      supabase.removeChannel(channel);
+    };
 
-    window.addEventListener("pagehide", handlePageHide)
+    window.addEventListener("pagehide", handlePageHide);
 
     return () => {
-      window.removeEventListener("pagehide", handlePageHide)
-      supabase.removeChannel(channel)
-    }
-  }, [examId, studentCandidateIds, state.examStarted, isExcludedFromAttendance])
+      window.removeEventListener("pagehide", handlePageHide);
+      supabase.removeChannel(channel);
+    };
+  }, [examId, studentCandidateIds, state.examStarted, isExcludedFromAttendance]);
 
   const { extraMinutes: liveExtraMinutes } = useExtraTimeSync({
     attemptId: attemptId ?? undefined,
@@ -216,36 +217,36 @@ export default function TakeExamPage() {
     examEndedRef,
     initialExtraMinutes: dbExtraMinutes,
     onExtraTimeGranted: (newTotal, delta) => {
-      setDbExtraMinutes(newTotal)
-      setExtraTimeBanner({ delta, ts: Date.now() })
-      if (examEndedRef.current) examEndedRef.current = false
+      setDbExtraMinutes(newTotal);
+      setExtraTimeBanner({ delta, ts: Date.now() });
+      if (examEndedRef.current) examEndedRef.current = false;
     },
-  })
+  });
 
   useEffect(() => {
     if (liveExtraMinutes !== dbExtraMinutes) {
-      setDbExtraMinutes(liveExtraMinutes)
+      setDbExtraMinutes(liveExtraMinutes);
     }
-  }, [liveExtraMinutes, dbExtraMinutes])
+  }, [liveExtraMinutes, dbExtraMinutes]);
 
   const derived = useMemo(() => {
-    const theoryQuestions = allQuestions.filter((q) => q.type === "theory")
-    const objectiveQuestions = allQuestions.filter((q) => q.type !== "theory")
-    const theoryCount = theoryQuestions.length
-    const objectiveCount = objectiveQuestions.length
-    const requiredTheory = exam?.required_theory_count ?? theoryCount
+    const theoryQuestions = allQuestions.filter((q) => q.type === "theory");
+    const objectiveQuestions = allQuestions.filter((q) => q.type !== "theory");
+    const theoryCount = theoryQuestions.length;
+    const objectiveCount = objectiveQuestions.length;
+    const requiredTheory = exam?.required_theory_count ?? theoryCount;
     const answeredTheory = theoryQuestions.filter(
       (q) => (state.answers[q.id] ?? "").trim(),
-    ).length
+    ).length;
     const answeredTotal = Object.values(state.answers).filter(
       (v: string) => v?.trim(),
-    ).length
-    const requiredTotal = objectiveCount + requiredTheory
-    const unanswered = Math.max(0, requiredTotal - answeredTotal)
+    ).length;
+    const requiredTotal = objectiveCount + requiredTheory;
+    const unanswered = Math.max(0, requiredTotal - answeredTotal);
     const progress =
       requiredTotal > 0
         ? Math.min(100, (answeredTotal / requiredTotal) * 100)
-        : 0
+        : 0;
 
     return {
       theoryCount,
@@ -256,13 +257,13 @@ export default function TakeExamPage() {
       requiredTotal,
       unanswered,
       progress,
-    }
-  }, [allQuestions, exam?.required_theory_count, state.answers])
+    };
+  }, [allQuestions, exam?.required_theory_count, state.answers]);
 
-  const stopTimerRef = useRef<() => void>(() => {})
+  const stopTimerRef = useRef<() => void>(() => {});
   const handleSubmitRef = useRef<
     (isAuto?: boolean, reason?: string) => Promise<void>
-  >(async () => {})
+  >(async () => {});
 
   const { handleSubmit } = useExamSubmission({
     attemptId,
@@ -280,9 +281,9 @@ export default function TakeExamPage() {
     setExamResult: setExamResult as (r: ExamResult) => void,
     examEndedRef,
     stopTimer: () => stopTimerRef.current(),
-  })
+  });
 
-  handleSubmitRef.current = handleSubmit
+  handleSubmitRef.current = handleSubmit;
 
   const { timeLeft, cleanup } = useExamTimer({
     examStarted: state.examStarted,
@@ -293,9 +294,9 @@ export default function TakeExamPage() {
     examId,
     autoSubmit: true,
     onTimeUp: () => handleSubmitRef.current(true, "Time expired"),
-  })
+  });
 
-  stopTimerRef.current = cleanup
+  stopTimerRef.current = cleanup;
 
   const {
     tabSwitches,
@@ -314,9 +315,9 @@ export default function TakeExamPage() {
     answers: state.answers,
     questions: allQuestions,
     onAutoSubmit: async (reason: string) => {
-      await handleSubmitRef.current(true, reason)
+      await handleSubmitRef.current(true, reason);
     },
-  })
+  });
 
   const { autoSaving, lastSaved } = useAutoSave({
     attemptId: attemptId ?? undefined,
@@ -324,13 +325,13 @@ export default function TakeExamPage() {
     answers: state.answers,
     questions: allQuestions,
     examEndedRef,
-  })
+  });
 
   useEffect(() => {
     return () => {
-      if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current)
-    }
-  }, [])
+      if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
+    };
+  }, []);
 
   const enterExam = useCallback(
     async (
@@ -339,166 +340,166 @@ export default function TakeExamPage() {
       knownStartMs?: number | null,
       _knownExtraMinutes?: number,
     ): Promise<boolean> => {
-      let startMs = knownStartMs ?? null
-      let extraMin = _knownExtraMinutes ?? 0
+      let startMs = knownStartMs ?? null;
+      let extraMin = _knownExtraMinutes ?? 0;
 
       if (startMs == null || !Number.isFinite(startMs) || _knownExtraMinutes == null) {
-        const info = await fetchCanonicalStartInfo(existingAttemptId)
-        if (startMs == null || !Number.isFinite(startMs)) startMs = info.startedAtMs
-        if (_knownExtraMinutes == null) extraMin = info.extraTimeMinutes
+        const info = await fetchCanonicalStartInfo(existingAttemptId);
+        if (startMs == null || !Number.isFinite(startMs)) startMs = info.startedAtMs;
+        if (_knownExtraMinutes == null) extraMin = info.extraTimeMinutes;
       }
 
       if (startMs == null || !Number.isFinite(startMs)) {
-        toast.error("Cannot load exam — missing start time.")
-        return false
+        toast.error("Cannot load exam — missing start time.");
+        return false;
       }
 
-      const durationMin = dynamicBaseDuration
-      const totalSec = (durationMin + extraMin) * 60
-      const elapsed = Math.floor((Date.now() - startMs) / 1000)
-      const remaining = Math.max(0, totalSec - elapsed)
+      const durationMin = dynamicBaseDuration;
+      const totalSec = (durationMin + extraMin) * 60;
+      const elapsed = Math.floor((Date.now() - startMs) / 1000);
+      const remaining = Math.max(0, totalSec - elapsed);
 
-      setAttemptId(existingAttemptId)
-      setDbStartTime(startMs)
-      setDbExtraMinutes(extraMin)
-      dispatch({ type: "ENTER_EXAM", answers: fallbackAnswers })
-      examEndedRef.current = false
-      setShowResumeDialog(false)
+      setAttemptId(existingAttemptId);
+      setDbStartTime(startMs);
+      setDbExtraMinutes(extraMin);
+      dispatch({ type: "ENTER_EXAM", answers: fallbackAnswers });
+      examEndedRef.current = false;
+      setShowResumeDialog(false);
 
       if (remaining <= 0) {
-        dispatch({ type: "SET_FULLY_RESTORED" })
+        dispatch({ type: "SET_FULLY_RESTORED" });
         setTimeout(() => {
           if (!examEndedRef.current) {
-            void handleSubmitRef.current(true, "Time already expired on resume")
+            void handleSubmitRef.current(true, "Time already expired on resume");
           }
-        }, 3000)
-        return true
+        }, 3000);
+        return true;
       }
 
       restoreTimerRef.current = setTimeout(() => {
-        dispatch({ type: "SET_FULLY_RESTORED" })
-      }, EXAM_CONFIG.FULLSCREEN_RESTORE_DELAY_MS)
+        dispatch({ type: "SET_FULLY_RESTORED" });
+      }, EXAM_CONFIG.FULLSCREEN_RESTORE_DELAY_MS);
 
-      return true
+      return true;
     },
     [dynamicBaseDuration, setAttemptId, dispatch, setShowResumeDialog],
-  )
+  );
 
   const onResumeExam = useCallback(async () => {
-    await safeRequestFullscreen()
-    setFullscreen(true)
+    await safeRequestFullscreen();
+    setFullscreen(true);
 
-    const data = await handleResumeExam()
-    if (!data?.attemptId) return
-    const knownStartMs = parseStartMs(data.started_at)
+    const data = await handleResumeExam();
+    if (!data?.attemptId) return;
+    const knownStartMs = parseStartMs(data.started_at);
     if (knownStartMs == null) {
-      toast.error("Cannot resume — corrupted start time.")
-      return
+      toast.error("Cannot resume — corrupted start time.");
+      return;
     }
-    await enterExam(data.attemptId, data.answers ?? {}, knownStartMs, undefined)
-  }, [handleResumeExam, enterExam, setFullscreen])
+    await enterExam(data.attemptId, data.answers ?? {}, knownStartMs, undefined);
+  }, [handleResumeExam, enterExam, setFullscreen]);
 
   useEffect(() => {
     if (isResumeQuery && resumeData && !state.examStarted && !showResumeDialog) {
-      onResumeExam()
+      onResumeExam();
     }
-  }, [isResumeQuery, resumeData, state.examStarted, showResumeDialog, onResumeExam])
+  }, [isResumeQuery, resumeData, state.examStarted, showResumeDialog, onResumeExam]);
 
   const startExam = useCallback(async () => {
-    await safeRequestFullscreen()
-    setFullscreen(true)
+    await safeRequestFullscreen();
+    setFullscreen(true);
 
-    dispatch({ type: "START_EXAM_BEGIN" })
+    dispatch({ type: "START_EXAM_BEGIN" });
     try {
-      const result = await startNewAttempt()
+      const result = await startNewAttempt();
       if (!result) {
-        dispatch({ type: "START_EXAM_FAIL" })
-        return
+        dispatch({ type: "START_EXAM_FAIL" });
+        return;
       }
 
-      const ok = await enterExam(result.attemptId, {}, parseStartMs(result.started_at), undefined)
+      const ok = await enterExam(result.attemptId, {}, parseStartMs(result.started_at), undefined);
       if (!ok) {
-        dispatch({ type: "START_EXAM_FAIL" })
-        return
+        dispatch({ type: "START_EXAM_FAIL" });
+        return;
       }
 
-      toast.success(result.isResuming ? "Exam resumed!" : "Exam started! Good luck!")
+      toast.success(result.isResuming ? "Exam resumed!" : "Exam started! Good luck!");
     } catch {
-      toast.error("Failed to start exam")
-      dispatch({ type: "START_EXAM_FAIL" })
+      toast.error("Failed to start exam");
+      dispatch({ type: "START_EXAM_FAIL" });
     }
-  }, [dispatch, setFullscreen, startNewAttempt, enterExam])
+  }, [dispatch, setFullscreen, startNewAttempt, enterExam]);
 
   const handleReturnToFullscreen = useCallback(async () => {
-    const success = await safeRequestFullscreen()
+    const success = await safeRequestFullscreen();
     if (success) {
-      setFullscreen(true)
-      setTimeout(() => setShowFullscreenPrompt(false), EXAM_CONFIG.FULLSCREEN_PROMPT_DISMISS_MS)
+      setFullscreen(true);
+      setTimeout(() => setShowFullscreenPrompt(false), EXAM_CONFIG.FULLSCREEN_PROMPT_DISMISS_MS);
     } else {
-      toast.error("Please click again or press F11 to enter fullscreen.")
+      toast.error("Please click again or press F11 to enter fullscreen.");
     }
-  }, [setFullscreen, setShowFullscreenPrompt])
+  }, [setFullscreen, setShowFullscreenPrompt]);
 
   const handleCheckAdmissionStatus = async () => {
-    setIsCheckingAdmission(true)
+    setIsCheckingAdmission(true);
     try {
-      const supabase = createClient()
+      const supabase = createClient();
       const { data, error } = await supabase
         .from("exams")
         .select("excluded_student_ids, is_published, is_active, is_archived, status")
         .eq("id", examId)
-        .single()
+        .single();
 
-      if (error) throw error
+      if (error) throw error;
 
       const stillLive =
         data?.is_published === true &&
         data?.is_active === true &&
         data?.is_archived !== true &&
-        data?.status === "published"
+        data?.status === "published";
 
       if (!stillLive) {
-        toast.error("This exam is no longer available.")
-        router.push("/student/exams")
-        return
+        toast.error("This exam is no longer available.");
+        router.push("/student/exams");
+        return;
       }
 
       const excludedList: string[] = (data?.excluded_student_ids || [])
         .map(String)
-        .map((s: string) => s.toLowerCase())
+        .map((s: string) => s.toLowerCase());
 
       const stillExcluded = studentCandidateIds.some((id) =>
         excludedList.includes(id.toLowerCase())
-      )
+      );
 
       if (!stillExcluded) {
-        toast.success("You have been admitted by the invigilator! Unlocking exam...")
-        setLocallyAdmitted(true)
+        toast.success("You have been admitted by the invigilator! Unlocking exam...");
+        setLocallyAdmitted(true);
       } else {
-        toast.error("You are still marked absent. Please notify the invigilator in the hall.")
+        toast.error("You are still marked absent. Please notify the invigilator in the hall.");
       }
     } catch (err: any) {
-      toast.error("Could not verify status: " + (err.message || "Network issue"))
+      toast.error("Could not verify status: " + (err.message || "Network issue"));
     } finally {
-      setIsCheckingAdmission(false)
+      setIsCheckingAdmission(false);
     }
-  }
+  };
 
-  const isTerminated = examTerminated || securityViolated
+  const isTerminated = examTerminated || securityViolated;
 
   const studentDisplayName = useMemo<string | undefined>(() => {
-    if (!profile) return undefined
-    const p = profile as Record<string, unknown>
+    if (!profile) return undefined;
+    const p = profile as Record<string, unknown>;
     const explicitFirst =
-      (p.first_name as string | undefined) ?? (p.firstName as string | undefined)
-    if (explicitFirst?.trim()) return explicitFirst.trim()
+      (p.first_name as string | undefined) ?? (p.firstName as string | undefined);
+    if (explicitFirst?.trim()) return explicitFirst.trim();
 
     const candidate =
       (p.full_name as string | undefined) ??
       (p.fullName as string | undefined) ??
-      (p.name as string | undefined)
-    return candidate?.toString().trim() || undefined
-  }, [profile])
+      (p.name as string | undefined);
+    return candidate?.toString().trim() || undefined;
+  }, [profile]);
 
   // ═══════════════════════════════════════════════════════════════════════
   // RENDER
@@ -510,11 +511,11 @@ export default function TakeExamPage() {
         studentName={studentDisplayName}
         onComplete={() => setCalmingDone(true)}
       />
-    )
+    );
   }
 
   if (loadError) {
-    return <ErrorView message={loadError} onBack={() => router.push("/student")} />
+    return <ErrorView message={loadError} onBack={() => router.push("/student")} />;
   }
 
   if (isExcludedFromAttendance) {
@@ -541,7 +542,7 @@ export default function TakeExamPage() {
           <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl text-xs text-slate-600 dark:text-slate-400 mb-6 text-left border border-slate-200 dark:border-slate-800 space-y-1.5">
             <p className="font-semibold text-slate-800 dark:text-slate-200">How to gain access:</p>
             <p>1. Present yourself to the invigilator in the hall.</p>
-            <p>2. Ask the invigilator to click <strong>"Admit Late"</strong> for you.</p>
+            <p>2. Ask the invigilator to click <strong>Admit Late</strong> for you.</p>
             <p>3. This screen will automatically unlock, or you can click below.</p>
           </div>
 
@@ -571,7 +572,7 @@ export default function TakeExamPage() {
           </div>
         </Card>
       </div>
-    )
+    );
   }
 
   if (isTerminated) {
@@ -591,7 +592,7 @@ export default function TakeExamPage() {
           </Button>
         </Card>
       </div>
-    )
+    );
   }
 
   if (showResumeDialog) {
@@ -605,7 +606,7 @@ export default function TakeExamPage() {
         unloadCount={resumeData?.unloadCount ?? 0}
         examTerminated={examTerminated}
       />
-    )
+    );
   }
 
   if (hasCompletedAttempt && !state.examStarted && !state.showResultDialog) {
@@ -618,7 +619,7 @@ export default function TakeExamPage() {
         onBackToDashboard={() => router.push("/student")}
         onViewFullResults={() => dispatch({ type: "SHOW_RESULT" })}
       />
-    )
+    );
   }
 
   if (!state.examStarted && state.showInstructions) {
@@ -631,7 +632,7 @@ export default function TakeExamPage() {
         onStart={startExam}
         onCancel={() => router.push("/student/exams")}
       />
-    )
+    );
   }
 
   if (securityFullscreenPrompt) {
@@ -640,7 +641,7 @@ export default function TakeExamPage() {
         fullscreenExits={fullscreenExits}
         onReturnToFullscreen={handleReturnToFullscreen}
       />
-    )
+    );
   }
 
   if (!state.isFullyRestored) {
@@ -655,7 +656,7 @@ export default function TakeExamPage() {
           Restoring exam state…
         </p>
       </div>
-    )
+    );
   }
 
   return (
@@ -665,7 +666,7 @@ export default function TakeExamPage() {
           role="status"
           className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-emerald-600 text-white shadow-2xl shadow-emerald-500/30 font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-top-2"
           onAnimationEnd={() => {
-            setTimeout(() => setExtraTimeBanner(null), 6000)
+            setTimeout(() => setExtraTimeBanner(null), 6000);
           }}
         >
           ⏱️ +{extraTimeBanner.delta} min added! Timer extended.
@@ -725,11 +726,11 @@ export default function TakeExamPage() {
       <ResultDialog
         open={state.showResultDialog}
         onOpenChange={(open: boolean) => {
-          dispatch({ type: "HIDE_RESULT" })
-          if (!open) router.push("/student/exams")
+          dispatch({ type: "HIDE_RESULT" });
+          if (!open) router.push("/student/exams");
         }}
         examResult={examResult}
       />
     </>
-  )
+  );
 }

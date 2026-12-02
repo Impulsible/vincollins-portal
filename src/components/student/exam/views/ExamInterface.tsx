@@ -3,10 +3,11 @@
 import { useState, useEffect, useMemo, useCallback, type ComponentProps } from "react";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
+import "katex/dist/katex.min.css"; // Ensures KaTeX math fonts & styles are loaded for student CBT
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { QuestionContent } from "@/components/shared/QuestionContent";
+import { QuestionContent, MathText } from "@/components/shared/QuestionContent";
 import { TheoryAnswer } from "../answers/TheoryAnswer";
 import { ExamSidebar } from "../sidebar/ExamSidebar";
 import { QuestionPalette } from "../palette/QuestionPalette";
@@ -44,7 +45,7 @@ import {
 type StudentProfile = ComponentProps<typeof ExamSidebar>["profile"];
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SAFE HELPERS
+// SAFE HELPERS FOR MATH & LATEX
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -63,7 +64,30 @@ const removeMarksFromText = (text: string): string => {
 };
 
 /**
- * Strips markdown trailing section dividers without deleting valid option text
+ * Strips duplicate leading question numbers like "1. ", "Q1: ", "Question 1. "
+ */
+const cleanPromptText = (text: string, qIndex?: number): string => {
+  if (!text) return "";
+  let cleaned = removeMarksFromText(text);
+
+  if (typeof qIndex === "number") {
+    const qNum = qIndex + 1;
+    const specificRegex = new RegExp(
+      `^(?:Q\\.?\\s*${qNum}[\\.\\:\\-\\)]\\s*|Question\\s+${qNum}[\\.\\:\\-\\)]\\s*|${qNum}[\\.\\)][\\s]+)`,
+      "i"
+    );
+    cleaned = cleaned.replace(specificRegex, "");
+  } else {
+    cleaned = cleaned.replace(
+      /^(?:Q\\.?\s*\d+[\.\:\-\)]\s*|Question\s+\d+[\.\:\-\)]\s*|\d+[\.\)][\s]+)/i,
+      ""
+    );
+  }
+  return cleaned.trim();
+};
+
+/**
+ * Strips markdown trailing section dividers without deleting valid option text or LaTeX
  */
 const cleanOptionText = (text: string): string => {
   if (!text) return "";
@@ -73,6 +97,62 @@ const cleanOptionText = (text: string): string => {
 };
 
 /**
+ * Strips redundant leading option letters like "A. ", "A) ", "(A) ", "A: "
+ * so the UI won't show duplicate badges "[A]  A. 45 m/s"
+ */
+function stripOptionPrefix(text: string): string {
+  if (!text) return "";
+  const trimmed = text.trim();
+  // Don't strip if the option is just the single letter itself ("A") or math relation like "A = 5"
+  if (trimmed.length <= 2 || /^[A-Ha-h]\s*[\=\<\>\in\cup\cap]/.test(trimmed)) {
+    return trimmed;
+  }
+  const match = trimmed.match(/^(?:[A-Ha-h]\s*[\.\)\:\-]\s*|\([A-Ha-h]\)\s*)(.*)$/);
+  if (match && match[1].trim().length > 0) {
+    return match[1].trim();
+  }
+  return trimmed;
+}
+
+/**
+ * Safely splits a comma-delimited string without splitting commas inside math formulas or parentheses
+ */
+function splitSafeCommas(str: string): string[] {
+  const result: string[] = [];
+  let current = "";
+  let inDollar = false;
+  let parenDepth = 0;
+  let braceDepth = 0;
+
+  for (let i = 0; i < str.length; i++) {
+    const char = str[i];
+    if (char === "$" && str[i - 1] !== "\\") {
+      inDollar = !inDollar;
+      current += char;
+    } else if (char === "(" && !inDollar) {
+      parenDepth++;
+      current += char;
+    } else if (char === ")" && !inDollar) {
+      if (parenDepth > 0) parenDepth--;
+      current += char;
+    } else if (char === "{" && !inDollar) {
+      braceDepth++;
+      current += char;
+    } else if (char === "}" && !inDollar) {
+      if (braceDepth > 0) braceDepth--;
+      current += char;
+    } else if (char === "," && !inDollar && parenDepth === 0 && braceDepth === 0) {
+      if (current.trim()) result.push(current.trim());
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  if (current.trim()) result.push(current.trim());
+  return result.filter(Boolean);
+}
+
+/**
  * Robustly normalizes options from arrays, JSON strings, object maps, or separate option fields
  */
 function extractQuestionOptions(question: any): string[] {
@@ -80,12 +160,18 @@ function extractQuestionOptions(question: any): string[] {
 
   let raw = question.options;
 
-  // 1. If options is a stringified JSON string
+  // 1. If options is a stringified JSON string or separated text
   if (typeof raw === "string") {
     try {
       raw = JSON.parse(raw);
     } catch {
-      raw = raw.split(/\n|,/).map((s: string) => s.trim()).filter(Boolean);
+      if (raw.includes("\n")) {
+        raw = raw.split(/\r?\n/).map((s: string) => s.trim()).filter(Boolean);
+      } else if (raw.includes(" | ")) {
+        raw = raw.split(/\s*\|\s*/).filter(Boolean);
+      } else {
+        raw = splitSafeCommas(raw);
+      }
     }
   }
 
@@ -161,7 +247,15 @@ function ReadingPassageDock({
   const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 180));
 
   const snippet = useMemo(() => {
-    const clean = passageText.replace(/<[^>]*>?/gm, "").replace(/\s+/g, " ");
+    const clean = passageText
+      .replace(/<[^>]*>?/gm, "")
+      .replace(/\$\$[\s\S]*?\$\$/g, "[Formula]")
+      .replace(/\$([^\$\n]+?)\$/g, "$1")
+      .replace(/\\\[[\s\S]*?\\\]/g, "[Formula]")
+      .replace(/\\\(([\s\S]*?)\\\)/g, "$1")
+      .replace(/\\[a-zA-Z]+/g, "")
+      .replace(/[{}]/g, "")
+      .replace(/\s+/g, " ");
     return clean.length > 120 ? `${clean.slice(0, 120)}…` : clean;
   }, [passageText]);
 
@@ -271,7 +365,7 @@ function ReadingPassageDock({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// OBJECTIVE QUESTION CARD
+// OBJECTIVE QUESTION CARD (LaTeX & Math Aware)
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ObjectiveQuestionCard({
@@ -293,7 +387,7 @@ function ObjectiveQuestionCard({
     (question as any)?.text ||
     (question as any)?.prompt ||
     "";
-  const cleanedText = removeMarksFromText(rawQuestionText);
+  const cleanedText = cleanPromptText(rawQuestionText, questionIndex);
   const options = extractQuestionOptions(question);
 
   const imageUrl = question?.image_url || (question as any)?.imageUrl;
@@ -385,17 +479,34 @@ function ObjectiveQuestionCard({
           >
             {options.map((option, idx) => {
               const letter = OPTION_LETTERS[idx] || String.fromCharCode(65 + idx);
+              const displayOptionText = stripOptionPrefix(option);
 
-              // Resilient match: handles full option text, letter-only ("A"), and "A."
+              // Resilient match: handles full option text, letter-only ("A"), stripped text, and "A."
               const selected = (() => {
                 if (!answer) return false;
                 const a = String(answer).trim();
                 const opt = String(option).trim();
+
+                // Exact match
                 if (a === opt) return true;
+
+                // Letter match (e.g. answer is "A")
                 if (a.toUpperCase() === letter.toUpperCase()) return true;
-                if (a.toUpperCase().startsWith(`${letter}.`) || a.toUpperCase().startsWith(`${letter})`)) {
+
+                // Stripped match (e.g. "A. 45 m/s" vs "45 m/s")
+                const cleanA = stripOptionPrefix(a).toLowerCase();
+                const cleanOpt = displayOptionText.toLowerCase();
+                if (cleanA && cleanOpt && cleanA === cleanOpt) return true;
+
+                // Prefix match: answer is "A." or "A)"
+                if (
+                  a.toUpperCase() === `${letter}.` ||
+                  a.toUpperCase() === `${letter})` ||
+                  a.toUpperCase() === `(${letter})`
+                ) {
                   return true;
                 }
+
                 return false;
               })();
 
@@ -437,7 +548,7 @@ function ObjectiveQuestionCard({
                     className="sr-only"
                   />
 
-                  {/* Option Letter & Formatted Text */}
+                  {/* Option Letter & LaTeX-Rendered Text */}
                   <div className="flex-1 flex items-start gap-3 min-w-0">
                     <span
                       className={cn(
@@ -449,8 +560,8 @@ function ObjectiveQuestionCard({
                     >
                       {letter}
                     </span>
-                    <div className="flex-1 min-w-0 pt-0.5">
-                      <QuestionContent text={option} />
+                    <div className="flex-1 min-w-0 pt-0.5 text-sm font-medium text-slate-800 dark:text-slate-200">
+                      <MathText content={displayOptionText} />
                     </div>
                   </div>
                 </label>
@@ -667,7 +778,7 @@ export function ExamInterface({
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [passageExpanded, setPassageExpanded] = useState(true);
 
-  // Auto-scroll to top of question on question change (prevents mobile scroll trap)
+  // Auto-scroll to top of question on question change
   useEffect(() => {
     if (typeof window !== "undefined" && window.scrollY > 80) {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -746,7 +857,7 @@ export function ExamInterface({
   const isLast = currentIndex >= allQuestions.length - 1;
   const isFirst = currentIndex <= 0;
 
-  // Dynamic question marks calculation (preserves teacher's custom marks)
+  // Dynamic question marks calculation
   const resolvedMarks = useMemo(() => {
     if (!currentQuestion) return 1;
     const rawMarks = currentQuestion.marks ?? (currentQuestion as any).points;
@@ -759,20 +870,18 @@ export function ExamInterface({
   // Memoized to avoid continuous re-rendering of TheoryAnswer during typing
   const theoryQuestionData = useMemo(() => {
     if (!currentQuestion) return null;
+    const rawQ =
+      typeof currentQuestion.question === "string"
+        ? currentQuestion.question
+        : typeof currentQuestion.question_text === "string"
+        ? currentQuestion.question_text
+        : "";
+    const cleanedQ = cleanPromptText(rawQ, currentIndex);
+
     return {
       id: currentQuestion.id,
-      question:
-        typeof currentQuestion.question === "string"
-          ? currentQuestion.question
-          : typeof currentQuestion.question_text === "string"
-          ? currentQuestion.question_text
-          : "",
-      question_text:
-        typeof currentQuestion.question_text === "string"
-          ? currentQuestion.question_text
-          : typeof currentQuestion.question === "string"
-          ? currentQuestion.question
-          : "",
+      question: cleanedQ,
+      question_text: cleanedQ,
       marks: resolvedMarks,
       section_header:
         (currentQuestion as any).section_header ||
@@ -789,7 +898,7 @@ export function ExamInterface({
         (currentQuestion as any).imageCaption ||
         undefined,
     };
-  }, [currentQuestion, resolvedMarks, currentSubQuestions]);
+  }, [currentQuestion, resolvedMarks, currentSubQuestions, currentIndex]);
 
   if (!currentQuestion) {
     return (
@@ -964,7 +1073,6 @@ export function ExamInterface({
       <main className="max-w-7xl mx-auto px-3 sm:px-5 py-5 sm:py-7">
         <div className="flex flex-col lg:flex-row gap-6">
           <div className="flex-1 min-w-0 space-y-4">
-            {/* Unblocked question container (no mode="wait" deadlock) */}
             <div key={currentQuestion.id} className="transition-opacity duration-150">
               {isTheory && theoryQuestionData ? (
                 <TheoryAnswer
@@ -990,7 +1098,7 @@ export function ExamInterface({
               )}
             </div>
 
-            {/* Navigation controls (strictly type="button", unblocked by autosave) */}
+            {/* Navigation controls */}
             <div className="flex items-center gap-2.5">
               <Button
                 type="button"

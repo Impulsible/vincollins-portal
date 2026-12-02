@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { formatPoints } from "@/app/student/exam/[id]/utils/scoring";
+import { MathText } from "@/components/shared/QuestionContent";
 import {
   Award, Flag, Hash, FileText, Table as TableIcon,
   BarChart3, Image as ImageIcon, Code2, Sigma,
@@ -26,9 +27,11 @@ const detect = {
   inlineCode: (t: string) => !!t && /`[^`\n]+`/.test(t),
   mdImage: (t: string) => !!t && /!\[[^\]]*\]\([^)]+\)/.test(t),
   htmlImage: (t: string) => !!t && /<img[^>]+>/i.test(t),
+  // Extended: detect BOTH block ($$...$$, \(...\), \[...\]) and inline ($...$)
   math: (t: string) =>
     !!t &&
     (/\$\$[\s\S]+?\$\$/.test(t) ||
+      /\$[^$\n]+?\$/.test(t) ||
       /\\\([\s\S]+?\\\)/.test(t) ||
       /\\\[[\s\S]+?\\\]/.test(t)),
   chart: (t: string) =>
@@ -59,6 +62,44 @@ const escapeHtml = (text: string): string =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+
+// ═════════════════════════════════════════════════════════════════════════════
+// MATH EXTRACTION (must run BEFORE markdown/table/code passes so LaTeX
+// underscores, asterisks, pipes, and braces are not corrupted)
+// ═════════════════════════════════════════════════════════════════════════════
+
+interface MathStore {
+  inline: string[];
+  block: string[];
+}
+
+const extractMath = (text: string): { processed: string; store: MathStore } => {
+  const store: MathStore = { inline: [], block: [] };
+
+  // 1. Block math first ($$...$$) so it isn't partially consumed by inline regex
+  let processed = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+    store.block.push(expr);
+    return `[[BMATH_${store.block.length - 1}]]`;
+  });
+
+  // 2. \(...\) and \[...\] blocks
+  processed = processed.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => {
+    store.block.push(expr);
+    return `[[BMATH_${store.block.length - 1}]]`;
+  });
+  processed = processed.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => {
+    store.inline.push(expr);
+    return `[[MATH_${store.inline.length - 1}]]`;
+  });
+
+  // 3. Inline $...$ (single $, no newlines, no nested $)
+  processed = processed.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
+    store.inline.push(expr);
+    return `[[MATH_${store.inline.length - 1}]]`;
+  });
+
+  return { processed, store };
+};
 
 // ═════════════════════════════════════════════════════════════════════════════
 // MARKDOWN TABLE → HTML
@@ -316,22 +357,30 @@ const renderMarkdownImage = (text: string, key?: React.Key) => {
 const renderContent = (text: string): React.ReactNode => {
   if (!text) return null;
 
+  // ── STEP 0: Extract math FIRST (before any markdown/table/code mangling) ──
+  const { processed: mathProcessed, store: mathStore } = extractMath(text);
+  let processed = mathProcessed;
+
+  // ── STEP 1: Code blocks ──
   const codeBlocks: Array<{ lang: string; code: string }> = [];
-  let processed = text.replace(/```(\w+)?\n?([\s\S]*?)```/g, (_, lang, code) => {
+  processed = processed.replace(/```(\w+)?\n?([\s\S]*?)```/g, (_, lang, code) => {
     codeBlocks.push({ lang: lang || "", code: code.trimEnd() });
     return `[[CODE_${codeBlocks.length - 1}]]`;
   });
 
+  // ── STEP 2: Markdown tables ──
   const { html: tablesHtml, remaining } = extractMarkdownTables(processed);
   const tableBlocks = tablesHtml ? tablesHtml.split("\n").filter(Boolean) : [];
   processed = remaining;
 
+  // ── STEP 3: HTML tables ──
   const htmlTables: string[] = [];
   processed = processed.replace(/<table[\s\S]*?<\/table>/gi, (match) => {
     htmlTables.push(match);
     return `[[HTMLTABLE_${htmlTables.length - 1}]]`;
   });
 
+  // ── STEP 4: ASCII tables ──
   const asciiTables: string[] = [];
   const asciiTableRegex = /((?:^[+|].*$\n?){2,})/gm;
   processed = processed.replace(asciiTableRegex, (match) => {
@@ -342,12 +391,14 @@ const renderContent = (text: string): React.ReactNode => {
     return match;
   });
 
+  // ── STEP 5: Markdown images ──
   const images: string[] = [];
   processed = processed.replace(/!\[[^\]]*\]\([^)]+\)/g, (match) => {
     images.push(match);
     return `[[IMG_${images.length - 1}]]`;
   });
 
+  // ── STEP 6: HTML images ──
   const htmlImages: string[] = [];
   processed = processed.replace(/<img[^>]+>/gi, (match) => {
     htmlImages.push(match);
@@ -360,10 +411,12 @@ const renderContent = (text: string): React.ReactNode => {
   blocks.forEach((block, blockIdx) => {
     const trimmed = block.trim();
 
-    const placeholderMatch = /^\[\[(CODE|HTMLTABLE|ASCIITABLE|IMG|HTMLIMG)_(\d+)\]\]$/.exec(trimmed);
+    // ── Standalone placeholder branch ──
+    const placeholderMatch = /^\[\[(CODE|HTMLTABLE|ASCIITABLE|IMG|HTMLIMG|MATH|BMATH)_(\d+)\]\]$/.exec(trimmed);
     if (placeholderMatch) {
       const [, kind, idxStr] = placeholderMatch;
       const idx = parseInt(idxStr, 10);
+
       if (kind === "CODE") {
         const cb = codeBlocks[idx];
         rendered.push(renderCodeBlock(cb.code, cb.lang, `cb-${blockIdx}`));
@@ -399,10 +452,23 @@ const renderContent = (text: string): React.ReactNode => {
             />
           </div>
         );
+      } else if (kind === "MATH") {
+        rendered.push(
+          <div key={`math-${blockIdx}`} className="my-1 overflow-x-auto">
+            <MathText content={`$${mathStore.inline[idx]}$`} />
+          </div>
+        );
+      } else if (kind === "BMATH") {
+        rendered.push(
+          <div key={`bmath-${blockIdx}`} className="my-3 flex justify-center overflow-x-auto">
+            <MathText content={`$$${mathStore.block[idx]}$$`} />
+          </div>
+        );
       }
       return;
     }
 
+    // ── Blockquote ──
     if (/^>\s+/m.test(trimmed)) {
       const quoted = trimmed
         .split("\n")
@@ -412,12 +478,14 @@ const renderContent = (text: string): React.ReactNode => {
       return;
     }
 
+    // ── Heading ──
     const hMatch = /^(#{1,6})\s+(.+)$/m.exec(trimmed);
     if (hMatch && trimmed === hMatch[0]) {
       rendered.push(renderHeading(hMatch[1].length, hMatch[2], `h-${blockIdx}`));
       return;
     }
 
+    // ── Lists ──
     const lines = trimmed.split("\n");
     const unorderedItems = lines.filter((l) => /^\s*[-*+]\s+/.test(l));
     const orderedItems = lines.filter((l) => /^\s*\d+\.\s+/.test(l));
@@ -433,10 +501,13 @@ const renderContent = (text: string): React.ReactNode => {
       return;
     }
 
-    const parts = trimmed.split(/(\[\[(?:CODE|HTMLTABLE|ASCIITABLE|IMG|HTMLIMG)_\d+\]\])/);
+    // ── Mixed inline content (with placeholders + math) ──
+    const parts = trimmed.split(
+      /(\[\[(?:CODE|HTMLTABLE|ASCIITABLE|IMG|HTMLIMG|MATH|BMATH)_\d+\]\])/
+    );
     const nodes: React.ReactNode[] = [];
     parts.forEach((part, i) => {
-      const pm = /^\[\[(CODE|HTMLTABLE|ASCIITABLE|IMG|HTMLIMG)_(\d+)\]\]$/.exec(part);
+      const pm = /^\[\[(CODE|HTMLTABLE|ASCIITABLE|IMG|HTMLIMG|MATH|BMATH)_(\d+)\]\]$/.exec(part);
       if (pm) {
         const [, kind, idxStr] = pm;
         const idx = parseInt(idxStr, 10);
@@ -446,6 +517,18 @@ const renderContent = (text: string): React.ReactNode => {
           );
         else if (kind === "IMG")
           nodes.push(renderMarkdownImage(images[idx], `inline-img-${blockIdx}-${i}`));
+        else if (kind === "MATH")
+          nodes.push(
+            <span key={`inline-math-${blockIdx}-${i}`} className="inline-block align-middle">
+              <MathText content={`$${mathStore.inline[idx]}$`} />
+            </span>
+          );
+        else if (kind === "BMATH")
+          nodes.push(
+            <span key={`inline-bmath-${blockIdx}-${i}`} className="block my-2 overflow-x-auto">
+              <MathText content={`$$${mathStore.block[idx]}$$`} />
+            </span>
+          );
       } else if (part) {
         const paraLines = part.split("\n").filter((l) => l.trim());
         paraLines.forEach((pl, pi) => {
@@ -697,6 +780,7 @@ export function StudentQuestionCard({
             {options.map((opt, idx) => {
               const letter = String.fromCharCode(65 + idx);
               const isSelected = selectedOption === opt;
+              const optHasMath = detect.math(opt);
 
               return (
                 <button
@@ -720,7 +804,9 @@ export function StudentQuestionCard({
                   >
                     {letter}
                   </span>
-                  <span className="flex-1">{opt}</span>
+                  <span className="flex-1 min-w-0 overflow-x-auto">
+                    {optHasMath ? <MathText content={opt} /> : opt}
+                  </span>
                 </button>
               );
             })}
