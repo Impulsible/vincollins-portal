@@ -12,7 +12,61 @@ interface UseAutoSaveProps {
   questions: any[]
   examEndedRef: React.MutableRefObject<boolean>
   interval?: number
+  onRestoreBackup?: (restoredAnswers: Record<string, string>) => void
 }
+
+const STORAGE_PREFIX = "exam_backup_"
+
+// ── Exported Recovery Utilities for Resume ─────────────────────────────────
+
+/**
+ * Retrieves cached local answers if the student resumes after a disconnect or crash.
+ */
+export function getExamBackup(attemptId: string): Record<string, string> | null {
+  if (typeof window === "undefined" || !attemptId) return null
+  try {
+    const raw = localStorage.getItem(`${STORAGE_PREFIX}${attemptId}`)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return parsed?.answers || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Clears the local backup once the exam has been successfully submitted.
+ */
+export function clearExamBackup(attemptId: string): void {
+  if (typeof window === "undefined" || !attemptId) return
+  try {
+    localStorage.removeItem(`${STORAGE_PREFIX}${attemptId}`)
+  } catch {}
+}
+
+/**
+ * Merges database answers with local backup on resume.
+ * Prefers local answers if they are longer or more recent.
+ */
+export function restoreExamAnswers(
+  attemptId: string,
+  remoteAnswers: Record<string, string> = {}
+): Record<string, string> {
+  const local = getExamBackup(attemptId)
+  if (!local) return remoteAnswers
+
+  const merged = { ...remoteAnswers }
+  for (const [qId, localVal] of Object.entries(local)) {
+    const remoteVal = merged[qId] || ""
+    // If local has an answer and remote is empty or shorter, keep the local version
+    if (localVal && String(localVal).trim().length >= String(remoteVal).trim().length) {
+      merged[qId] = localVal
+    }
+  }
+  return merged
+}
+
+// ── Main Hook ──────────────────────────────────────────────────────────────
 
 export function useAutoSave({
   attemptId,
@@ -21,46 +75,90 @@ export function useAutoSave({
   questions,
   examEndedRef,
   interval = 30000,
+  onRestoreBackup,
 }: UseAutoSaveProps) {
   const [autoSaving, setAutoSaving] = useState(false)
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
+  
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const pendingSaveRef = useRef<boolean>(false)
   const lastAnswersRef = useRef<string>("")
   const isMountedRef = useRef(true)
+  const isSavingRef = useRef(false)
+  const restoredOnceRef = useRef(false)
 
-  // Separate objective choices from theory answers
+  // Keep latest state in refs so saveAnswers reference never changes
+  const answersRef = useRef(answers)
+  answersRef.current = answers
+
+  const questionsRef = useRef(questions)
+  questionsRef.current = questions
+
+  // 1. Instant local persistence (0ms delay, synchronous, offline-safe)
+  const persistToLocal = useCallback((currentAnswers: Record<string, string>) => {
+    if (!attemptId || typeof window === "undefined" || examEndedRef.current) return
+    try {
+      localStorage.setItem(
+        `${STORAGE_PREFIX}${attemptId}`,
+        JSON.stringify({
+          attemptId,
+          answers: currentAnswers,
+          timestamp: Date.now(),
+        })
+      )
+    } catch (e) {
+      console.warn("[AutoSave] Local storage full or unavailable:", e)
+    }
+  }, [attemptId, examEndedRef])
+
+  // 2. Separate objective choices from theory answers
   const partitionAnswers = useCallback((currentAnswers: Record<string, string>) => {
     const objectiveAnswers: Record<string, string> = {}
     const theoryAnswers: Record<string, string> = {}
+    const qList = questionsRef.current || []
 
-    questions.forEach((q) => {
+    for (let i = 0; i < qList.length; i++) {
+      const q = qList[i]
       const ans = currentAnswers[q.id] || ""
       if (q.type === "theory") {
         theoryAnswers[q.id] = ans
       } else {
         objectiveAnswers[q.id] = ans
       }
-    })
+    }
 
     return { objectiveAnswers, theoryAnswers }
-  }, [questions])
+  }, [])
 
-  // Single-query write (0-Egress, No double-read)
+  // 3. Remote Supabase Update
   const saveAnswers = useCallback(async (force = false) => {
     if (!attemptId || !isActive || examEndedRef.current) return
 
-    const answersStr = JSON.stringify(answers)
-    if (!force && answersStr === lastAnswersRef.current) return
-    if (autoSaving && !force) return
+    const currentAnswers = answersRef.current
+    const answersStr = JSON.stringify(currentAnswers)
 
-    setAutoSaving(true)
+    if (!force && answersStr === lastAnswersRef.current) return
+    if (isSavingRef.current && !force) {
+      pendingSaveRef.current = true
+      return
+    }
+
+    // Always mirror locally before attempting network call
+    persistToLocal(currentAnswers)
+
+    // If completely offline, don't stall the thread trying to reach the network
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      pendingSaveRef.current = true
+      return
+    }
+
+    isSavingRef.current = true
+    if (isMountedRef.current) setAutoSaving(true)
 
     try {
-      const { objectiveAnswers, theoryAnswers } = partitionAnswers(answers)
+      const { objectiveAnswers, theoryAnswers } = partitionAnswers(currentAnswers)
       const supabase = createClient()
 
-      // Single fast UPDATE: updates only answers payload, returns 0 bytes of egress
       const { error } = await supabase
         .from("exam_attempts")
         .update({
@@ -69,26 +167,46 @@ export function useAutoSave({
           updated_at: new Date().toISOString(),
         })
         .eq("id", attemptId)
-        .is("submitted_at", null) // Atomic: only updates if attempt is NOT already submitted
+        .is("submitted_at", null) // Atomic: never overwrite a submitted attempt
 
       if (error) {
+        console.warn("[AutoSave] Supabase save deferred:", error.message)
         pendingSaveRef.current = true
         return
       }
 
       lastAnswersRef.current = answersStr
-      setLastSaved(new Date())
+      if (isMountedRef.current) setLastSaved(new Date())
       pendingSaveRef.current = false
-    } catch (error) {
+    } catch (err) {
+      console.warn("[AutoSave] Network error during save:", err)
       pendingSaveRef.current = true
     } finally {
+      isSavingRef.current = false
       if (isMountedRef.current) {
         setAutoSaving(false)
       }
     }
-  }, [attemptId, isActive, answers, autoSaving, examEndedRef, partitionAnswers])
+  }, [attemptId, isActive, examEndedRef, partitionAnswers, persistToLocal])
 
-  // Debounced auto-save (saves 2 seconds after user stops typing)
+  // 4. Initial resume check: if local backup has more answers, restore them
+  useEffect(() => {
+    if (!attemptId || restoredOnceRef.current || !onRestoreBackup) return
+
+    const backup = getExamBackup(attemptId)
+    if (backup && Object.keys(backup).length > 0) {
+      const currentKeys = Object.keys(answers || {})
+      const backupKeys = Object.keys(backup)
+
+      // If local backup has answers that the remote DB didn't provide
+      if (backupKeys.length > currentKeys.length || currentKeys.length === 0) {
+        restoredOnceRef.current = true
+        onRestoreBackup(backup)
+      }
+    }
+  }, [attemptId, answers, onRestoreBackup])
+
+  // 5. Debounced auto-save (Local is immediate; Remote is 2 seconds after typing stops)
   useEffect(() => {
     if (!isActive || !attemptId || examEndedRef.current) {
       if (saveTimeoutRef.current) {
@@ -98,16 +216,16 @@ export function useAutoSave({
       return
     }
 
-    const answersStr = JSON.stringify(answers)
-    if (answersStr !== lastAnswersRef.current) {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current)
-      }
+    // Save to local storage immediately on change
+    persistToLocal(answers)
 
-      saveTimeoutRef.current = setTimeout(() => {
-        saveAnswers()
-      }, 2000)
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current)
     }
+
+    saveTimeoutRef.current = setTimeout(() => {
+      saveAnswers()
+    }, 2000)
 
     return () => {
       if (saveTimeoutRef.current) {
@@ -115,9 +233,9 @@ export function useAutoSave({
         saveTimeoutRef.current = null
       }
     }
-  }, [answers, isActive, attemptId, saveAnswers, examEndedRef])
+  }, [answers, isActive, attemptId, saveAnswers, examEndedRef, persistToLocal])
 
-  // Fallback periodic auto-save (every 30 seconds if changes pending)
+  // 6. Fallback periodic sync (every 30 seconds if pending changes exist)
   useEffect(() => {
     if (!isActive || !attemptId || examEndedRef.current) return
 
@@ -132,29 +250,60 @@ export function useAutoSave({
     }
   }, [isActive, attemptId, interval, saveAnswers, examEndedRef])
 
-  // Save on page unload / crash protection
+  // 7. Flush immediately when network reconnects
   useEffect(() => {
-    const handleBeforeUnload = () => {
+    const handleOnline = () => {
+      if (pendingSaveRef.current) {
+        saveAnswers(true)
+      }
+    }
+
+    window.addEventListener("online", handleOnline)
+    return () => window.removeEventListener("online", handleOnline)
+  }, [saveAnswers])
+
+  // 8. Mobile & Desktop crash protection: beforeunload, pagehide, visibilitychange
+  useEffect(() => {
+    const flushEmergencySave = () => {
       if (isActive && attemptId && !examEndedRef.current) {
-        const answersStr = JSON.stringify(answers)
+        const currentAnswers = answersRef.current
+        persistToLocal(currentAnswers)
+
+        const answersStr = JSON.stringify(currentAnswers)
         if (answersStr !== lastAnswersRef.current) {
-          navigator.sendBeacon(
-            "/api/save-exam-progress",
-            JSON.stringify({
-              attemptId,
-              answers: answers,
-              timestamp: Date.now(),
-            })
-          )
+          try {
+            const blob = new Blob(
+              [
+                JSON.stringify({
+                  attemptId,
+                  answers: currentAnswers,
+                  timestamp: Date.now(),
+                }),
+              ],
+              { type: "application/json" }
+            )
+            navigator.sendBeacon("/api/save-exam-progress", blob)
+          } catch {}
         }
       }
     }
 
-    window.addEventListener("beforeunload", handleBeforeUnload)
-    return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        flushEmergencySave()
+      }
     }
-  }, [isActive, attemptId, answers, examEndedRef])
+
+    window.addEventListener("beforeunload", flushEmergencySave)
+    window.addEventListener("pagehide", flushEmergencySave)
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+
+    return () => {
+      window.removeEventListener("beforeunload", flushEmergencySave)
+      window.removeEventListener("pagehide", flushEmergencySave)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+    }
+  }, [isActive, attemptId, examEndedRef, persistToLocal])
 
   useEffect(() => {
     isMountedRef.current = true

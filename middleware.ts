@@ -61,8 +61,16 @@ export async function middleware(req: NextRequest) {
     }
   )
 
-  // 1. Get authenticated user
-  const { data: { user } } = await supabase.auth.getUser()
+  // 1. Get authenticated user (with local session fallback if network blips during an exam)
+  let { data: { user } } = await supabase.auth.getUser()
+
+  if (!user) {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session?.user) {
+      user = session.user
+    }
+  }
+
   const isLoggedIn = Boolean(user)
 
   const isAuthPage = AUTH_ROUTES.some((r) => pathname.startsWith(r))

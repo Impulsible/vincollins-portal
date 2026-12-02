@@ -104,24 +104,24 @@ function computeScores(params: {
 export async function checkAttemptAlreadySubmitted(
   attemptId: string,
 ): Promise<boolean> {
-  const { data, error } = await supabase
-    .from("exam_attempts")
-    .select("submitted_at, status")
-    .eq("id", attemptId)
-    .single()
+  try {
+    const { data, error } = await supabase
+      .from("exam_attempts")
+      .select("submitted_at, status")
+      .eq("id", attemptId)
+      .maybeSingle()
 
-  if (error || !data) return false
+    if (error || !data) return false
 
-  return (
-    !!data.submitted_at ||
-    (TERMINAL_STATUSES as readonly string[]).includes(String(data.status))
-  )
+    return (
+      !!data.submitted_at ||
+      (TERMINAL_STATUSES as readonly string[]).includes(String(data.status))
+    )
+  } catch {
+    return false
+  }
 }
 
-/**
- * Fetches the canonical start ms + extra minutes in ONE call.
- * Used on initial entry and resume.
- */
 export async function fetchCanonicalStartInfo(
   attemptId: string,
 ): Promise<CanonicalStartInfo> {
@@ -129,7 +129,7 @@ export async function fetchCanonicalStartInfo(
     .from("exam_attempts")
     .select("started_at, created_at, extra_time_minutes")
     .eq("id", attemptId)
-    .single()
+    .maybeSingle()
 
   if (error || !data) {
     return { startedAtMs: null, extraTimeMinutes: 0 }
@@ -143,9 +143,6 @@ export async function fetchCanonicalStartInfo(
   return { startedAtMs, extraTimeMinutes }
 }
 
-/**
- * Backwards-compatible shim.
- */
 export async function fetchCanonicalStartMs(
   attemptId: string,
 ): Promise<number | null> {
@@ -153,11 +150,6 @@ export async function fetchCanonicalStartMs(
   return info.startedAtMs
 }
 
-/**
- * ✅ NEW: snapshot for useExtraTimeSync — used by Realtime AND polling.
- * Includes `extra_time_updated_at` so we can distinguish "no change" from
- * "value changed but happens to be the same number".
- */
 export async function fetchAttemptExtraSnapshot(
   attemptId: string,
 ): Promise<AttemptExtraSnapshot> {
@@ -165,7 +157,7 @@ export async function fetchAttemptExtraSnapshot(
     .from("exam_attempts")
     .select("started_at, created_at, extra_time_minutes, extra_time_updated_at")
     .eq("id", attemptId)
-    .single()
+    .maybeSingle()
 
   if (error || !data) {
     return { extraTimeMinutes: 0, extraTimeUpdatedAt: null, startedAtMs: null }
@@ -185,16 +177,20 @@ async function fetchCaScores(
   studentId: string,
   examId: string,
 ): Promise<{ ca1: number; ca2: number; total: number }> {
-  const { data } = await supabase
-    .from("ca_scores")
-    .select("ca1_score, ca2_score")
-    .eq("student_id", studentId)
-    .eq("exam_id", examId)
-    .maybeSingle()
+  try {
+    const { data } = await supabase
+      .from("ca_scores")
+      .select("ca1_score, ca2_score")
+      .eq("student_id", studentId)
+      .eq("exam_id", examId)
+      .maybeSingle()
 
-  const ca1 = Number(data?.ca1_score) || 0
-  const ca2 = Number(data?.ca2_score) || 0
-  return { ca1, ca2, total: ca1 + ca2 }
+    const ca1 = Number(data?.ca1_score) || 0
+    const ca2 = Number(data?.ca2_score) || 0
+    return { ca1, ca2, total: ca1 + ca2 }
+  } catch {
+    return { ca1: 0, ca2: 0, total: 0 }
+  }
 }
 
 async function fetchCompletedAttemptCount(
@@ -202,15 +198,18 @@ async function fetchCompletedAttemptCount(
   studentId: string | undefined,
 ): Promise<number> {
   if (!studentId) return 1
+  try {
+    const { data } = await supabase
+      .from("exam_attempts")
+      .select("id")
+      .eq("exam_id", examId)
+      .eq("student_id", studentId)
+      .in("status", [...TERMINAL_STATUSES])
 
-  const { data } = await supabase
-    .from("exam_attempts")
-    .select("id")
-    .eq("exam_id", examId)
-    .eq("student_id", studentId)
-    .in("status", [...TERMINAL_STATUSES])
-
-  return data?.length ?? 1
+    return data?.length ?? 1
+  } catch {
+    return 1
+  }
 }
 
 export async function submitExam(
@@ -260,31 +259,43 @@ export async function submitExam(
       passingPercentage,
     })
 
-    const { error: updateError } = await supabase
+    const updatePayload = {
+      status,
+      submitted_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      is_auto_submitted: isAuto,
+      auto_submit_reason: isAuto ? reason : null,
+      tab_switches: tabSwitches,
+      fullscreen_exits: fullscreenExits,
+      answers: objective,
+      theory_answers: theory,
+      objective_score: scoreResult.score,
+      objective_total: actualObjectiveMax,
+      theory_score: 0,
+      theory_total: actualTheoryMax,
+      total_score: scoreResult.score + ca.total,
+      total_marks: grandTotalMax,
+      percentage,
+      is_passed: isPassed,
+      correct_count: scoreResult.correct,
+      incorrect_count: scoreResult.incorrect,
+      unanswered_count: scoreResult.unanswered,
+    }
+
+    let { error: updateError } = await supabase
       .from("exam_attempts")
-      .update({
-        status,
-        submitted_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        is_auto_submitted: isAuto,
-        auto_submit_reason: isAuto ? reason : null,
-        tab_switches: tabSwitches,
-        fullscreen_exits: fullscreenExits,
-        answers: objective,
-        theory_answers: theory,
-        objective_score: scoreResult.score,
-        objective_total: actualObjectiveMax,
-        theory_score: 0,
-        theory_total: actualTheoryMax,
-        total_score: scoreResult.score + ca.total,
-        total_marks: grandTotalMax,
-        percentage,
-        is_passed: isPassed,
-        correct_count: scoreResult.correct,
-        incorrect_count: scoreResult.incorrect,
-        unanswered_count: scoreResult.unanswered,
-      })
+      .update(updatePayload)
       .eq("id", attemptId)
+
+    // Retry once after 1.5s if a temporary network blip occurred on first try
+    if (updateError) {
+      await new Promise((r) => setTimeout(r, 1500))
+      const retry = await supabase
+        .from("exam_attempts")
+        .update(updatePayload)
+        .eq("id", attemptId)
+      updateError = retry.error
+    }
 
     if (updateError) {
       return { success: false, error: updateError.message }
@@ -301,7 +312,7 @@ export async function submitExam(
       status,
       attempts_used: attemptsUsed,
       max_attempts: maxAttempts,
-      submitted_at: new Date().toISOString(),
+      submitted_at: updatePayload.submitted_at,
       percentage,
       total_score: scoreResult.score + ca.total,
       total_marks: grandTotalMax,

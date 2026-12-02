@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import {
   AlertTriangle, Send, Loader2, CheckCircle2,
   X, PenTool, Shield, ClipboardCheck,
-  TrendingUp, Target, Zap,
+  Target,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { motion } from 'framer-motion'
@@ -46,7 +46,7 @@ export function SubmitDialog({
 }: SubmitDialogProps) {
   const theoryComplete =
     theoryInfo ? theoryInfo.answered >= theoryInfo.required : true
-  const allAnswered = unansweredCount === 0
+  const allAnswered = unansweredCount <= 0
   const isFullyComplete = allAnswered && theoryComplete
 
   const progressPct =
@@ -54,11 +54,11 @@ export function SubmitDialog({
       ? Math.min(100, Math.round((answeredCount / totalQuestions) * 100))
       : 0
 
-  const theoryPct = theoryInfo
+  const theoryPct = theoryInfo && theoryInfo.required > 0
     ? Math.min(100, Math.round((theoryInfo.answered / theoryInfo.required) * 100))
     : 100
 
-  // 🎨 Theme
+  // 🎨 Dynamic Theme
   const theme = isFullyComplete ? {
     gradient: 'from-emerald-500 via-teal-600 to-green-600 dark:from-emerald-600 dark:via-teal-700 dark:to-green-700',
     iconBg: 'bg-emerald-100 dark:bg-emerald-950/50',
@@ -76,15 +76,23 @@ export function SubmitDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog 
+      open={open} 
+      onOpenChange={(nextOpen) => {
+        // Prevent accidental closing while network submission is in progress
+        if (!isSubmitting) {
+          onOpenChange(nextOpen)
+        }
+      }}
+    >
       <DialogContent className="max-w-[440px] w-[95vw] p-0 gap-0 bg-white dark:bg-zinc-950 border border-zinc-200/60 dark:border-zinc-800/60 shadow-2xl dark:shadow-black/60 rounded-3xl overflow-hidden max-h-[92vh] overflow-y-auto">
-
         <DialogDescription className="sr-only">
           Confirm your exam submission.
         </DialogDescription>
 
-        {/* Close */}
+        {/* Close Button */}
         <button
+          type="button"
           onClick={() => onOpenChange(false)}
           disabled={isSubmitting}
           className="absolute top-4 right-4 z-30 h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md flex items-center justify-center transition-all disabled:opacity-50"
@@ -93,17 +101,12 @@ export function SubmitDialog({
           <X className="h-4 w-4 text-white" />
         </button>
 
-        {/* ═══════════════════════════════════════════════════ */}
-        {/* 🎨 HERO HEADER                                      */}
-        {/* ═══════════════════════════════════════════════════ */}
+        {/* 🎨 HERO HEADER */}
         <div className={cn("relative overflow-hidden bg-gradient-to-br", theme.gradient)}>
-          {/* Decorative orbs */}
-          <div className="absolute top-0 right-0 h-32 w-32 bg-white/10 rounded-full -mr-16 -mt-16 blur-2xl" />
-          <div className="absolute bottom-0 left-0 h-24 w-24 bg-white/5 rounded-full -ml-12 -mb-8 blur-xl" />
-
-          {/* Subtle grid pattern */}
+          <div className="absolute top-0 right-0 h-32 w-32 bg-white/10 rounded-full -mr-16 -mt-16 blur-2xl pointer-events-none" />
+          <div className="absolute bottom-0 left-0 h-24 w-24 bg-white/5 rounded-full -ml-12 -mb-8 blur-xl pointer-events-none" />
           <div
-            className="absolute inset-0 opacity-[0.08]"
+            className="absolute inset-0 opacity-[0.08] pointer-events-none"
             style={{
               backgroundImage: `radial-gradient(circle at 1px 1px, white 1px, transparent 0)`,
               backgroundSize: '20px 20px',
@@ -134,7 +137,7 @@ export function SubmitDialog({
               {theme.sub}
             </p>
 
-            {/* Big progress display */}
+            {/* Progress Percentage Display */}
             <motion.div
               initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -154,11 +157,8 @@ export function SubmitDialog({
           </DialogHeader>
         </div>
 
-        {/* ═══════════════════════════════════════════════════ */}
-        {/* 📊 BODY                                              */}
-        {/* ═══════════════════════════════════════════════════ */}
+        {/* 📊 BODY */}
         <div className="px-6 py-5 space-y-4">
-
           {/* Overall Progress */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -185,7 +185,7 @@ export function SubmitDialog({
             </div>
           </div>
 
-          {/* Stat cards */}
+          {/* Stat Cards */}
           <div className="grid grid-cols-3 gap-2">
             {[
               {
@@ -236,7 +236,7 @@ export function SubmitDialog({
             ))}
           </div>
 
-          {/* Theory section */}
+          {/* Theory Section */}
           {theoryInfo && (
             <motion.div
               initial={{ opacity: 0, y: 5 }}
@@ -295,7 +295,7 @@ export function SubmitDialog({
             </motion.div>
           )}
 
-          {/* Status alerts */}
+          {/* Unanswered Status Alert */}
           {unansweredCount > 0 && (
             <motion.div
               initial={{ opacity: 0, y: 5 }}
@@ -310,12 +310,13 @@ export function SubmitDialog({
                   {unansweredCount} unanswered question{unansweredCount !== 1 ? 's' : ''}
                 </p>
                 <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5 leading-relaxed">
-                  Unanswered questions will be marked as incorrect and may lower your score.
+                  Unanswered questions will be scored as 0 marks.
                 </p>
               </div>
             </motion.div>
           )}
 
+          {/* Fully Complete Alert */}
           {isFullyComplete && (
             <motion.div
               initial={{ opacity: 0, y: 5 }}
@@ -327,34 +328,35 @@ export function SubmitDialog({
               </div>
               <div>
                 <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-                  Perfect! Ready to submit
+                  Ready to submit
                 </p>
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5 leading-relaxed">
-                  You've answered all required questions. Submit when ready.
+                  All questions answered. Click below to submit your exam.
                 </p>
               </div>
             </motion.div>
           )}
 
-          {/* Policy notice */}
+          {/* Policy Notice */}
           <div className="flex items-start gap-3 px-3.5 py-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800">
             <div className="h-7 w-7 rounded-lg bg-white dark:bg-zinc-800 flex items-center justify-center shrink-0 border border-zinc-100 dark:border-zinc-700">
               <Shield className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-400" />
             </div>
             <div>
               <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                Single attempt policy
+                Single submission policy
               </p>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
-                This exam cannot be retaken once submitted. Review carefully before confirming.
+                Once submitted, answers cannot be modified.
               </p>
             </div>
           </div>
         </div>
 
-        {/* Footer */}
+        {/* Action Buttons Footer */}
         <div className="px-6 pb-6 pt-1 grid grid-cols-2 gap-2.5">
           <Button
+            type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={isSubmitting}
@@ -363,6 +365,7 @@ export function SubmitDialog({
             Continue Exam
           </Button>
           <Button
+            type="button"
             onClick={onSubmit}
             disabled={isSubmitting}
             className={cn(
@@ -370,7 +373,7 @@ export function SubmitDialog({
               "bg-gradient-to-r hover:shadow-xl hover:scale-[1.01] active:scale-[0.99]",
               theme.gradient,
               theme.glow,
-              isSubmitting && "opacity-70"
+              isSubmitting && "opacity-70 cursor-not-allowed"
             )}
           >
             {isSubmitting ? (

@@ -1,19 +1,20 @@
 // src/components/student/exam/views/ResumeDialog.tsx
-
 'use client'
 
+import { useState, useEffect, useMemo } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import {
   RotateCcw, Clock, AlertTriangle, Shield,
   ChevronRight, History, RefreshCw, XCircle,
-  Monitor, Maximize2, Globe, Sparkles,
+  Monitor, Maximize2, Globe, Sparkles, Home,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatTime } from '@/app/student/exam/[id]/utils/scoring'
 import { motion } from 'framer-motion'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TYPES — MUST match useExamLoader.ts
+// TYPES
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface ResumeData {
@@ -45,6 +46,8 @@ interface ResumeDialogProps {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function TerminatedView({ resumeData }: { resumeData: ResumeData | null }) {
+  const router = useRouter()
+
   const violations = [
     { label: 'Tab Switches', value: resumeData?.tabSwitches ?? 0, icon: Globe, gradient: 'from-rose-500 to-pink-600' },
     { label: 'Fullscreen Exits', value: resumeData?.fullscreenExits ?? 0, icon: Maximize2, gradient: 'from-red-500 to-rose-600' },
@@ -98,7 +101,7 @@ function TerminatedView({ resumeData }: { resumeData: ResumeData | null }) {
                 Exam Terminated
               </h2>
               <p className="text-white/80 text-sm mt-2 max-w-xs mx-auto">
-                Your exam was auto-submitted due to excessive security violations
+                Your exam was auto-submitted due to security violations.
               </p>
             </div>
           </div>
@@ -130,12 +133,23 @@ function TerminatedView({ resumeData }: { resumeData: ResumeData | null }) {
                 <div>
                   <p className="text-sm font-bold text-rose-800 dark:text-rose-200 leading-tight">Security policy enforced</p>
                   <p className="text-xs text-rose-700/80 dark:text-rose-300/80 mt-1 leading-relaxed">
-                    Your responses have been saved and submitted automatically.
-                    Please contact your teacher or exam administrator for assistance.
+                    Your responses were safely submitted. Please contact your administrator if you believe this was an error.
                   </p>
                 </div>
               </div>
             </div>
+
+            {/* Exit Action Button */}
+            <Button
+              type="button"
+              onClick={() => {
+                router.push('/student')
+              }}
+              className="w-full h-12 rounded-2xl font-bold text-sm bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 gap-2 shadow-lg"
+            >
+              <Home className="h-4 w-4" />
+              Return to Student Portal
+            </Button>
           </div>
         </div>
       </motion.div>
@@ -156,11 +170,8 @@ export function ResumeDialog({
   unloadCount = 0,
   examTerminated = false,
 }: ResumeDialogProps) {
-  const answeredCount = Object.keys(resumeData?.answers || {}).length
-  const progressPercent = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0
-
-  // ✅ Compute timeLeft LIVE from started_at + duration — cannot drift
-  const timeLeft = (() => {
+  // 1. Calculate live time left with active countdown ticker
+  const calculateLiveTime = () => {
     if (resumeData?.started_at && resumeData?.duration) {
       const startMs = new Date(resumeData.started_at).getTime()
       if (Number.isFinite(startMs)) {
@@ -168,12 +179,55 @@ export function ResumeDialog({
         return Math.max(0, resumeData.duration * 60 - elapsed)
       }
     }
-    if (typeof resumeData?.timeLeft === 'number') return resumeData.timeLeft
+    if (typeof resumeData?.timeLeft === 'number') return Math.max(0, resumeData.timeLeft)
     return 0
-  })()
+  }
 
-  const isLowTime = timeLeft < 300
-  const isCriticalTime = timeLeft < 60
+  const [liveTimeLeft, setLiveTimeLeft] = useState(calculateLiveTime)
+
+  useEffect(() => {
+    setLiveTimeLeft(calculateLiveTime())
+    const interval = setInterval(() => {
+      setLiveTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval)
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
+    return () => clearInterval(interval)
+  }, [resumeData?.started_at, resumeData?.duration, resumeData?.timeLeft])
+
+  // 2. Resilient answer count (merges remote answers with localStorage fallback)
+  const answeredCount = useMemo(() => {
+    const remote = resumeData?.answers || {}
+    let local: Record<string, string> = {}
+
+    if (typeof window !== 'undefined' && resumeData?.attemptId) {
+      try {
+        const raw = localStorage.getItem(`exam_backup_${resumeData.attemptId}`)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (parsed && typeof parsed.answers === 'object') {
+            local = parsed.answers
+          }
+        }
+      } catch {
+        // Safe ignore
+      }
+    }
+
+    const merged = { ...remote, ...local }
+    return Object.values(merged).filter((val) => typeof val === 'string' && val.trim().length > 0).length
+  }, [resumeData?.answers, resumeData?.attemptId])
+
+  const safeTotal = Math.max(1, totalQuestions || 1)
+  const progressPercent = Math.min(100, Math.max(0, (answeredCount / safeTotal) * 100))
+
+  const isLowTime = liveTimeLeft < 300
+  const isCriticalTime = liveTimeLeft < 60
   const isLastUnload = unloadCount >= 2
 
   if (examTerminated) {
@@ -190,22 +244,22 @@ export function ResumeDialog({
         icon: 'text-rose-500 dark:text-rose-400',
       }
     : isLowTime
-      ? {
-          gradient: 'from-amber-500 to-orange-600',
-          bg: 'from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40',
-          ring: 'ring-amber-200 dark:ring-amber-900/50',
-          text: 'text-amber-700 dark:text-amber-300',
-          value: 'text-amber-600 dark:text-amber-400',
-          icon: 'text-amber-500 dark:text-amber-400',
-        }
-      : {
-          gradient: 'from-blue-500 to-indigo-600',
-          bg: 'from-blue-50 to-indigo-50 dark:from-blue-950/40 dark:to-indigo-950/40',
-          ring: 'ring-blue-200 dark:ring-blue-900/50',
-          text: 'text-blue-700 dark:text-blue-300',
-          value: 'text-blue-700 dark:text-blue-300',
-          icon: 'text-blue-500 dark:text-blue-400',
-        }
+    ? {
+        gradient: 'from-amber-500 to-orange-600',
+        bg: 'from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40',
+        ring: 'ring-amber-200 dark:ring-amber-900/50',
+        text: 'text-amber-700 dark:text-amber-300',
+        value: 'text-amber-600 dark:text-amber-400',
+        icon: 'text-amber-500 dark:text-amber-400',
+      }
+    : {
+        gradient: 'from-blue-500 to-indigo-600',
+        bg: 'from-blue-50 to-indigo-50 dark:from-blue-950/40 dark:to-indigo-950/40',
+        ring: 'ring-blue-200 dark:ring-blue-900/50',
+        text: 'text-blue-700 dark:text-blue-300',
+        value: 'text-blue-700 dark:text-blue-300',
+        icon: 'text-blue-500 dark:text-blue-400',
+      }
 
   const securityItems = [
     { label: 'Tab Switches', value: resumeData?.tabSwitches || 0, limit: 3, icon: Globe, warn: (resumeData?.tabSwitches || 0) >= 2 },
@@ -252,7 +306,7 @@ export function ResumeDialog({
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md ring-1 ring-white/25 mb-2">
                 <Sparkles className="h-3 w-3 text-white/80" />
                 <span className="text-[10px] font-bold text-white uppercase tracking-[0.14em]">
-                  Session Found
+                  Session Saved
                 </span>
               </div>
 
@@ -277,7 +331,7 @@ export function ResumeDialog({
                 <span className={cn('text-sm font-semibold', timeTheme.text)}>Time Remaining</span>
               </div>
               <p className={cn('text-4xl font-extrabold tracking-tight tabular-nums', timeTheme.value)}>
-                {formatTime(timeLeft)}
+                {formatTime(liveTimeLeft)}
               </p>
               {isCriticalTime && (
                 <p className="text-rose-600 dark:text-rose-400 text-xs mt-1.5 font-bold animate-pulse">⚠ Time is critically low!</p>
@@ -305,14 +359,14 @@ export function ResumeDialog({
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${progressPercent}%` }}
-                  transition={{ duration: 0.8, delay: 0.4, ease: 'easeOut' }}
+                  transition={{ duration: 0.8, delay: 0.2, ease: 'easeOut' }}
                   className="absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-500 rounded-full shadow-sm"
                 />
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-medium tabular-nums">
                 {Math.round(progressPercent)}% complete
                 <span className="text-slate-300 dark:text-slate-600 mx-1.5">·</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{totalQuestions - answeredCount} remaining</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{Math.max(0, totalQuestions - answeredCount)} remaining</span>
               </p>
             </motion.div>
 
@@ -380,8 +434,9 @@ export function ResumeDialog({
               transition={{ delay: 0.3 }}
             >
               <Button
+                type="button"
                 onClick={onResume}
-                className="relative w-full h-14 rounded-2xl font-bold text-base text-white gap-2.5 shadow-xl shadow-indigo-500/30 dark:shadow-indigo-950/50 overflow-hidden group bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-600 hover:from-indigo-700 hover:via-blue-700 hover:to-violet-700 dark:from-indigo-700 dark:via-blue-700 dark:to-violet-700 dark:hover:from-indigo-800 dark:hover:via-blue-800 dark:hover:to-violet-800 transition-all"
+                className="relative w-full h-14 rounded-2xl font-bold text-base text-white gap-2.5 shadow-xl shadow-indigo-500/30 dark:shadow-indigo-950/50 overflow-hidden group bg-gradient-to-br from-indigo-600 via-blue-600 to-violet-600 hover:from-indigo-700 hover:via-blue-700 hover:to-violet-700 dark:from-indigo-700 dark:via-blue-700 dark:to-violet-700 dark:hover:from-indigo-800 dark:hover:via-blue-800 dark:hover:to-violet-800 transition-all active:scale-[0.99]"
               >
                 <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
                 <RotateCcw className="h-5 w-5" />
