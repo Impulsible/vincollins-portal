@@ -1,10 +1,9 @@
-// app/student/profile/page.tsx - COMPLETE FIXED VERSION WITH DARK MODE
-
+// app/student/profile/page.tsx - COMPLETE FIXED VERSION (UPLOADS BLOCKED FOR STUDENTS)
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { Header } from '@/components/layout/header'
@@ -18,20 +17,17 @@ import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   User, Mail, Phone, MapPin, Calendar, GraduationCap,
-  Camera, Loader2, Save, ChevronRight, Home, ArrowLeft,
-  Hash, Fingerprint, Sparkles, Edit3, BookOpen, Users, 
-  BookMarked, School, Award, Trophy, Target
+  Loader2, Save, ChevronRight, ArrowLeft,
+  Hash, Fingerprint, Sparkles, Edit3, Users, 
+  Trophy, Target, Maximize2
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { motion } from 'framer-motion'
 import Link from 'next/link'
 import { getFirstName, getDisplayName as getDisplayNameFromProfile } from '@/lib/get-display-name'
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog'
 
 interface StudentProfile {
@@ -112,12 +108,7 @@ export default function StudentProfilePage() {
     averageScore: 0
   })
   
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false)
-  const [isUploadingCover, setIsUploadingCover] = useState(false)
   const [fullscreenImage, setFullscreenImage] = useState<{ url: string; title: string } | null>(null)
-  const avatarInputRef = useRef<HTMLInputElement>(null)
-  const coverInputRef = useRef<HTMLInputElement>(null)
-  const [avatarKey, setAvatarKey] = useState(Date.now())
   
   const [isEditing, setIsEditing] = useState(false)
   const [editForm, setEditForm] = useState({
@@ -356,95 +347,6 @@ export default function StudentProfilePage() {
     }
   }
 
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image size should be less than 5MB')
-      return
-    }
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file')
-      return
-    }
-
-    setIsUploadingAvatar(true)
-    
-    try {
-      const fileExt = file.name.split('.').pop()
-      const fileName = `avatar-${profile?.id}-${Date.now()}.${fileExt}`
-      
-      const { error: uploadError } = await supabase.storage
-        .from('student-photos')
-        .upload(fileName, file, { cacheControl: '3600', upsert: false })
-
-      if (uploadError) throw uploadError
-
-      const { data: urlData } = supabase.storage.from('student-photos').getPublicUrl(fileName)
-      const publicUrl = urlData.publicUrl
-
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({ photo_url: publicUrl, avatar_url: publicUrl, updated_at: new Date().toISOString() })
-        .eq('id', profile?.id)
-
-      if (updateError) throw updateError
-
-      setProfile(prev => prev ? { ...prev, photo_url: publicUrl, avatar_url: publicUrl } : null)
-      setAvatarKey(Date.now())
-      toast.success('Profile photo updated!')
-      
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to upload photo')
-    } finally {
-      setIsUploadingAvatar(false)
-      if (avatarInputRef.current) avatarInputRef.current.value = ''
-    }
-  }
-
-  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Cover image should be less than 5MB')
-      return
-    }
-
-    setIsUploadingCover(true)
-    
-    try {
-      const fileExt = file.name.split('.').pop()
-      const fileName = `cover-${profile?.id}-${Date.now()}.${fileExt}`
-      
-      const { error: uploadError } = await supabase.storage
-        .from('student-photos')
-        .upload(fileName, file, { cacheControl: '3600', upsert: false })
-
-      if (uploadError) throw uploadError
-
-      const { data: urlData } = supabase.storage.from('student-photos').getPublicUrl(fileName)
-      const publicUrl = urlData.publicUrl
-
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({ cover_photo_url: publicUrl, updated_at: new Date().toISOString() })
-        .eq('id', profile?.id)
-
-      if (updateError) throw updateError
-
-      setProfile(prev => prev ? { ...prev, cover_photo_url: publicUrl } : null)
-      toast.success('Cover photo updated!')
-      
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to upload cover')
-    } finally {
-      setIsUploadingCover(false)
-      if (coverInputRef.current) coverInputRef.current.value = ''
-    }
-  }
-
   const handleSaveProfile = async () => {
     if (!profile) return
     
@@ -481,7 +383,6 @@ export default function StudentProfilePage() {
     router.push('/portal')
   }
 
-  // ✅ Local display name (for UI on this page — full name)
   const getLocalDisplayName = (): string => {
     if (!profile) return 'Student'
     return profile.display_name || profile.full_name || 'Student'
@@ -494,16 +395,15 @@ export default function StudentProfilePage() {
     return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase()
   }
 
-  // ✅ FIXED: Uses shared getFirstName helper → "Esther" not "Soga"
   const formatProfileForHeader = () => {
     if (!profile) return undefined
     return {
       id: profile.id,
       name: getDisplayNameFromProfile(profile, 'Student'),
-      firstName: getFirstName(profile),   // ✅ "Esther"
+      firstName: getFirstName(profile),
       email: profile.email,
       role: 'student' as const,
-      avatar: profile.photo_url || undefined,
+      avatar: profile.photo_url || profile.avatar_url || undefined,
       isAuthenticated: true
     }
   }
@@ -524,6 +424,7 @@ export default function StudentProfilePage() {
 
   const displayName = getLocalDisplayName()
   const coverPhotoUrl = profile?.cover_photo_url
+  const photoUrl = profile?.photo_url || profile?.avatar_url
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 transition-colors duration-300">
@@ -566,46 +467,60 @@ export default function StudentProfilePage() {
 
               {/* Profile Header */}
               <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden mb-6">
-                {/* Cover Photo */}
-                <div className="relative h-36 md:h-48 bg-gradient-to-r from-emerald-500 to-teal-500">
-                  {coverPhotoUrl && (
-                    <img 
-                      src={coverPhotoUrl} 
-                      alt="Cover" 
-                      className="w-full h-full object-cover"
-                    />
+                {/* Cover Photo (Viewable on click) */}
+                <div 
+                  className={cn(
+                    "relative h-36 md:h-48 bg-gradient-to-r from-emerald-500 to-teal-500",
+                    coverPhotoUrl && "cursor-pointer group"
                   )}
-                  <Button 
-                    variant="outline" 
-                    size="sm"
-                    className="absolute top-3 right-3 bg-black/50 text-white border-white/20 hover:bg-black/70"
-                    onClick={() => coverInputRef.current?.click()}
-                    disabled={isUploadingCover}
-                  >
-                    <Camera className="h-3.5 w-3.5 mr-1" />
-                    Change Cover
-                  </Button>
-                  <input ref={coverInputRef} type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
+                  onClick={() => {
+                    if (coverPhotoUrl) {
+                      setFullscreenImage({ url: coverPhotoUrl, title: `${displayName}'s Cover Photo` })
+                    }
+                  }}
+                >
+                  {coverPhotoUrl && (
+                    <>
+                      <img 
+                        src={coverPhotoUrl} 
+                        alt="Cover" 
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <span className="text-white text-xs bg-black/60 px-3 py-1.5 rounded-full flex items-center gap-1.5">
+                          <Maximize2 className="h-3.5 w-3.5" /> View Cover
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Profile Info */}
                 <div className="px-6 pb-6">
                   <div className="flex flex-col md:flex-row md:items-end gap-4 -mt-12 mb-4">
-                    <div className="relative">
-                      <Avatar className="h-24 w-24 md:h-28 md:w-28 ring-4 ring-white dark:ring-slate-900 shadow-xl">
-                        <AvatarImage src={profile?.photo_url || undefined} key={avatarKey} />
+                    {/* Avatar (Click to view full screen) */}
+                    <div 
+                      className={cn(
+                        "relative",
+                        photoUrl && "cursor-pointer group"
+                      )}
+                      onClick={() => {
+                        if (photoUrl) {
+                          setFullscreenImage({ url: photoUrl, title: `${displayName}'s Photo` })
+                        }
+                      }}
+                    >
+                      <Avatar className="h-24 w-24 md:h-28 md:w-28 ring-4 ring-white dark:ring-slate-900 shadow-xl transition-transform group-hover:scale-105">
+                        <AvatarImage src={photoUrl || undefined} />
                         <AvatarFallback className="bg-gradient-to-br from-emerald-500 to-teal-500 text-white text-2xl font-bold">
                           {getInitials()}
                         </AvatarFallback>
                       </Avatar>
-                      <button
-                        onClick={() => avatarInputRef.current?.click()}
-                        className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg"
-                        disabled={isUploadingAvatar}
-                      >
-                        {isUploadingAvatar ? <Loader2 className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
-                      </button>
-                      <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+                      {photoUrl && (
+                        <div className="absolute inset-0 rounded-full bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <Maximize2 className="h-5 w-5 text-white" />
+                        </div>
+                      )}
                     </div>
                     
                     <div className="flex-1">
@@ -636,7 +551,7 @@ export default function StudentProfilePage() {
                           <Button 
                             onClick={() => setIsEditing(true)} 
                             variant="outline" 
-                            size="sm"
+                            size="sm" 
                             className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                           >
                             <Edit3 className="h-4 w-4 mr-2" />
@@ -647,7 +562,7 @@ export default function StudentProfilePage() {
                             <Button 
                               variant="outline" 
                               size="sm" 
-                              onClick={() => setIsEditing(false)}
+                              onClick={() => setIsEditing(false)} 
                               className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
                             >
                               Cancel
@@ -727,7 +642,7 @@ export default function StudentProfilePage() {
                         <Textarea 
                           value={editForm.address} 
                           onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} 
-                          rows={2}
+                          rows={2} 
                           className="bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
                         />
                       </div>

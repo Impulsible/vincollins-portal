@@ -1,6 +1,5 @@
-// components/staff/ca-scores/CAScoresTab.tsx - UPDATED WITH ACTIVE STATUS SAFELY ENFORCED + COMPLETE DARK MODE
+// components/staff/ca-scores/CAScoresTab.tsx - FULLY SYNCED WITH SUBJECT ALIAS BRIDGING + DARK MODE
 'use client'
-
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -21,7 +20,82 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-// ── Constants ─────────────────────────────────────────────────────────────────
+// ── Subject Aliases & Matching Engine ──────────────────────────────────────────
+const SUBJECT_ALIASES: Record<string, string[]> = {
+  'Christian Religious Studies': [
+    'Christian Religious Studies',
+    'Christian Religious Knowledge',
+    'Christain religious knowledge',
+    'Christain Religious Knowledge',
+    'christian religious knowledge',
+    'CRS',
+    'CRK',
+    'C.R.S.',
+    'C.R.K.',
+    'C.R.S',
+    'C.R.K'
+  ],
+  'Islamic Religious Studies': [
+    'Islamic Religious Studies',
+    'Islamic Religious Knowledge',
+    'IRS',
+    'IRK',
+    'I.R.S.',
+    'I.R.K.'
+  ],
+  'Cultural and Creative Arts': [
+    'Cultural and Creative Arts',
+    'CCA',
+    'C.C.A.',
+    'Creative Arts'
+  ],
+  'Physical and Health Education': [
+    'Physical and Health Education',
+    'PHE',
+    'P.H.E.',
+    'Physical Education'
+  ],
+  'English Studies': [
+    'English Studies',
+    'English Language',
+    'English'
+  ],
+  'English Language': [
+    'English Language',
+    'English Studies',
+    'English'
+  ]
+}
+
+function getSubjectAliases(subject: string): string[] {
+  if (!subject) return []
+  const clean = subject.trim()
+  for (const [canonical, aliases] of Object.entries(SUBJECT_ALIASES)) {
+    if (
+      canonical.toLowerCase() === clean.toLowerCase() ||
+      aliases.some(a => a.toLowerCase() === clean.toLowerCase())
+    ) {
+      return Array.from(new Set([canonical, ...aliases]))
+    }
+  }
+  return [clean]
+}
+
+function getCanonicalSubject(subject: string): string {
+  if (!subject) return ''
+  const clean = subject.trim()
+  for (const [canonical, aliases] of Object.entries(SUBJECT_ALIASES)) {
+    if (
+      canonical.toLowerCase() === clean.toLowerCase() ||
+      aliases.some(a => a.toLowerCase() === clean.toLowerCase())
+    ) {
+      return canonical
+    }
+  }
+  return clean
+}
+
+// ── Grading Constants ──────────────────────────────────────────────────────────
 const GRADING_SCALE = [
   { grade: 'A1', min: 75, max: 100, label: 'Excellent', color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' },
   { grade: 'B2', min: 70, max: 74, label: 'Very Good', color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' },
@@ -60,15 +134,6 @@ const JUNIOR_SUBJECTS = [
   'Music', 'Physical and Health Education', 'History', 'Security Education'
 ]
 
-const SUBJECT_NAME_MAPPING: Record<string, string> = {
-  'CCA': 'Cultural and Creative Arts',
-  'PHE': 'Physical and Health Education',
-  'CRS': 'Christian Religious Studies',
-  'CRK': 'Christian Religious Studies',
-  'C.R.S.': 'Christian Religious Studies',
-  'C.R.K.': 'Christian Religious Studies',
-}
-
 const getClassVariations = (classType: string): string[] => {
   if (classType === 'JSS 1') return ['JSS 1']
   if (classType === 'JSS 2') return ['JSS 2']
@@ -83,7 +148,6 @@ const isGeneralClass = (className: string): boolean => {
   return ['JSS 1', 'JSS 2', 'JSS 3', 'SS1', 'SS2', 'SS3'].includes(className)
 }
 
-// ── Sanitize Helpers ──────────────────────────────────────────────────────────
 const sanitizeNum = (val: any): number => {
   if (val === '' || val === null || val === undefined) return 0
   const num = Number(val)
@@ -157,7 +221,6 @@ function deduplicateByKey<T>(arr: T[], keyFn: (item: T) => string): T[] {
   })
 }
 
-// ── Main Component ───────────────────────────────────────────────────────────
 export function CAScoresTab({ staffProfile }: any) {
   const [mounted, setMounted] = useState(false)
   const [activeTab, setActiveTab] = useState('entry')
@@ -199,7 +262,6 @@ export function CAScoresTab({ staffProfile }: any) {
   const [checkingSubjects, setCheckingSubjects] = useState(false)
   const [termOptions, setTermOptions] = useState<TermOption[]>([])
   const [availableSessions, setAvailableSessions] = useState<string[]>([])
-
   const isInitialMount = useRef(true)
 
   const fetchTerms = useCallback(async () => {
@@ -208,7 +270,6 @@ export function CAScoresTab({ staffProfile }: any) {
         .from('terms')
         .select('term_code, term_name')
         .order('term_code', { ascending: true })
-
       if (error) return
       if (data) {
         const deduplicated = deduplicateByKey(data, (t: any) => t.term_code)
@@ -230,7 +291,6 @@ export function CAScoresTab({ staffProfile }: any) {
         .select('session_year')
         .not('session_year', 'is', null)
         .order('session_year', { ascending: false })
-
       if (error || !data) return
       const sessions = [...new Set(data.map((t: any) => t.session_year as string).filter(Boolean))]
       setAvailableSessions(sessions)
@@ -247,12 +307,10 @@ export function CAScoresTab({ staffProfile }: any) {
         .order('created_at', { ascending: false })
         .limit(1)
         .single()
-
       if (error) {
         setIsLoadingTerm(false)
         return
       }
-
       if (settings) {
         setSelectedTerm(settings.current_term || '')
         setSelectedYear(settings.current_session || '')
@@ -302,9 +360,13 @@ export function CAScoresTab({ staffProfile }: any) {
       let query = supabase.from('ca_scores').select('subject,teacher_id,teacher_name,student_id,class')
       query = classVariations.length > 1 ? query.in('class', classVariations) : query.eq('class', selectedClass)
       const { data: allScores } = await query.eq('term', selectedTerm).eq('academic_year', selectedYear)
+      
       const statusMap: Record<string, SubjectStatus> = {}
       for (const subject of allSubjects) {
-        const scores = (allScores || []).filter((s: any) => s.subject === subject)
+        const aliases = getSubjectAliases(subject).map(a => a.toLowerCase())
+        const scores = (allScores || []).filter((s: any) => 
+          aliases.includes((s.subject || '').trim().toLowerCase())
+        )
         if (scores.length === 0) {
           statusMap[subject] = { hasScores: false, enteredByMe: false, enteredByOther: false, studentCount: 0 }
           continue
@@ -357,13 +419,15 @@ export function CAScoresTab({ staffProfile }: any) {
     if (!selectedSubject && list.length > 0) setSelectedSubject(list[0])
   }, [selectedClass, selectedSubject, isRestoring, isLoadingTerm])
 
+  // Loads exams using all alias variations (handles 'CRS', 'CRK', 'Christian Religious Knowledge')
   useEffect(() => {
     if (!selectedSubject || !selectedTerm || !selectedYear || isRestoring || skipExam || isLoadingTerm) return
     const loadExams = async () => {
+      const aliases = getSubjectAliases(selectedSubject)
       const { data } = await supabase
         .from('exams')
         .select('id,title,class,objective_max,theory_max,total_marks')
-        .eq('subject', selectedSubject)
+        .in('subject', aliases)
         .eq('term', selectedTerm)
         .eq('session_year', selectedYear)
         .eq('status', 'published')
@@ -376,10 +440,6 @@ export function CAScoresTab({ staffProfile }: any) {
     }
     loadExams()
   }, [selectedSubject, selectedTerm, selectedYear, selectedExamId, isRestoring, skipExam, selectedClass, isLoadingTerm])
-
-  const getMappedSubject = useCallback((subject: string) => {
-    return SUBJECT_NAME_MAPPING[subject] || subject
-  }, [])
 
   const loadAllData = useCallback(async () => {
     if (!selectedClass || !selectedSubject || !selectedTerm || !selectedYear || isLoadingTerm) return
@@ -410,8 +470,16 @@ export function CAScoresTab({ staffProfile }: any) {
       }))
       setStudents(formatted)
 
-      const mappedSubject = getMappedSubject(selectedSubject)
-      let sq = supabase.from('ca_scores').select('*').in('student_id', formatted.map(s => s.id)).eq('subject', mappedSubject).eq('term', selectedTerm).eq('academic_year', selectedYear)
+      // Fetch CA scores using all subject aliases
+      const subjectAliases = getSubjectAliases(selectedSubject)
+      let sq = supabase
+        .from('ca_scores')
+        .select('*')
+        .in('student_id', formatted.map(s => s.id))
+        .in('subject', subjectAliases)
+        .eq('term', selectedTerm)
+        .eq('academic_year', selectedYear)
+
       sq = classVariations.length > 1 ? sq.in('class', classVariations) : sq.eq('class', selectedClass)
       const { data: scoresData, error: scoresError } = await sq
       if (scoresError) throw scoresError
@@ -424,7 +492,6 @@ export function CAScoresTab({ staffProfile }: any) {
         const examTotal = score.exam_objective_score || 0
         const caTotal = (score.ca1_score || 0) + (score.ca2_score || 0)
         const total = caTotal + examTotal
-
         entries[score.student_id] = {
           ca1: score.ca1_score?.toString() || '',
           ca2: score.ca2_score?.toString() || '',
@@ -457,19 +524,24 @@ export function CAScoresTab({ staffProfile }: any) {
     } finally {
       setLoading(false)
     }
-  }, [selectedClass, selectedSubject, selectedTerm, selectedYear, isLoadingTerm, getMappedSubject])
+  }, [selectedClass, selectedSubject, selectedTerm, selectedYear, isLoadingTerm])
 
   const loadScoresForViewTab = useCallback(async () => {
     if (!selectedClass || !selectedSubject || !selectedTerm || !selectedYear || isLoadingTerm) return
     setLoading(true)
     try {
       const classVariations = getClassVariations(selectedClass)
-      const mappedSubject = getMappedSubject(selectedSubject)
-      let q = supabase.from('ca_scores').select('*').eq('subject', mappedSubject).eq('term', selectedTerm).eq('academic_year', selectedYear)
+      const subjectAliases = getSubjectAliases(selectedSubject)
+      let q = supabase
+        .from('ca_scores')
+        .select('*')
+        .in('subject', subjectAliases)
+        .eq('term', selectedTerm)
+        .eq('academic_year', selectedYear)
+
       q = classVariations.length > 1 ? q.in('class', classVariations) : q.eq('class', selectedClass)
       const { data: scoresData, error } = await q
       if (error) throw error
-
       if (scoresData && scoresData.length > 0) {
         const studentMap = new Map()
         scoresData.forEach((s: any) => {
@@ -504,13 +576,11 @@ export function CAScoresTab({ staffProfile }: any) {
             studentMap.set(s.student_id, existing)
           }
         })
-
         const studentIds = Array.from(studentMap.keys())
         const { data: profiles } = await supabase
           .from('profiles')
           .select('id,full_name,display_name,admission_number,is_active')
           .in('id', studentIds)
-
         const profileMap = new Map()
         profiles?.forEach((p: any) => {
           if (p.is_active !== false) {
@@ -520,7 +590,6 @@ export function CAScoresTab({ staffProfile }: any) {
             })
           }
         })
-
         const mergedScores = Array.from(studentMap.values())
         const result = mergedScores
           .filter((s: any) => profileMap.has(s.student_id))
@@ -529,7 +598,6 @@ export function CAScoresTab({ staffProfile }: any) {
             student: profileMap.get(s.student_id)
           }))
           .sort((a: any, b: any) => (a.student?.full_name || '').localeCompare(b.student?.full_name || ''))
-
         setCAScores(result)
       } else {
         setCAScores([])
@@ -540,7 +608,7 @@ export function CAScoresTab({ staffProfile }: any) {
     } finally {
       setLoading(false)
     }
-  }, [selectedClass, selectedSubject, selectedTerm, selectedYear, isLoadingTerm, getMappedSubject])
+  }, [selectedClass, selectedSubject, selectedTerm, selectedYear, isLoadingTerm])
 
   useEffect(() => {
     if (!isRestoring && !isLoadingTerm && selectedClass && selectedSubject && selectedTerm && selectedYear) {
@@ -638,21 +706,19 @@ export function CAScoresTab({ staffProfile }: any) {
       toast.info('Please select subject, term, and year first')
       return
     }
-
     try {
+      const aliases = getSubjectAliases(selectedSubject)
       const { data: examsData } = await supabase
         .from('exams')
         .select('id, objective_max, theory_max, total_marks')
-        .eq('subject', selectedSubject)
+        .in('subject', aliases)
         .eq('term', selectedTerm)
         .eq('session_year', selectedYear)
         .eq('status', 'published')
-
       if (!examsData || examsData.length === 0) {
         toast.info('No published exams found')
         return
       }
-
       const examIds = examsData.map(e => e.id)
       const { data: attempt } = await supabase
         .from('exam_attempts')
@@ -662,21 +728,17 @@ export function CAScoresTab({ staffProfile }: any) {
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
-
       if (!attempt) {
         toast.info('No attempt found')
         return
       }
-
       const objScore = Number(attempt.objective_score) || 0
       const theoryScore = Number(attempt.theory_score) || 0
       const examScore = objScore + theoryScore
-
       if (examScore === 0) {
         toast.info('No score found')
         return
       }
-
       setScoreEntries(prev => ({
         ...prev,
         [studentId]: {
@@ -701,42 +763,36 @@ export function CAScoresTab({ staffProfile }: any) {
       toast.info('Please complete class, subject, term, and session selection first')
       return
     }
-
     setAutoFetching(true)
     let count = 0
     let totalFound = 0
-
     try {
+      const aliases = getSubjectAliases(selectedSubject)
       const { data: examsData } = await supabase
         .from('exams')
         .select('id, objective_max, theory_max, total_marks, title')
-        .eq('subject', selectedSubject)
+        .in('subject', aliases)
         .eq('term', selectedTerm)
         .eq('session_year', selectedYear)
         .eq('status', 'published')
-
       if (!examsData || examsData.length === 0) {
         toast.info('No published exams found for this subject, term, and year')
         setAutoFetching(false)
         return
       }
-
       const examIds = examsData.map(e => e.id)
       const studentIds = students.map(s => s.id)
-
       if (studentIds.length === 0) {
         toast.warning('No students found for this class.')
         setAutoFetching(false)
         return
       }
-
       const { data: allAttempts } = await supabase
         .from('exam_attempts')
         .select('*')
         .in('exam_id', examIds)
         .in('student_id', studentIds)
         .order('created_at', { ascending: false })
-
       const resultsMap = new Map()
       if (allAttempts) {
         allAttempts.forEach((a: any) => {
@@ -746,17 +802,14 @@ export function CAScoresTab({ staffProfile }: any) {
           }
         })
       }
-
       const newEntries = { ...scoreEntries }
       const newSaved = { ...savedStatus }
-
       for (const student of students) {
         const attempt = resultsMap.get(student.id)
         if (attempt) {
           const objScore = Number(attempt.objective_score) || 0
           const theoryScore = Number(attempt.theory_score) || 0
           const examScore = objScore + theoryScore
-
           if (examScore > 0) {
             newEntries[student.id] = {
               ca1: newEntries[student.id]?.ca1 || '',
@@ -770,11 +823,9 @@ export function CAScoresTab({ staffProfile }: any) {
           }
         }
       }
-
       setScoreEntries(newEntries)
       setSavedStatus(newSaved)
       setTimeout(updateStatsFromEntries, 50)
-
       if (count > 0) {
         const avgExamScore = Math.round(totalFound / count)
         toast.success(`Loaded ${count} exam score(s) (avg: ${avgExamScore}/60)`)
@@ -797,10 +848,9 @@ export function CAScoresTab({ staffProfile }: any) {
     const total = caTotal + safeExam
     const grade = getGrade(total)
     const now = new Date().toISOString()
-
     const payload: any = {
       student_id: sanitizeUUID(studentId),
-      subject: sanitizeText(getMappedSubject(selectedSubject)),
+      subject: sanitizeText(getCanonicalSubject(selectedSubject)),
       term: sanitizeText(selectedTerm),
       academic_year: sanitizeText(selectedYear),
       ca1_score: safeCA1,
@@ -820,41 +870,34 @@ export function CAScoresTab({ staffProfile }: any) {
       submitted_at: now,
       updated_at: now
     }
-
     const safeExamId = sanitizeUUID(selectedExamId)
     if (safeExamId && !skipExam) {
       payload.exam_id = safeExamId
     }
-
     return payload
   }
 
   const handleSaveSingle = async (studentId: string) => {
     if (!staffProfile?.id) { toast.error('Missing teacher information'); return }
     if (isLocked) { toast.error(`Locked by ${subjectsStatus[selectedSubject]?.otherTeacherName || 'another teacher'}`); return }
-
     const entry = scoreEntries[studentId]
     if (!entry) return
     const ca1 = sanitizeNum(entry.ca1)
     const ca2 = sanitizeNum(entry.ca2)
     const exam = sanitizeNum(entry.exam)
-
     if (ca1 + ca2 + exam === 0) { toast.info('No scores to save'); return }
-
     setSaving(true)
     try {
-      const mappedSubject = getMappedSubject(selectedSubject)
+      const aliases = getSubjectAliases(selectedSubject)
       const { data: existing, error: fetchError } = await supabase
         .from('ca_scores')
         .select('*')
         .eq('student_id', studentId)
-        .eq('subject', mappedSubject)
+        .in('subject', aliases)
         .eq('term', selectedTerm)
         .eq('academic_year', selectedYear)
         .maybeSingle()
-
       if (fetchError) throw fetchError
-
       if (existing) {
         const f1 = ca1 > 0 ? ca1 : sanitizeNum(existing.ca1_score)
         const f2 = ca2 > 0 ? ca2 : sanitizeNum(existing.ca2_score)
@@ -868,7 +911,6 @@ export function CAScoresTab({ staffProfile }: any) {
         const { error } = await supabase.from('ca_scores').insert([payload])
         if (error) throw error
       }
-
       setSavedStatus(prev => ({ ...prev, [studentId]: true }))
       setScoreEntries(prev => ({ ...prev, [studentId]: { ...prev[studentId], is_saved: true } }))
       toast.success(`Saved for ${getStudentName(studentId)}`)
@@ -886,45 +928,36 @@ export function CAScoresTab({ staffProfile }: any) {
   const handleSaveAll = async () => {
     if (!staffProfile?.id) { toast.error('Missing teacher information'); return }
     if (isLocked) { toast.error(`Locked by ${subjectsStatus[selectedSubject]?.otherTeacherName || 'another teacher'}`); return }
-
     setSaving(true)
     let saved = 0
     let errors = 0
     let lastError: any = null
-
     try {
-      const mappedSubject = getMappedSubject(selectedSubject)
+      const aliases = getSubjectAliases(selectedSubject)
       const { data: existingScores, error: fetchError } = await supabase
         .from('ca_scores')
         .select('*')
-        .eq('subject', mappedSubject)
+        .in('subject', aliases)
         .eq('term', selectedTerm)
         .eq('academic_year', selectedYear)
         .in('student_id', students.map(s => s.id))
-
       if (fetchError) throw fetchError
-
       const existingMap = new Map()
       if (existingScores) existingScores.forEach((s: any) => existingMap.set(s.student_id, s))
-
       for (const student of students) {
         const entry = scoreEntries[student.id]
         if (!entry) continue
-
         const ca1 = sanitizeNum(entry.ca1)
         const ca2 = sanitizeNum(entry.ca2)
         const exam = sanitizeNum(entry.exam)
-
         if (ca1 + ca2 + exam === 0) continue
         const existing = existingMap.get(student.id)
-
         try {
           if (existing) {
             const f1 = ca1 > 0 ? ca1 : sanitizeNum(existing.ca1_score)
             const f2 = ca2 > 0 ? ca2 : sanitizeNum(existing.ca2_score)
             const fe = exam > 0 ? exam : sanitizeNum(existing.exam_objective_score)
             if (f1 + f2 + fe === 0) continue
-
             const payload = buildSavePayload(student.id, f1, f2, fe, existing.class || student.class)
             const { error } = await supabase.from('ca_scores').update(payload).eq('id', existing.id)
             error ? (errors++, lastError = error) : saved++
@@ -938,7 +971,6 @@ export function CAScoresTab({ staffProfile }: any) {
           lastError = rowError
         }
       }
-
       if (saved > 0) {
         toast.success(`${saved} score(s) saved${errors > 0 ? `, ${errors} failed` : ''}`)
         const ns = { ...savedStatus }
@@ -970,15 +1002,15 @@ export function CAScoresTab({ staffProfile }: any) {
     setShowDeleteAllDialog(false)
     try {
       const classVariations = getClassVariations(selectedClass)
-      const mappedSubject = getMappedSubject(selectedSubject)
-      let cq = supabase.from('ca_scores').select('id', { count: 'exact', head: true }).eq('subject', mappedSubject).eq('term', selectedTerm).eq('academic_year', selectedYear)
+      const aliases = getSubjectAliases(selectedSubject)
+      let cq = supabase.from('ca_scores').select('id', { count: 'exact', head: true }).in('subject', aliases).eq('term', selectedTerm).eq('academic_year', selectedYear)
       cq = classVariations.length > 1 ? cq.in('class', classVariations) : cq.eq('class', selectedClass)
       const { count: total } = await cq
       if (!total || total === 0) { toast.info('No scores to delete'); setIsDeletingAll(false); return }
       
       let deleted = 0
       while (deleted < total) {
-        let dq = supabase.from('ca_scores').delete().eq('subject', mappedSubject).eq('term', selectedTerm).eq('academic_year', selectedYear)
+        let dq = supabase.from('ca_scores').delete().in('subject', aliases).eq('term', selectedTerm).eq('academic_year', selectedYear)
         dq = classVariations.length > 1 ? dq.in('class', classVariations) : dq.eq('class', selectedClass)
         const { error } = await dq.limit(100)
         if (error) { toast.error(`Delete failed: ${error.message}`); break }
@@ -1003,7 +1035,6 @@ export function CAScoresTab({ staffProfile }: any) {
 
   const getStudentName = (id: string) => students.find(s => s.id === id)?.full_name || 'Unknown'
   const getStudentAdmission = (id: string) => students.find(s => s.id === id)?.admission_number || '—'
-
   const groupedStudents = students.reduce((acc: Record<string, Student[]>, s) => {
     const cls = s.class || 'Unknown'
     if (!acc[cls]) acc[cls] = []
@@ -1012,13 +1043,8 @@ export function CAScoresTab({ staffProfile }: any) {
   }, {})
   const classOrder = Object.keys(groupedStudents).sort()
   const filteredScores = caScores.filter(s => (s.student?.full_name || getStudentName(s.student_id)).toLowerCase().includes(searchQuery.toLowerCase()))
-
   const getTermLabel = (termValue: string): string => {
     return termOptions.find(t => t.value === termValue)?.label || termValue
-  }
-
-  const isCurrentTerm = (termValue: string): boolean => {
-    return termOptions.find(t => t.value === termValue)?.is_current || false
   }
 
   if (!mounted || isRestoring || isLoadingTerm) {
@@ -1050,7 +1076,6 @@ export function CAScoresTab({ staffProfile }: any) {
             </div>
           </CardContent>
         </Card>
-
         <Card className="relative overflow-hidden border-0 shadow-sm bg-white dark:bg-slate-900">
           <div className="absolute inset-y-0 left-0 w-1 rounded-l-lg bg-blue-500" />
           <CardContent className="p-4 pl-5">
@@ -1066,7 +1091,6 @@ export function CAScoresTab({ staffProfile }: any) {
             </div>
           </CardContent>
         </Card>
-
         <Card className="relative overflow-hidden border-0 shadow-sm bg-white dark:bg-slate-900">
           <div className="absolute inset-y-0 left-0 w-1 rounded-l-lg bg-violet-500" />
           <CardContent className="p-4 pl-5">
@@ -1081,7 +1105,6 @@ export function CAScoresTab({ staffProfile }: any) {
             </div>
           </CardContent>
         </Card>
-
         <Card className="relative overflow-hidden border-0 shadow-sm bg-white dark:bg-slate-900">
           <div className="absolute inset-y-0 left-0 w-1 rounded-l-lg bg-amber-500" />
           <CardContent className="p-4 pl-5">
@@ -1164,7 +1187,7 @@ export function CAScoresTab({ staffProfile }: any) {
                   <SelectValue placeholder="Select subject">
                     {selectedSubject && (
                       <div className="flex items-center justify-between w-full gap-2">
-                        <span className="truncate">{getMappedSubject(selectedSubject)}</span>
+                        <span className="truncate">{selectedSubject}</span>
                         {subjectsStatus[selectedSubject]?.enteredByOther ? (
                           <span className="flex items-center gap-1 text-red-500 dark:text-red-400 text-xs font-medium"><Lock className="h-3.5 w-3.5" />Locked</span>
                         ) : subjectsStatus[selectedSubject]?.enteredByMe ? (
@@ -1185,7 +1208,7 @@ export function CAScoresTab({ staffProfile }: any) {
                     subjects.map(sub => (
                       <SelectItem key={`subject-${sub}`} value={sub}>
                         <div className="flex items-center justify-between w-full gap-3">
-                          <span>{getMappedSubject(sub)}</span>
+                          <span>{sub}</span>
                           {subjectsStatus[sub]?.enteredByOther ? (
                             <Lock className="h-3.5 w-3.5 text-red-500 dark:text-red-400" />
                           ) : subjectsStatus[sub]?.enteredByMe ? (
@@ -1199,15 +1222,6 @@ export function CAScoresTab({ staffProfile }: any) {
                   )}
                 </SelectContent>
               </Select>
-              {isLocked && selectedSubject && (
-                <div className="flex items-start gap-2 p-2 bg-red-50 dark:bg-red-950/30 rounded-md border border-red-200 dark:border-red-800/50 text-xs">
-                  <Lock className="h-3.5 w-3.5 text-red-500 dark:text-red-400 mt-0.5 flex-shrink-0" />
-                  <div>
-                    <p className="font-semibold text-red-700 dark:text-red-400">Locked</p>
-                    <p className="text-red-600 dark:text-red-500">{subjectsStatus[selectedSubject]?.otherTeacherName || 'Another teacher'} has entered scores.</p>
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Examination Select */}
@@ -1364,30 +1378,7 @@ export function CAScoresTab({ staffProfile }: any) {
         </TabsList>
 
         <TabsContent value="entry" className="mt-4 space-y-4">
-          {isLocked ? (
-            <Card className="border-0 shadow-sm bg-white dark:bg-slate-900">
-              <CardContent className="py-16 text-center">
-                <div className="inline-flex p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 mb-4">
-                  <Lock className="h-10 w-10 text-red-400 dark:text-red-500" />
-                </div>
-                <h3 className="text-base font-semibold text-slate-800 dark:text-slate-200 mb-1">Score Entry Locked</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                  <strong>{getMappedSubject(selectedSubject)}</strong> scores for <strong>{selectedClass}</strong> were entered by <strong>{subjectsStatus[selectedSubject]?.otherTeacherName || 'another teacher'}</strong>.
-                </p>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  className="mt-5 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                  onClick={() => {
-                    const avail = subjects.find(s => !subjectsStatus[s]?.enteredByOther && s !== selectedSubject)
-                    avail ? setSelectedSubject(avail) : toast.info('All subjects have scores entered.')
-                  }}
-                >
-                  Switch to Available Subject <ChevronRight className="h-4 w-4 ml-1" />
-                </Button>
-              </CardContent>
-            </Card>
-          ) : loading ? (
+          {loading ? (
             <Card className="border-0 shadow-sm bg-white dark:bg-slate-900">
               <CardContent className="text-center py-16">
                 <Loader2 className="h-8 w-8 animate-spin text-emerald-600 dark:text-emerald-400 mx-auto mb-3" />
@@ -1546,12 +1537,7 @@ export function CAScoresTab({ staffProfile }: any) {
                 <div>
                   <CardTitle className="text-base font-semibold text-slate-800 dark:text-slate-100">Published Scores</CardTitle>
                   <div className="text-xs text-slate-400 dark:text-slate-500 mt-0.5 flex items-center flex-wrap gap-1">
-                    <span>{selectedClass} · {getMappedSubject(selectedSubject)} · {getTermLabel(selectedTerm)}</span>
-                    {isLocked && (
-                      <Badge className="ml-2 bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 text-xs">
-                        <Lock className="h-3 w-3 mr-1" />Locked
-                      </Badge>
-                    )}
+                    <span>{selectedClass} · {selectedSubject} · {getTermLabel(selectedTerm)}</span>
                   </div>
                 </div>
                 <div className="flex gap-2 w-full sm:w-auto">
@@ -1713,7 +1699,7 @@ export function CAScoresTab({ staffProfile }: any) {
             <DialogDescription asChild>
               <div className="space-y-3 pl-11">
                 <div className="flex flex-wrap gap-1.5">
-                  {[selectedClass, getMappedSubject(selectedSubject), getTermLabel(selectedTerm), selectedYear].map((v, i) => v && (
+                  {[selectedClass, selectedSubject, getTermLabel(selectedTerm), selectedYear].map((v, i) => v && (
                     <Badge key={`delete-badge-${i}`} variant="secondary" className="text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">{v}</Badge>
                   ))}
                 </div>
@@ -1861,5 +1847,4 @@ export function CAScoresTab({ staffProfile }: any) {
     </div>
   )
 }
-
 export default CAScoresTab
