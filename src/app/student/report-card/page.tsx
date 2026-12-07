@@ -144,6 +144,8 @@ export default function StudentReportCardPage() {
   
   const [nextTermDate, setNextTermDate] = useState('')
   const [student, setStudent] = useState<any>(null)
+  const [reportCardClass, setReportCardClass] = useState('')
+  const [reportCardAdmissionNo, setReportCardAdmissionNo] = useState('')
   const [subjects, setSubjects] = useState<SubjectScore[]>([])
   const [hasReport, setHasReport] = useState(false)
   const [reportNotPublished, setReportNotPublished] = useState(false)
@@ -179,7 +181,6 @@ export default function StudentReportCardPage() {
         .bg-cyan-600 { background-color: #0891b2 !important; color: white !important; }
         .bg-amber-600 { background-color: #d97706 !important; color: white !important; }
         .bg-red-600 { background-color: #dc2626 !important; color: white !important; }
-        /* Force text colors to print black regardless of dark mode */
         .print-text-black { color: black !important; }
       }
     `,
@@ -324,6 +325,8 @@ export default function StudentReportCardPage() {
     setSubjects([])
     setTeacherComment('')
     setPrincipalComment('')
+    setReportCardClass('')
+    setReportCardAdmissionNo('')
 
     try {
       const { data: { user } } = await supabase.auth.getUser()
@@ -337,16 +340,24 @@ export default function StudentReportCardPage() {
         .from('profiles').select('display_name, full_name').eq('role', 'teacher').limit(1)
       setClassTeacher(td?.[0]?.display_name || td?.[0]?.full_name || 'Class Teacher')
 
-      // Gate 1: check if report card exists
+      // Gate 1: Check if report card exists (include 'class' and 'student_admission_number')
       const { data: reportCard } = await supabase
         .from('report_cards')
-        .select('status, subjects_data, teacher_comments, principal_comments, average_score, total_score')
+        .select('status, class, student_admission_number, subjects_data, teacher_comments, principal_comments, average_score, total_score')
         .eq('student_id', user.id)
         .eq('term', selectedTerm)
         .eq('academic_year', selectedYear)
         .maybeSingle()
 
       if (!reportCard) { setHasReport(false); setReportNotPublished(false); return }
+
+      // Set historical class and admission number from the report card record
+      if (reportCard.class) {
+        setReportCardClass(reportCard.class)
+      }
+      if (reportCard.student_admission_number) {
+        setReportCardAdmissionNo(reportCard.student_admission_number)
+      }
 
       // Gate 2: only show if published
       if (reportCard.status !== 'published') {
@@ -525,6 +536,8 @@ export default function StudentReportCardPage() {
   }
 
   const fullName = student.display_name || student.full_name || 'Student'
+  const displayClass = reportCardClass || student.class || '—'
+  const displayAdmissionNo = reportCardAdmissionNo || student.admission_number || student.vin_id || '—'
   const ratings = generateRatings()
   const fmtNextTerm = nextTermDate
     ? new Date(nextTermDate).toLocaleDateString('en-NG', {
@@ -787,7 +800,7 @@ export default function StudentReportCardPage() {
               </div>
             </div>
 
-            {/* ── STUDENT INFO GRID ── */}
+            {/* ── STUDENT INFO GRID (USES HISTORICAL REPORT CARD CLASS) ── */}
             <div className="
               grid grid-cols-1 sm:grid-cols-2
               gap-x-4 gap-y-0
@@ -797,8 +810,8 @@ export default function StudentReportCardPage() {
             ">
               {([
                 ['Name', fullName],
-                ['Admission No', student.admission_number || student.vin_id || '—'],
-                ['Class', student.class || '—'],
+                ['Admission No', displayAdmissionNo],
+                ['Class', displayClass],
                 ['Term', termLabel],
                 ['Session', selectedYear],
               ] as [string, string][]).map(([label, value]) => (

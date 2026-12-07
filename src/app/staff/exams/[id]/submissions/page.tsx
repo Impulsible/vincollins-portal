@@ -1,11 +1,10 @@
-// app/staff/exams/[id]/submissions/page.tsx - FULLY UPDATED WITH DARK MODE
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import {
@@ -16,10 +15,112 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import {
   ArrowLeft, Search, CheckCircle, Clock, AlertCircle,
-  Loader2, RefreshCw, Users, Award, Eye, TrendingUp,
-  BookOpen, Filter, ChevronDown, BarChart3, GraduationCap
+  Loader2, RefreshCw, Users, Award, Eye,
+  BookOpen, BarChart3, GraduationCap, Database
 } from 'lucide-react'
 
+// ── Subject Aliases Mapping (Bridges CRS / CRK variations) ─────────
+const SUBJECT_ALIASES: Record<string, string[]> = {
+  'Christian Religious Studies': [
+    'Christian Religious Studies',
+    'Christian Religious Knowledge',
+    'Christain religious knowledge',
+    'Christain Religious Knowledge',
+    'christian religious knowledge',
+    'christian religious studies',
+    'Christian religious studies',
+    'Christian religious knowledge',
+    'CRS',
+    'CRK',
+    'C.R.S.',
+    'C.R.K.',
+    'C.R.S',
+    'C.R.K',
+    'crs',
+    'crk',
+  ],
+  'Islamic Religious Studies': [
+    'Islamic Religious Studies',
+    'Islamic Religious Knowledge',
+    'islamic religious studies',
+    'islamic religious knowledge',
+    'IRS',
+    'IRK',
+    'I.R.S.',
+    'I.R.K.',
+    'irs',
+    'irk',
+  ],
+  'Cultural and Creative Arts': [
+    'Cultural and Creative Arts',
+    'Cultural & Creative Arts',
+    'Creative Arts',
+    'cultural and creative arts',
+    'CCA',
+    'C.C.A.',
+    'cca',
+  ],
+  'Physical and Health Education': [
+    'Physical and Health Education',
+    'Physical & Health Education',
+    'physical and health education',
+    'PHE',
+    'P.H.E.',
+    'phe',
+  ],
+  'English Studies': [
+    'English Studies',
+    'English Language',
+    'English',
+    'english studies',
+    'english language',
+    'english',
+  ],
+  'Mathematics': [
+    'Mathematics',
+    'General Mathematics',
+    'Maths',
+    'Math',
+    'mathematics',
+    'maths',
+  ],
+}
+
+const getSubjectAliases = (subject?: string | null): string[] => {
+  if (!subject) return []
+  const trimmed = subject.trim()
+  const lower = trimmed.toLowerCase()
+
+  for (const [canonical, aliases] of Object.entries(SUBJECT_ALIASES)) {
+    if (
+      canonical.toLowerCase() === lower ||
+      aliases.some(a => a.toLowerCase() === lower)
+    ) {
+      return Array.from(new Set([trimmed, canonical, ...aliases]))
+    }
+  }
+
+  return [trimmed]
+}
+
+const getCanonicalSubject = (subject?: string | null): string => {
+  if (!subject) return ''
+  const trimmed = subject.trim()
+  const lower = trimmed.toLowerCase()
+
+  for (const [canonical, aliases] of Object.entries(SUBJECT_ALIASES)) {
+    if (
+      canonical.toLowerCase() === lower ||
+      aliases.some(a => a.toLowerCase() === lower)
+    ) {
+      return canonical
+    }
+  }
+
+  return trimmed
+}
+
+// ── WAEC Grading Scale ─────────────────────────────────────────────
 const getWAECGrade = (pct: number): string => {
   if (pct >= 75) return 'A1'
   if (pct >= 70) return 'B2'
@@ -102,7 +203,7 @@ const avatarColors = [
 ]
 
 const getAvatarColor = (name: string) => {
-  const idx = name.charCodeAt(0) % avatarColors.length
+  const idx = (name || 'A').charCodeAt(0) % avatarColors.length
   return avatarColors[idx]
 }
 
@@ -145,6 +246,7 @@ export default function ExamSubmissionsPage() {
 
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [syncing, setSyncing] = useState(false)
   const [exam, setExam] = useState<any>(null)
   const [submissions, setSubmissions] = useState<any[]>([])
   const [searchQuery, setSearchQuery] = useState('')
@@ -169,13 +271,14 @@ export default function ExamSubmissionsPage() {
         return
       }
 
+      // 1. Fetch Exam Details
       const { data: examData, error: examError } = await supabase
         .from('exams')
         .select('id, title, subject, class, total_marks, total_questions, objective_max, theory_max')
         .eq('id', examId)
         .single()
 
-      if (examError) {
+      if (examError || !examData) {
         setError('Failed to load exam details')
         setLoading(false)
         return
@@ -183,6 +286,7 @@ export default function ExamSubmissionsPage() {
 
       setExam(examData)
 
+      // 2. Fetch All Submissions for this Exam
       const { data: subs, error: subsError } = await supabase
         .from('exam_attempts')
         .select('*')
@@ -195,33 +299,78 @@ export default function ExamSubmissionsPage() {
         return
       }
 
-      const studentIds = [...new Set((subs || []).map((s: any) => s.student_id))]
+      const rawSubs = subs || []
+      const studentIds = [...new Set(rawSubs.map((s: any) => s.student_id).filter(Boolean))]
 
-      const { data: caScores } = await supabase
-        .from('ca_scores')
-        .select('student_id, exam_id, ca1_score, ca2_score')
-        .in('student_id', studentIds)
-        .eq('exam_id', examId)
-
-      const caScoreMap = new Map<string, { ca1: number; ca2: number; caTotal: number }>()
-      ;(caScores || []).forEach((ca: any) => {
-        caScoreMap.set(ca.student_id, {
-          ca1: ca.ca1_score || 0,
-          ca2: ca.ca2_score || 0,
-          caTotal: (ca.ca1_score || 0) + (ca.ca2_score || 0),
-        })
-      })
-
-      const enriched = await Promise.all((subs || []).map(async (sub: any) => {
-        const { data: student } = await supabase
+      // 3. Batch Fetch Student Profiles (Single request instead of N loop requests)
+      const profileMap = new Map<string, any>()
+      if (studentIds.length > 0) {
+        const { data: profiles } = await supabase
           .from('profiles')
-          .select('full_name, email, photo_url, class')
-          .eq('id', sub.student_id)
-          .single()
+          .select('id, full_name, email, photo_url, class')
+          .in('id', studentIds)
 
-        const objScore = sub.objective_score || 0
+        ;(profiles || []).forEach(p => profileMap.set(p.id, p))
+      }
 
-        let theoryScore = sub.theory_score || 0
+      // 4. Robust CA Scores Matching (with CRS / CRK subject alias bridging)
+      const caScoreMap = new Map<string, { ca1: number; ca2: number; caTotal: number; hasCA: boolean }>()
+
+      if (studentIds.length > 0) {
+        const aliases = getSubjectAliases(examData.subject)
+
+        // Query A: Direct exam_id match
+        const { data: caByExam } = await supabase
+          .from('ca_scores')
+          .select('student_id, exam_id, subject, class, ca1_score, ca2_score')
+          .in('student_id', studentIds)
+          .eq('exam_id', examId)
+
+        // Query B: Match by subject aliases (catches 'CRS', 'Christian Religious Knowledge', 'Christain religious knowledge')
+        let caBySubject: any[] = []
+        if (aliases.length > 0) {
+          const { data: caSubj } = await supabase
+            .from('ca_scores')
+            .select('student_id, exam_id, subject, class, ca1_score, ca2_score')
+            .in('student_id', studentIds)
+            .in('subject', aliases)
+
+          caBySubject = caSubj || []
+        }
+
+        // Map subject alias records first
+        caBySubject.forEach((ca: any) => {
+          if (!ca.student_id) return
+          const ca1 = Number(ca.ca1_score) || 0
+          const ca2 = Number(ca.ca2_score) || 0
+          const caTotal = ca1 + ca2
+          if (!caScoreMap.has(ca.student_id) || caTotal > 0) {
+            caScoreMap.set(ca.student_id, { ca1, ca2, caTotal, hasCA: true })
+          }
+        })
+
+        // Overlay direct exam_id matches
+        ;(caByExam || []).forEach((ca: any) => {
+          if (!ca.student_id) return
+          const ca1 = Number(ca.ca1_score) || 0
+          const ca2 = Number(ca.ca2_score) || 0
+          const caTotal = ca1 + ca2
+          const existing = caScoreMap.get(ca.student_id)
+          if (!existing || caTotal > 0 || existing.caTotal === 0) {
+            caScoreMap.set(ca.student_id, { ca1, ca2, caTotal, hasCA: true })
+          }
+        })
+      }
+
+      // 5. Enrich submissions with calculated totals and grades
+      const enriched = rawSubs.map((sub: any) => {
+        const student = profileMap.get(sub.student_id)
+
+        const objScore = sub.objective_score !== undefined && sub.objective_score !== null
+          ? Number(sub.objective_score) || 0
+          : Number(sub.score) || 0
+
+        let theoryScore = sub.theory_score ? Number(sub.theory_score) || 0 : 0
         if (theoryScore === 0 && sub.theory_feedback) {
           try {
             const fb = typeof sub.theory_feedback === 'string'
@@ -232,23 +381,38 @@ export default function ExamSubmissionsPage() {
         }
 
         const caData = caScoreMap.get(sub.student_id)
+        const hasCA = caData?.hasCA || false
+        const ca1 = caData?.ca1 || 0
+        const ca2 = caData?.ca2 || 0
         const caTotal = caData?.caTotal || 0
-        const grandTotal = caTotal + objScore + theoryScore
-        const percentage = Math.round(grandTotal)
+
+        const examScore = objScore + theoryScore
+        const grandTotal = hasCA ? (caTotal + examScore) : examScore
+
+        // Calculate percentage:
+        // When CA exists: evaluated out of 100
+        // When CA is not yet entered: evaluated out of exam.total_marks
+        const totalMarks = Number(examData.total_marks) || 60
+        const percentage = hasCA
+          ? Math.min(100, Math.round(grandTotal))
+          : Math.min(100, Math.round((examScore / totalMarks) * 100))
 
         return {
           ...sub,
-          student_name: student?.full_name || sub.student_name || 'Unknown',
+          student_name: student?.full_name || sub.student_name || 'Unknown Student',
           student_email: student?.email || sub.student_email || '',
           photo_url: student?.photo_url || null,
-          student_class: student?.class || sub.student_class || '—',
+          student_class: student?.class || sub.student_class || examData.class || '—',
+          ca_1: ca1,
+          ca_2: ca2,
+          ca_total: caTotal,
+          has_ca: hasCA,
+          exam_score: examScore,
           display_score: grandTotal,
           display_percentage: percentage,
           display_grade: getWAECGrade(percentage),
-          ca_total: caTotal,
-          exam_score: objScore + theoryScore,
         }
-      }))
+      })
 
       setSubmissions(enriched)
 
@@ -271,6 +435,74 @@ export default function ExamSubmissionsPage() {
     loadData(true)
   }
 
+  // ── Sync Live Exam Scores into CA Sheet ───────────────────────────
+  const handleSyncToCA = async () => {
+    if (!exam || submissions.length === 0) return
+    setSyncing(true)
+    try {
+      const canonical = getCanonicalSubject(exam.subject)
+      const aliases = getSubjectAliases(exam.subject)
+      let syncedCount = 0
+
+      for (const sub of submissions) {
+        if (!sub.student_id) continue
+        const examScore = sub.exam_score || 0
+        const ca1 = sub.ca_1 || 0
+        const ca2 = sub.ca_2 || 0
+        const total = ca1 + ca2 + examScore
+
+        let query = supabase
+          .from('ca_scores')
+          .select('id')
+          .eq('student_id', sub.student_id)
+          .in('subject', aliases)
+
+        if (exam.class) {
+          query = query.eq('class', exam.class)
+        }
+
+        const { data: existingCA } = await query.maybeSingle()
+
+        if (existingCA?.id) {
+          await supabase
+            .from('ca_scores')
+            .update({
+              exam_score: examScore,
+              exam_id: examId,
+              subject: canonical,
+              total_score: total,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', existingCA.id)
+          syncedCount++
+        } else {
+          await supabase
+            .from('ca_scores')
+            .insert({
+              student_id: sub.student_id,
+              subject: canonical,
+              class: exam.class || sub.student_class || '',
+              ca1_score: ca1,
+              ca2_score: ca2,
+              exam_score: examScore,
+              exam_id: examId,
+              total_score: total,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+          syncedCount++
+        }
+      }
+
+      toast.success(`Synced ${syncedCount} student score${syncedCount !== 1 ? 's' : ''} to CA Sheet under ${canonical}`)
+      loadData(false)
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to sync to CA Sheet')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   const handleBack = () => router.push(`/staff/exams/${examId}`)
 
   const filtered = submissions.filter(s => {
@@ -287,7 +519,7 @@ export default function ExamSubmissionsPage() {
     } catch { return '—' }
   }
 
-  // ── Stats ──────────────────────────────────────────────────────────
+  // ── Stats ────────────────────────────────────────────────────────
   const completedCount = submissions.filter(s =>
     ['completed', 'graded', 'pending_theory'].includes(s.status)
   ).length
@@ -299,7 +531,9 @@ export default function ExamSubmissionsPage() {
   const passCount = submissions.filter(s => s.display_percentage >= 50).length
   const passRate = submissions.length > 0 ? Math.round((passCount / submissions.length) * 100) : 0
 
-  // ── Error ──────────────────────────────────────────────────────────
+  const canonicalSubject = getCanonicalSubject(exam?.subject)
+
+  // ── Error State ──────────────────────────────────────────────────
   if (error) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6 transition-colors duration-300">
@@ -320,7 +554,7 @@ export default function ExamSubmissionsPage() {
     )
   }
 
-  // ── Loading ────────────────────────────────────────────────────────
+  // ── Loading State ────────────────────────────────────────────────
   if (loading && submissions.length === 0) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center gap-4 transition-colors duration-300">
@@ -329,7 +563,7 @@ export default function ExamSubmissionsPage() {
         </div>
         <div className="text-center">
           <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Loading submissions</p>
-          <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Fetching student data…</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Fetching student data & CA scores…</p>
         </div>
       </div>
     )
@@ -362,9 +596,9 @@ export default function ExamSubmissionsPage() {
               </div>
               <div className="flex items-center gap-2 mt-1 flex-wrap">
                 {exam?.subject && (
-                  <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                    <BookOpen className="h-3 w-3" />
-                    {exam.subject}
+                  <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                    <BookOpen className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                    {canonicalSubject !== exam.subject ? `${canonicalSubject} (${exam.subject})` : exam.subject}
                   </span>
                 )}
                 {exam?.class && (
@@ -386,16 +620,30 @@ export default function ExamSubmissionsPage() {
             </div>
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="shrink-0 border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 h-8 self-start sm:self-auto"
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5 mr-1.5', refreshing && 'animate-spin')} />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSyncToCA}
+              disabled={syncing || submissions.length === 0}
+              className="border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 h-8 text-xs"
+              title="Sync these exam scores into the Continuous Assessment sheet"
+            >
+              <Database className={cn('h-3.5 w-3.5 mr-1.5 text-blue-600 dark:text-blue-400', syncing && 'animate-spin')} />
+              {syncing ? 'Syncing...' : 'Sync to CA Sheet'}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 h-8"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5 mr-1.5', refreshing && 'animate-spin')} />
+              Refresh
+            </Button>
+          </div>
         </div>
 
         {/* ── Stats Grid ──────────────────────────────────────────── */}
@@ -551,7 +799,7 @@ export default function ExamSubmissionsPage() {
                 </TableHeader>
 
                 <TableBody>
-                  {filtered.map((submission, index) => {
+                  {filtered.map((submission) => {
                     const pct = submission.display_percentage
                     const grade = submission.display_grade
                     const caTotal = submission.ca_total || 0
@@ -604,26 +852,27 @@ export default function ExamSubmissionsPage() {
 
                         {/* CA Score */}
                         <TableCell className="text-center py-3.5">
-                          <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                            {caTotal > 0 ? (
-                              <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs">
+                          {submission.has_ca ? (
+                            <div className="inline-flex flex-col items-center">
+                              <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs">
                                 {caTotal}
                               </span>
-                            ) : (
-                              <span className="text-slate-300 dark:text-slate-600">—</span>
-                            )}
-                          </span>
+                              {(submission.ca_1 > 0 || submission.ca_2 > 0) && (
+                                <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                                  {submission.ca_1}+{submission.ca_2}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-300 dark:text-slate-600 text-sm">—</span>
+                          )}
                         </TableCell>
 
                         {/* Exam Score */}
                         <TableCell className="text-center py-3.5">
-                          {examScore > 0 ? (
-                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs">
-                              {examScore}
-                            </span>
-                          ) : (
-                            <span className="text-slate-300 dark:text-slate-600 text-sm">—</span>
-                          )}
+                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs">
+                            {examScore}
+                          </span>
                         </TableCell>
 
                         {/* Total + % */}
