@@ -1,8 +1,6 @@
-// app/admin/report-cards/view/page.tsx
 'use client'
 
-import React, { Suspense } from 'react'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import React, { Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
@@ -93,16 +91,14 @@ const SUBJECT_DISPLAY_NAMES: Record<string, string> = {
 }
 
 const normalizeSubjectName = (name: string): string => {
-  return SUBJECT_NAME_MAP[name] || name
+  const trimmed = name?.trim() || ''
+  return SUBJECT_NAME_MAP[trimmed] || trimmed
 }
 
 const getSubjectDisplayName = (canonicalName: string): string => {
   return SUBJECT_DISPLAY_NAMES[canonicalName] || canonicalName
 }
 
-// ============================================
-// SUBJECT ORDERING
-// ============================================
 const SUBJECT_ORDER: Record<string, number> = {
   'English Language': 1,
   'Mathematics': 2,
@@ -161,11 +157,15 @@ const getSubjectGradeStyle = (grade: string): string => {
   const base = 'text-white font-bold px-1.5 py-0.5 rounded text-[9px] inline-block'
   switch (grade) {
     case 'A1': return `bg-emerald-600 ${base}`
-    case 'B2': case 'B3': return `bg-blue-600 ${base}`
-    case 'C4': case 'C5': case 'C6': return `bg-cyan-600 ${base}`
-    case 'D7': case 'E8': return `bg-amber-600 ${base}`
-    case 'F9': return `bg-red-600 ${base}`
-    default: return `bg-gray-500 ${base}`
+    case 'B2':
+    case 'B3': return `bg-blue-600 ${base}`
+    case 'C4':
+    case 'C5':
+    case 'C6': return `bg-cyan-600 ${base}`
+    case 'D7':
+    case 'E8': return `bg-amber-600 ${base}`
+    case 'F9': return `bg-rose-600 ${base}`
+    default: return `bg-slate-500 ${base}`
   }
 }
 
@@ -182,12 +182,12 @@ const getOverallGrade = (score: number): string => {
 
 const getOverallGradeColor = (grade: string): string => {
   switch (grade) {
-    case 'A': return 'bg-emerald-100 text-emerald-700'
-    case 'B': return 'bg-blue-100 text-blue-700'
-    case 'C': return 'bg-cyan-100 text-cyan-700'
-    case 'P': return 'bg-amber-100 text-amber-700'
-    case 'F': return 'bg-red-100 text-red-700'
-    default: return 'bg-gray-100 text-gray-600'
+    case 'A': return 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+    case 'B': return 'bg-blue-100 text-blue-800 border border-blue-300'
+    case 'C': return 'bg-cyan-100 text-cyan-800 border border-cyan-300'
+    case 'P': return 'bg-amber-100 text-amber-800 border border-amber-300'
+    case 'F': return 'bg-rose-100 text-rose-800 border border-rose-300'
+    default: return 'bg-slate-100 text-slate-700 border border-slate-300'
   }
 }
 
@@ -197,8 +197,8 @@ const getOverallGradeTextColor = (grade: string): string => {
     case 'B': return 'text-blue-700 font-bold'
     case 'C': return 'text-cyan-700 font-bold'
     case 'P': return 'text-amber-700 font-bold'
-    case 'F': return 'text-red-700 font-bold'
-    default: return 'text-gray-700'
+    case 'F': return 'text-rose-700 font-bold'
+    default: return 'text-slate-700'
   }
 }
 
@@ -206,31 +206,31 @@ const getOverallGradeRemark = (grade: string): string =>
   ({ 'A': 'Excellent', 'B': 'Very Good', 'C': 'Good', 'P': 'Pass', 'F': 'Fail' }[grade] || '')
 
 // ============================================
-// FALLBACK COMMENTS
+// CLEAN FALLBACK COMMENTS (NO PROMOTION / NEUTRAL)
 // ============================================
 const getFallbackTeacherComment = (
-  firstName: string, avg: number,
-  bestSubject: string, bestScore: number,
-  worstSubject: string, worstScore: number,
+  firstName: string,
+  avg: number,
+  bestSubject: string,
+  bestScore: number,
   gender: string
 ): string => {
-  const pronoun = gender === 'female' ? 'She' : 'He'
   const possessive = gender === 'female' ? 'her' : 'his'
-  if (avg >= 90) return `Outstanding performance, ${firstName}! Scoring ${bestScore}% in ${bestSubject} is remarkable.`
-  if (avg >= 80) return `Excellent work, ${firstName}! ${possessive} performance in ${bestSubject} shows strong understanding.`
-  if (avg >= 70) return `Good effort, ${firstName}! ${possessive} performance in ${bestSubject} (${bestScore}%) was solid.`
-  if (avg >= 60) return `Credit level achieved, ${firstName}. ${bestSubject} (${bestScore}%) was strongest.`
-  if (avg >= 50) return `${firstName}, this was a close one. ${possessive} performance in ${bestSubject} helped.`
-  return `${firstName}, unfortunately ${pronoun} struggled this term. Please see your teacher.`
+  const pronoun = gender === 'female' ? 'She' : 'He'
+
+  if (avg >= 85) return `Outstanding academic performance, ${firstName}! ${pronoun} showed exceptional competence, notably scoring ${bestScore}% in ${bestSubject}. Keep maintaining this standard.`
+  if (avg >= 75) return `Very commendable result, ${firstName}. ${possessive.charAt(0).toUpperCase() + possessive.slice(1)} dedication in ${bestSubject} (${bestScore}%) is commendable.`
+  if (avg >= 65) return `A commendable effort, ${firstName}. Solid understanding demonstrated in ${bestSubject}. Continued focus will yield even better outcomes.`
+  if (avg >= 50) return `Fair academic performance, ${firstName}. Consistent revision and closer attention to difficult areas will enhance results.`
+  return `${firstName} requires focused academic support and greater personal commitment to improve current subject mastery.`
 }
 
-const getFallbackPrincipalComment = (avg: number, firstName: string, gender: string): string => {
-  const pronoun = gender === 'female' ? 'She' : 'He'
-  if (avg >= 80) return `Excellent performance. ${pronoun} is promoted with honors.`
-  if (avg >= 70) return `Good performance. Promoted to next class.`
-  if (avg >= 60) return `Satisfactory performance. Promoted.`
-  if (avg >= 50) return `Passed. Work harder next term. Promoted conditionally.`
-  return `Failed. Needs to repeat class.`
+const getFallbackPrincipalComment = (avg: number): string => {
+  if (avg >= 85) return `High distinction. An exemplary performance reflecting diligence and academic excellence.`
+  if (avg >= 75) return `Distinction. Commended for commendable application and strong academic capability.`
+  if (avg >= 65) return `Honors. Good academic standard achieved. Encourage continued persistence.`
+  if (avg >= 50) return `Satisfactory progress. Greater concentration and structured study recommended.`
+  return `Academic performance is below expected standard. Remedial support and closer supervision strongly advised.`
 }
 
 // ============================================
@@ -269,11 +269,13 @@ const DEFAULT_SCHOOL: SchoolSettings = {
 }
 
 const TERM_LABELS: Record<string, string> = {
-  first: 'First Term', second: 'Second Term', third: 'Third Term',
+  first: 'First Term',
+  second: 'Second Term',
+  third: 'Third Term',
 }
 
 // ============================================
-// MAIN COMPONENT (with Suspense support)
+// MAIN CONTENT COMPONENT
 // ============================================
 function ReportCardViewContent() {
   const router = useRouter()
@@ -281,7 +283,7 @@ function ReportCardViewContent() {
   const printRef = useRef<HTMLDivElement>(null)
 
   const studentId = searchParams.get('student')
-  const term = searchParams.get('term') || 'third'
+  const term = searchParams.get('term') || 'first'
   const year = searchParams.get('year') || '2025/2026'
 
   const [loading, setLoading] = useState(true)
@@ -299,16 +301,6 @@ function ReportCardViewContent() {
   const [classTeacher, setClassTeacher] = useState('')
   const [reportCardId, setReportCardId] = useState<string | null>(null)
 
-  // If no student ID, show error
-  if (!studentId) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-4 p-6">
-        <p className="text-red-600 font-medium">No student selected.</p>
-        <Button onClick={() => router.back()}>Go Back</Button>
-      </div>
-    )
-  }
-
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: `Report_${student?.display_name || 'Student'}_${term}_${year}`,
@@ -316,7 +308,7 @@ function ReportCardViewContent() {
       @page { size: A4 portrait; margin: 0.5cm; }
       @media print {
         * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-        body { background: white !important; margin: 0 !important; padding: 0 !important; font-size: 10px !important; }
+        body { background: white !important; margin: 0 !important; padding: 0 !important; font-size: 10px !important; color: #0f172a !important; }
         .no-print { display: none !important; }
         .print-grid-2col { display: grid !important; grid-template-columns: 2.2fr 1.2fr !important; gap: 10px !important; }
         .print-2col-info { display: grid !important; grid-template-columns: 1fr 1fr !important; }
@@ -324,18 +316,8 @@ function ReportCardViewContent() {
         .print-flex-row { display: flex !important; flex-direction: row !important; align-items: flex-start !important; }
         .print-photo-show { display: block !important; }
         table { table-layout: fixed !important; width: 100% !important; border-collapse: collapse !important; font-size: 9px !important; }
-        th, td { padding: 3px 4px !important; border-color: #000 !important; border-width: 1px !important; word-break: break-word !important; }
+        th, td { padding: 3px 4px !important; border-color: #334155 !important; border-width: 1px !important; word-break: break-word !important; }
         th { font-weight: 700 !important; background-color: #1e40af !important; color: white !important; }
-        .bg-blue-700 { background-color: #1d4ed8 !important; }
-        .bg-purple-600 { background-color: #9333ea !important; }
-        .bg-blue-600 { background-color: #2563eb !important; }
-        .bg-emerald-600 { background-color: #059669 !important; }
-        .bg-cyan-600 { background-color: #0891b2 !important; }
-        .bg-amber-600 { background-color: #d97706 !important; }
-        .bg-red-600 { background-color: #dc2626 !important; }
-        .bg-purple-50 { background-color: #faf5ff !important; }
-        .bg-blue-50 { background-color: #eff6ff !important; }
-        .bg-gray-50 { background-color: #f9fafb !important; }
       }
     `,
   })
@@ -344,7 +326,9 @@ function ReportCardViewContent() {
     try {
       const { data } = await supabase.from('system_settings').select('value').eq('key', 'next_term_date').maybeSingle()
       if (data?.value) setNextTermDate(data.value)
-    } catch (e) { console.error(e) }
+    } catch (e) {
+      console.error('Failed to load next term date', e)
+    }
   }, [])
 
   const handleRegenerateComments = async () => {
@@ -361,29 +345,43 @@ function ReportCardViewContent() {
 
       try {
         const res = await fetch('/api/generate-comments', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ studentName: firstName, averageScore: Math.round(averageScore), subjects: subjectsForAPI, className, gender })
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            studentName: firstName,
+            averageScore: Number(averageScore.toFixed(2)),
+            subjects: subjectsForAPI,
+            className,
+            gender,
+          }),
         })
         if (res.ok) {
           const d = await res.json()
           newTeacher = d.teacher_comment
           newPrincipal = d.principal_comment
-        } else throw new Error('API failed')
+        } else {
+          throw new Error('Comment API returned error')
+        }
       } catch {
-        const best = subjects.reduce((a, b) => a.total > b.total ? a : b, subjects[0])
-        const worst = subjects.reduce((a, b) => a.total < b.total ? a : b, subjects[0])
-        newTeacher = getFallbackTeacherComment(firstName, Math.round(averageScore), best?.displayName || '', best?.total || 0, worst?.displayName || '', worst?.total || 0, gender)
-        newPrincipal = getFallbackPrincipalComment(Math.round(averageScore), firstName, gender)
+        const best = subjects.reduce((a, b) => (a.total > b.total ? a : b), subjects[0])
+        newTeacher = getFallbackTeacherComment(firstName, averageScore, best?.displayName || '', best?.total || 0, gender)
+        newPrincipal = getFallbackPrincipalComment(averageScore)
       }
 
-      await supabase.from('report_cards').update({ teacher_comments: newTeacher, principal_comments: newPrincipal }).eq('id', reportCardId)
+      await supabase.from('report_cards').update({
+        teacher_comments: newTeacher,
+        principal_comments: newPrincipal,
+      }).eq('id', reportCardId)
+
       setTeacherComment(newTeacher)
       setPrincipalComment(newPrincipal)
-      toast.success('Comments regenerated!')
+      toast.success('Comments regenerated successfully')
     } catch (e) {
       console.error(e)
       toast.error('Failed to regenerate comments')
-    } finally { setRegenerating(false) }
+    } finally {
+      setRegenerating(false)
+    }
   }
 
   const loadScores = useCallback(async () => {
@@ -393,14 +391,19 @@ function ReportCardViewContent() {
       if (!sd) throw new Error('Student not found')
       setStudent(sd)
 
-      const { data: rc } = await supabase.from('report_cards').select('*')
-        .eq('student_id', studentId).eq('term', term).eq('academic_year', year).maybeSingle()
+      const { data: rc } = await supabase
+        .from('report_cards')
+        .select('*')
+        .eq('student_id', studentId)
+        .eq('term', term)
+        .eq('academic_year', year)
+        .maybeSingle()
 
       if (rc) {
         setReportCardId(rc.id)
         const mappedSubjects = (rc.subjects_data || []).map((s: any) => ({
           ...s,
-          displayName: getSubjectDisplayName(s.name)
+          displayName: getSubjectDisplayName(s.name),
         }))
         setSubjects(mappedSubjects)
         setAssessmentData(rc.assessment_data || {})
@@ -411,11 +414,16 @@ function ReportCardViewContent() {
         setAverageScore(rc.average_score || 0)
         setOverallGrade(getOverallGrade(rc.average_score || 0))
       } else {
-        const { data: scores } = await supabase.from('ca_scores').select('*')
-          .eq('student_id', studentId).eq('term', term).eq('academic_year', year).eq('status', 'approved')
+        const { data: scores } = await supabase
+          .from('ca_scores')
+          .select('*')
+          .eq('student_id', studentId)
+          .eq('term', term)
+          .eq('academic_year', year)
+          .eq('status', 'approved')
 
         const merged = new Map<string, SubjectScore>()
-        
+
         ;(scores || []).forEach((s: any) => {
           const ca = (s.ca1_score || 0) + (s.ca2_score || 0)
           const exam = (s.exam_objective_score || 0) + (s.exam_theory_score || 0)
@@ -423,52 +431,60 @@ function ReportCardViewContent() {
           const grade = getSubjectGrade(total)
           const canonicalName = normalizeSubjectName(s.subject)
           const displayName = getSubjectDisplayName(canonicalName)
-          
+
           if (merged.has(canonicalName)) {
             const existing = merged.get(canonicalName)!
             if (total > existing.total) {
               merged.set(canonicalName, {
                 name: canonicalName,
-                displayName: displayName,
+                displayName,
                 ca,
                 exam,
                 total,
                 grade,
-                remark: getSubjectGradeRemark(grade)
+                remark: getSubjectGradeRemark(grade),
               })
             }
           } else {
             merged.set(canonicalName, {
               name: canonicalName,
-              displayName: displayName,
+              displayName,
               ca,
               exam,
               total,
               grade,
-              remark: getSubjectGradeRemark(grade)
+              remark: getSubjectGradeRemark(grade),
             })
           }
         })
 
-        let processed = sortSubjectsByOrder(Array.from(merged.values()))
+        const processed = sortSubjectsByOrder(Array.from(merged.values()))
         setSubjects(processed)
 
-        const tot = processed.reduce((s, x) => s + x.total, 0)
+        const tot = processed.reduce((acc, curr) => acc + curr.total, 0)
         const avg = processed.length > 0 ? tot / processed.length : 0
-        setTotalScore(tot); setAverageScore(avg); setOverallGrade(getOverallGrade(avg))
+        setTotalScore(tot)
+        setAverageScore(avg)
+        setOverallGrade(getOverallGrade(avg))
 
         setAssessmentData({
           behaviorRatings: [
-            { name: 'Honesty', rating: 4 }, { name: 'Neatness', rating: 4 },
-            { name: 'Obedience', rating: 4 }, { name: 'Orderliness', rating: 3 },
-            { name: 'Diligence', rating: 4 }, { name: 'Punctuality', rating: 4 },
-            { name: 'Leadership', rating: 3 }, { name: 'Politeness', rating: 4 },
+            { name: 'Honesty', rating: 4 },
+            { name: 'Neatness', rating: 4 },
+            { name: 'Obedience', rating: 4 },
+            { name: 'Orderliness', rating: 3 },
+            { name: 'Diligence', rating: 4 },
+            { name: 'Punctuality', rating: 4 },
+            { name: 'Leadership', rating: 3 },
+            { name: 'Politeness', rating: 4 },
           ],
           skillRatings: [
-            { name: 'Handwriting', rating: 4 }, { name: 'Verbal Fluency', rating: 4 },
-            { name: 'Sports', rating: 3 }, { name: 'Handling Tools', rating: 3 },
+            { name: 'Handwriting', rating: 4 },
+            { name: 'Verbal Fluency', rating: 4 },
+            { name: 'Sports', rating: 3 },
+            { name: 'Handling Tools', rating: 3 },
             { name: 'Club Activities', rating: 4 },
-          ]
+          ],
         })
 
         const { data: td } = await supabase.from('profiles').select('display_name, full_name').eq('role', 'teacher').limit(1)
@@ -480,37 +496,44 @@ function ReportCardViewContent() {
 
         try {
           const res = await fetch('/api/generate-comments', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-              studentName: firstName, 
-              averageScore: Math.round(avg), 
-              subjects: processed.map(s => ({ name: s.displayName, score: s.total })), 
-              className: sd?.class || '—', 
-              gender 
-            })
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              studentName: firstName,
+              averageScore: Number(avg.toFixed(2)),
+              subjects: processed.map(s => ({ name: s.displayName, score: s.total })),
+              className: sd?.class || '—',
+              gender,
+            }),
           })
           if (res.ok) {
             const d = await res.json()
-            setTeacherComment(d.teacher_comment); setPrincipalComment(d.principal_comment)
-          } else throw new Error()
+            setTeacherComment(d.teacher_comment)
+            setPrincipalComment(d.principal_comment)
+          } else {
+            throw new Error()
+          }
         } catch {
-          const best = processed.reduce((a, b) => a.total > b.total ? a : b, processed[0])
-          const worst = processed.reduce((a, b) => a.total < b.total ? a : b, processed[0])
-          setTeacherComment(getFallbackTeacherComment(firstName, Math.round(avg), best?.displayName || '', best?.total || 0, worst?.displayName || '', worst?.total || 0, gender))
-          setPrincipalComment(getFallbackPrincipalComment(Math.round(avg), firstName, gender))
+          const best = processed.reduce((a, b) => (a.total > b.total ? a : b), processed[0])
+          setTeacherComment(getFallbackTeacherComment(firstName, avg, best?.displayName || '', best?.total || 0, gender))
+          setPrincipalComment(getFallbackPrincipalComment(avg))
         }
       }
-    } catch (e) { 
-      console.error(e); 
-      toast.error('Failed to load scores') 
+    } catch (e) {
+      console.error(e)
+      toast.error('Failed to load scores')
+    } finally {
+      setLoading(false)
     }
-    finally { setLoading(false) }
   }, [studentId, term, year])
 
   useEffect(() => {
     const init = async () => {
       const { data: { session } } = await supabase.auth.getSession()
-      if (!session?.user) { router.push('/portal'); return }
+      if (!session?.user) {
+        router.push('/portal')
+        return
+      }
 
       const { data: sd } = await supabase.from('school_settings').select('*').maybeSingle()
       if (sd) {
@@ -529,13 +552,21 @@ function ReportCardViewContent() {
     init()
   }, [studentId, term, year, router, loadNextTermDate, loadScores])
 
-  // ── Loading ──
+  if (!studentId) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center gap-4 p-6">
+        <p className="text-rose-600 font-medium">No student selected.</p>
+        <Button onClick={() => router.back()} variant="outline">Go Back</Button>
+      </div>
+    )
+  }
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-          <p className="text-sm text-gray-500">Loading report card…</p>
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-400">Loading report card…</p>
         </div>
       </div>
     )
@@ -543,9 +574,9 @@ function ReportCardViewContent() {
 
   if (!student) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-4 p-6">
-        <p className="text-red-600 font-medium">Student not found.</p>
-        <Button onClick={() => router.back()}>Go Back</Button>
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center gap-4 p-6">
+        <p className="text-rose-600 font-medium">Student profile not found.</p>
+        <Button onClick={() => router.back()} variant="outline">Go Back</Button>
       </div>
     )
   }
@@ -555,25 +586,24 @@ function ReportCardViewContent() {
   const fmtNextTerm = nextTermDate
     ? new Date(nextTermDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })
     : 'To be announced'
-  const bestSubject = subjects.length > 0 ? subjects.reduce((a, b) => a.total > b.total ? a : b) : null
-  const worstSubject = subjects.length > 0 ? subjects.reduce((a, b) => a.total < b.total ? a : b) : null
+  const bestSubject = subjects.length > 0 ? subjects.reduce((a, b) => (a.total > b.total ? a : b)) : null
+  const worstSubject = subjects.length > 0 ? subjects.reduce((a, b) => (a.total < b.total ? a : b)) : null
   const showImprove = worstSubject && worstSubject.total < 50
-  const fmtAvg = averageScore.toFixed(2)
+  const fmtAvg = typeof averageScore === 'number' && !isNaN(averageScore) ? averageScore.toFixed(2) : '0.00'
   const behaviorRatings = assessmentData.behaviorRatings || []
   const skillRatings = assessmentData.skillRatings || []
 
   return (
-    <div className="min-h-screen bg-gray-50 print:bg-white">
-
+    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 print:bg-white transition-colors">
       {/* PAGE CONTROLS */}
-      <div className="no-print bg-white border-b border-gray-200">
+      <div className="no-print bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 py-3 space-y-3">
-
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <Button
-              variant="outline" size="sm"
+              variant="outline"
+              size="sm"
               onClick={() => router.back()}
-              className="h-8 sm:h-9 text-xs sm:text-sm px-2 sm:px-3 gap-1.5"
+              className="h-8 sm:h-9 text-xs sm:text-sm px-2 sm:px-3 gap-1.5 dark:bg-slate-900 dark:border-slate-800"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Back to Broadsheet</span>
@@ -582,22 +612,24 @@ function ReportCardViewContent() {
 
             <div className="flex items-center gap-2 flex-wrap">
               <Button
-                variant="outline" size="sm"
+                variant="outline"
+                size="sm"
                 onClick={handleRegenerateComments}
                 disabled={regenerating}
-                className="h-8 sm:h-9 text-xs sm:text-sm px-2 sm:px-3 gap-1.5 border-purple-400 text-purple-600 hover:bg-purple-50"
+                className="h-8 sm:h-9 text-xs sm:text-sm px-2 sm:px-3 gap-1.5 border-purple-400 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40"
               >
-                {regenerating
-                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  : <RotateCcw className="h-3.5 w-3.5" />
-                }
+                {regenerating ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" />
+                )}
                 <span className="hidden sm:inline">Regenerate Comments</span>
                 <span className="sm:hidden">Regen</span>
               </Button>
               <Button
                 size="sm"
                 onClick={handlePrint}
-                className="h-8 sm:h-9 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm px-2.5 sm:px-3 gap-1.5"
+                className="h-8 sm:h-9 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm px-2.5 sm:px-3 gap-1.5 shadow-sm"
               >
                 <Printer className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Print / PDF</span>
@@ -606,29 +638,22 @@ function ReportCardViewContent() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap text-xs sm:text-sm text-gray-500">
+          <div className="flex items-center gap-2 flex-wrap text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             <span>Viewing:</span>
-            <span className="font-semibold text-gray-800">{fullName}</span>
+            <span className="font-semibold text-slate-800 dark:text-slate-200">{fullName}</span>
             <span>—</span>
-            <span className="font-medium text-blue-700">{termDisplay}</span>
+            <span className="font-medium text-blue-600 dark:text-blue-400">{termDisplay}</span>
             <span>—</span>
-            <span className="font-medium text-blue-700">{year}</span>
+            <span className="font-medium text-blue-600 dark:text-blue-400">{year}</span>
           </div>
         </div>
       </div>
 
-      {/* REPORT CARD */}
-      <div className="px-2 sm:px-4 md:px-6 py-4 sm:py-6 print:p-0">
-        <div ref={printRef} className="print-container">
-          <div className="
-            bg-white mx-auto
-            w-full max-w-[210mm]
-            border border-gray-200 md:border-2 md:border-blue-900
-            rounded-lg md:rounded-none
-            p-3 sm:p-5 md:p-6
-            print:p-3 print:border-none print:rounded-none print:max-w-none
-          ">
-            {/* HEADER */}
+      {/* REPORT CARD SHEET */}
+      <div className="px-2 sm:px-4 md:px-6 py-4 sm:py-6 print:p-0 flex justify-center">
+        <div ref={printRef} className="w-full max-w-[210mm]">
+          <div className="bg-white text-slate-900 mx-auto w-full border border-slate-300 md:border-2 md:border-blue-900 rounded-sm p-3 sm:p-5 md:p-6 shadow-xl print:shadow-none print:border-none print:rounded-none print:max-w-none">
+            {/* School Header */}
             <div className="border-b-2 border-blue-900 pb-3 mb-3 sm:mb-4">
               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-3 sm:gap-4 print:flex-row print-flex-row">
                 <div className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 flex items-center justify-center border-2 border-blue-900 rounded bg-blue-50">
@@ -643,38 +668,38 @@ function ReportCardViewContent() {
                   <h1 className="text-base sm:text-xl font-bold uppercase text-blue-900 tracking-wide leading-tight break-words">
                     {school.name}
                   </h1>
-                  <p className="text-[10px] sm:text-xs text-gray-700 mt-0.5 leading-snug break-words">
+                  <p className="text-[10px] sm:text-xs text-slate-700 mt-0.5 leading-snug break-words">
                     {school.address}
                   </p>
                   <div className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 mt-0.5">
-                    <span className="text-[9px] sm:text-[11px] text-gray-600 flex items-center gap-0.5">
+                    <span className="text-[9px] sm:text-[11px] text-slate-600 flex items-center gap-0.5">
                       <Mail className="h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0" />
                       <span className="break-all">{school.email}</span>
                     </span>
-                    <span className="text-gray-400 hidden sm:inline">|</span>
-                    <span className="text-[9px] sm:text-[11px] text-gray-600 flex items-center gap-0.5">
+                    <span className="text-slate-400 hidden sm:inline">|</span>
+                    <span className="text-[9px] sm:text-[11px] text-slate-600 flex items-center gap-0.5">
                       <Phone className="h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0" />
                       {school.phone}
                     </span>
                   </div>
-                  <p className="text-[9px] sm:text-[11px] italic text-amber-700 mt-1 font-medium">
-                    "{school.motto}"
+                  <p className="text-[9px] sm:text-[11px] italic text-amber-700 mt-1 font-semibold">
+                    &ldquo;{school.motto}&rdquo;
                   </p>
                   <div className="mt-2 pt-2 border-t border-blue-200">
                     <h2 className="font-bold text-xs sm:text-base text-blue-900 leading-tight">
-                      {termDisplay} Student&apos;s Performance Report
+                      {termDisplay} Student&apos;s Academic Performance Report
                     </h2>
-                    <p className="text-[10px] sm:text-xs font-semibold text-gray-700 mt-0.5">
+                    <p className="text-[10px] sm:text-xs font-semibold text-slate-700 mt-0.5">
                       Academic Session: {year}
                     </p>
                   </div>
                 </div>
 
-                <div className="w-16 h-20 sm:w-24 sm:h-28 border-2 border-blue-900 rounded overflow-hidden shrink-0 bg-gray-50 hidden sm:block print-photo-show">
+                <div className="w-16 h-20 sm:w-24 sm:h-28 border-2 border-blue-900 rounded overflow-hidden shrink-0 bg-slate-50 hidden sm:block print-photo-show">
                   {student.photo_url ? (
                     <img src={student.photo_url} alt="student" className="w-full h-full object-cover" />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-gray-400">
+                    <div className="w-full h-full flex items-center justify-center text-slate-400">
                       <User className="h-8 w-8 sm:h-10 sm:w-10" />
                     </div>
                   )}
@@ -682,14 +707,8 @@ function ReportCardViewContent() {
               </div>
             </div>
 
-            {/* STUDENT INFO */}
-            <div className="
-              grid grid-cols-1 sm:grid-cols-2
-              gap-x-4 gap-y-0.5 sm:gap-y-1.5
-              text-[10px] sm:text-[13px]
-              mb-3 sm:mb-4
-              print:grid-cols-2 print-2col-info
-            ">
+            {/* Student Info */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 sm:gap-y-1.5 text-[10px] sm:text-[13px] mb-3 sm:mb-4 bg-slate-50 border border-slate-200 rounded p-2.5 print:grid-cols-2 print-2col-info">
               {([
                 ['Name', fullName],
                 ['Admission No', student.admission_number || student.vin_id || '—'],
@@ -698,25 +717,22 @@ function ReportCardViewContent() {
                 ['Session', year],
               ] as [string, string][]).map(([label, value]) => (
                 <div key={label} className="flex items-baseline gap-1 py-0.5">
-                  <span className="font-bold text-gray-700 shrink-0 w-24 sm:w-36">{label}:</span>
-                  <span className="font-medium break-words">{value}</span>
+                  <span className="font-bold text-slate-700 shrink-0 w-24 sm:w-36">{label}:</span>
+                  <span className="font-medium text-slate-900 break-words">{value}</span>
                 </div>
               ))}
               <div className="flex items-baseline gap-1 py-0.5">
-                <span className="font-bold text-gray-700 shrink-0 w-24 sm:w-36">Next Term:</span>
-                <span className="flex items-center gap-1 font-medium">
+                <span className="font-bold text-slate-700 shrink-0 w-24 sm:w-36">Next Term:</span>
+                <span className="flex items-center gap-1 font-medium text-slate-900">
                   <Calendar className="h-3 w-3 text-blue-600 shrink-0" />
                   <span className="break-words">{fmtNextTerm}</span>
                 </span>
               </div>
             </div>
 
-            {/* MAIN CONTENT */}
-            <div className="
-              flex flex-col md:grid md:grid-cols-[2.2fr_1.2fr] gap-3 sm:gap-4
-              print:grid print-grid-2col
-            ">
-              {/* LEFT COLUMN */}
+            {/* Main Content */}
+            <div className="flex flex-col md:grid md:grid-cols-[2.2fr_1.2fr] gap-3 sm:gap-4 print:grid print-grid-2col">
+              {/* Left Column */}
               <div className="min-w-0 space-y-3">
                 <div className="border-2 border-blue-900 rounded-sm overflow-hidden">
                   <div className="overflow-x-auto">
@@ -734,91 +750,93 @@ function ReportCardViewContent() {
                       <tbody>
                         {subjects.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="text-center py-6 text-gray-500">
+                            <td colSpan={6} className="text-center py-6 text-slate-400">
                               No scores available for this term.
                             </td>
                           </tr>
-                        ) : subjects.map((s, i) => (
-                          <tr key={s.name} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                            <td className="border border-gray-400 px-1.5 py-0.5 font-medium break-words">{s.displayName}</td>
-                            <td className="border border-gray-400 text-center font-mono py-0.5">{s.ca}</td>
-                            <td className="border border-gray-400 text-center font-mono py-0.5">{s.exam}</td>
-                            <td className="border border-gray-400 text-center font-bold font-mono py-0.5">{s.total}</td>
-                            <td className="border border-gray-400 text-center py-0.5">
-                              <span className={getSubjectGradeStyle(s.grade)}>{s.grade}</span>
-                            </td>
-                            <td className="border border-gray-400 px-1.5 py-0.5 text-[8px] sm:text-[10px] break-words">
-                              {s.remark}
-                            </td>
-                          </tr>
-                        ))}
+                        ) : (
+                          subjects.map((s, i) => (
+                            <tr key={s.name} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+                              <td className="border border-slate-300 px-1.5 py-0.5 font-medium text-slate-900 break-words">{s.displayName}</td>
+                              <td className="border border-slate-300 text-center font-mono py-0.5 text-slate-800">{s.ca}</td>
+                              <td className="border border-slate-300 text-center font-mono py-0.5 text-slate-800">{s.exam}</td>
+                              <td className="border border-slate-300 text-center font-bold font-mono py-0.5 text-slate-900">{s.total}</td>
+                              <td className="border border-slate-300 text-center py-0.5">
+                                <span className={getSubjectGradeStyle(s.grade)}>{s.grade}</span>
+                              </td>
+                              <td className="border border-slate-300 px-1.5 py-0.5 text-[8px] sm:text-[10px] text-slate-700 break-words">
+                                {s.remark}
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
-                      <tfoot className="bg-blue-50 font-bold">
+                      <tfoot className="bg-blue-50/80 font-bold">
                         <tr>
-                          <td colSpan={3} className="border border-gray-400 px-1.5 py-1 text-right text-[9px] sm:text-[11px]">
+                          <td colSpan={3} className="border border-slate-300 px-1.5 py-1 text-right text-[9px] sm:text-[11px] text-slate-700">
                             TOTAL / AVERAGE:
                           </td>
-                          <td className="border border-gray-400 text-center py-1">{totalScore}</td>
-                          <td className="border border-gray-400 text-center py-1">
+                          <td className="border border-slate-300 text-center py-1 text-slate-900">{totalScore}</td>
+                          <td className="border border-slate-300 text-center py-1">
                             <span className={cn('px-1.5 py-0.5 rounded text-[9px] font-bold', getOverallGradeColor(overallGrade))}>
                               {overallGrade}
                             </span>
                           </td>
-                          <td className="border border-gray-400 text-center py-1">{fmtAvg}%</td>
+                          <td className="border border-slate-300 text-center py-1 font-mono text-blue-900">{fmtAvg}%</td>
                         </tr>
                       </tfoot>
                     </table>
                   </div>
                 </div>
 
-                <div className="border border-gray-300 rounded-sm overflow-hidden">
-                  <div className="bg-purple-600 text-white px-2 py-1 text-[9px] sm:text-[11px] font-bold flex items-center gap-1">
+                <div className="border border-slate-300 rounded-sm overflow-hidden">
+                  <div className="bg-purple-700 text-white px-2 py-1 text-[9px] sm:text-[11px] font-bold flex items-center gap-1">
                     <Sparkles className="h-3 w-3 shrink-0" />
                     CLASS TEACHER&apos;S REMARK
                   </div>
-                  <div className="p-2 sm:p-2.5 text-[9px] sm:text-[11px] italic leading-relaxed bg-purple-50 break-words">
-                    {teacherComment || 'No comment available.'}
+                  <div className="p-2 sm:p-2.5 text-[9px] sm:text-[11px] italic leading-relaxed bg-purple-50/70 text-slate-800 break-words">
+                    {teacherComment || 'No comment recorded.'}
                   </div>
-                  <div className="px-2 pb-1 text-[8px] sm:text-[9px] text-gray-500 border-t border-purple-200 pt-0.5">
+                  <div className="px-2 pb-1 text-[8px] sm:text-[9px] text-slate-500 border-t border-purple-200 pt-0.5 bg-purple-50/70">
                     Signed: {classTeacher || 'Class Teacher'}
                   </div>
                 </div>
 
-                <div className="border border-gray-300 rounded-sm overflow-hidden">
-                  <div className="bg-blue-600 text-white px-2 py-1 text-[9px] sm:text-[11px] font-bold flex items-center gap-1">
+                <div className="border border-slate-300 rounded-sm overflow-hidden">
+                  <div className="bg-blue-700 text-white px-2 py-1 text-[9px] sm:text-[11px] font-bold flex items-center gap-1">
                     <Award className="h-3 w-3 shrink-0" />
                     PRINCIPAL&apos;S REMARK
                   </div>
-                  <div className="p-2 sm:p-2.5 text-[9px] sm:text-[11px] italic leading-relaxed break-words">
-                    {principalComment || 'No comment available.'}
+                  <div className="p-2 sm:p-2.5 text-[9px] sm:text-[11px] italic leading-relaxed bg-blue-50/60 text-slate-800 break-words">
+                    {principalComment || 'No comment recorded.'}
                   </div>
                 </div>
               </div>
 
-              {/* RIGHT COLUMN */}
+              {/* Right Column */}
               <div className="space-y-3">
-                <div className="border-2 border-blue-900 rounded-sm overflow-hidden">
+                <div className="border-2 border-blue-900 rounded-sm overflow-hidden bg-white">
                   <div className="bg-blue-700 text-white text-[9px] sm:text-[10px] font-bold px-2 py-1 uppercase">
                     Performance Summary
                   </div>
                   <div className="p-2 sm:p-2.5 text-[10px] sm:text-[11px] space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-gray-700">Total Score</span>
-                      <span className="font-bold">{totalScore}</span>
+                      <span className="text-slate-600 font-medium">Total Score</span>
+                      <span className="font-bold text-slate-900">{totalScore}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-700">Average</span>
-                      <span className="font-bold">{fmtAvg}%</span>
+                      <span className="text-slate-600 font-medium">Average</span>
+                      <span className="font-bold font-mono text-blue-900">{fmtAvg}%</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-700">Grade</span>
+                      <span className="text-slate-600 font-medium">Grade</span>
                       <span className={getOverallGradeTextColor(overallGrade)}>
                         {overallGrade} – {getOverallGradeRemark(overallGrade)}
                       </span>
                     </div>
                     {bestSubject && (
-                      <div className="flex justify-between text-emerald-700 pt-1 border-t border-gray-200">
-                        <span className="flex items-center gap-1 font-medium">
+                      <div className="flex justify-between text-emerald-800 pt-1 border-t border-slate-200">
+                        <span className="flex items-center gap-1 font-semibold">
                           <TrendingUp className="h-3 w-3 shrink-0" /> Best
                         </span>
                         <span className="font-bold text-right text-[9px] sm:text-[10px] break-words ml-1">
@@ -827,9 +845,9 @@ function ReportCardViewContent() {
                       </div>
                     )}
                     {showImprove && worstSubject && (
-                      <div className="flex justify-between text-red-600">
-                        <span className="flex items-center gap-1 font-medium">
-                          <TrendingDown className="h-3 w-3 shrink-0" /> Improve
+                      <div className="flex justify-between text-rose-700">
+                        <span className="flex items-center gap-1 font-semibold">
+                          <TrendingDown className="h-3 w-3 shrink-0" /> Focus
                         </span>
                         <span className="font-bold text-right text-[9px] sm:text-[10px] break-words ml-1">
                           {worstSubject.displayName} ({worstSubject.total})
@@ -840,12 +858,12 @@ function ReportCardViewContent() {
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-1 gap-3 print:grid-cols-1 print-1col">
-                  <div className="border-2 border-blue-900 rounded-sm overflow-hidden">
+                  <div className="border-2 border-blue-900 rounded-sm overflow-hidden bg-white">
                     <div className="bg-blue-700 text-white text-[8px] sm:text-[10px] font-bold px-2 py-1 uppercase">
                       Affective Domain
                     </div>
                     <div className="p-1.5 sm:p-2">
-                      <table className="w-full border-collapse border border-gray-300 text-[8px] sm:text-[10px]">
+                      <table className="w-full border-collapse border border-slate-300 text-[8px] sm:text-[10px]">
                         <tbody>
                           {(behaviorRatings.length > 0 ? behaviorRatings : [
                             { name: 'Honesty', rating: 4 }, { name: 'Neatness', rating: 4 },
@@ -854,8 +872,8 @@ function ReportCardViewContent() {
                             { name: 'Leadership', rating: 3 }, { name: 'Politeness', rating: 4 },
                           ]).map(item => (
                             <tr key={item.name}>
-                              <td className="border px-1 py-0.5 font-medium">{item.name}</td>
-                              <td className="border text-center w-7 sm:w-8 font-bold text-blue-700">{item.rating}</td>
+                              <td className="border border-slate-300 px-1 py-0.5 font-medium text-slate-800">{item.name}</td>
+                              <td className="border border-slate-300 text-center w-7 sm:w-8 font-bold text-blue-700">{item.rating}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -863,12 +881,12 @@ function ReportCardViewContent() {
                     </div>
                   </div>
 
-                  <div className="border-2 border-blue-900 rounded-sm overflow-hidden">
+                  <div className="border-2 border-blue-900 rounded-sm overflow-hidden bg-white">
                     <div className="bg-blue-700 text-white text-[8px] sm:text-[10px] font-bold px-2 py-1 uppercase">
                       Psychomotor
                     </div>
                     <div className="p-1.5 sm:p-2">
-                      <table className="w-full border-collapse border border-gray-300 text-[8px] sm:text-[10px]">
+                      <table className="w-full border-collapse border border-slate-300 text-[8px] sm:text-[10px]">
                         <tbody>
                           {(skillRatings.length > 0 ? skillRatings : [
                             { name: 'Handwriting', rating: 4 }, { name: 'Verbal Fluency', rating: 4 },
@@ -876,8 +894,8 @@ function ReportCardViewContent() {
                             { name: 'Club Activities', rating: 4 },
                           ]).map(item => (
                             <tr key={item.name}>
-                              <td className="border px-1 py-0.5 font-medium">{item.name}</td>
-                              <td className="border text-center w-7 sm:w-8 font-bold text-green-700">{item.rating}</td>
+                              <td className="border border-slate-300 px-1 py-0.5 font-medium text-slate-800">{item.name}</td>
+                              <td className="border border-slate-300 text-center w-7 sm:w-8 font-bold text-emerald-700">{item.rating}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -886,21 +904,21 @@ function ReportCardViewContent() {
                   </div>
                 </div>
 
-                <div className="border-2 border-blue-900 rounded-sm overflow-hidden">
+                <div className="border-2 border-blue-900 rounded-sm overflow-hidden bg-white">
                   <div className="bg-blue-700 text-white text-[8px] sm:text-[10px] font-bold px-2 py-1 uppercase">
-                    Key To Ratings
+                    Rating Key
                   </div>
                   <div className="p-2 text-[8px] sm:text-[10px] grid grid-cols-5 md:grid-cols-1 gap-0.5 print:grid-cols-1 print-1col">
                     {['5 – Excellent', '4 – Very Good', '3 – Good', '2 – Fair', '1 – Poor'].map(r => (
-                      <div key={r} className="font-medium text-gray-800">{r}</div>
+                      <div key={r} className="font-medium text-slate-700">{r}</div>
                     ))}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* FOOTER */}
-            <div className="border-t-2 border-blue-900 mt-3 sm:mt-4 pt-1.5 text-center text-[7px] sm:text-[9px] text-gray-500">
+            {/* Footer */}
+            <div className="border-t-2 border-blue-900 mt-3 sm:mt-4 pt-1.5 text-center text-[7px] sm:text-[9px] text-slate-500">
               Powered by Vincollins Portal | {school.motto}
             </div>
           </div>
@@ -910,19 +928,18 @@ function ReportCardViewContent() {
   )
 }
 
-// ============================================
-// EXPORT WITH SUSPENSE WRAPPER
-// ============================================
 export default function ViewReportCardPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-          <p className="text-sm text-gray-500">Loading report card…</p>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+            <p className="text-sm font-medium text-slate-600 dark:text-slate-400">Loading report card…</p>
+          </div>
         </div>
-      </div>
-    }>
+      }
+    >
       <ReportCardViewContent />
     </Suspense>
   )

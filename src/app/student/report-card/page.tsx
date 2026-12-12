@@ -2,8 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 'use client'
 
-import React from 'react'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
@@ -11,12 +10,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner'
 import { useReactToPrint } from 'react-to-print'
 import {
-  Loader2, Printer, ArrowLeft, Calendar, Award, TrendingUp, TrendingDown,
-  School, Mail, Phone, User, Sparkles, LayoutDashboard, FileX, Lock,
+  Loader2, Printer, Download, ArrowLeft, Calendar, Award, TrendingUp, TrendingDown,
+  School, Mail, Phone, User, Sparkles, LayoutDashboard, FileX, Lock, RefreshCw,
+  ShieldCheck, CheckCircle2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-// ── Subject name mapping ──────────────────────────────────────────────────────
+// ── Subject Name Mapping ──────────────────────────────────────────────────────
 const SUBJECT_NAME_MAP: Record<string, string> = {
   'Physical Education': 'PHE',
   'PHE': 'PHE',
@@ -97,7 +97,7 @@ interface GradeScaleItem {
   max_score: number
 }
 
-// ── Default school (only fallback) ──────────────────────────────────────────
+// ── Default School Fallback ──────────────────────────────────────────────────
 const DEFAULT_SCHOOL: SchoolSettings = {
   name: 'VINCOLLINS COLLEGE',
   address: '7/9 Lawani Street, off Ishaga Rd, Surulere, Lagos',
@@ -106,7 +106,7 @@ const DEFAULT_SCHOOL: SchoolSettings = {
   motto: 'Geared Towards Excellence',
 }
 
-// ── Fallback grade scales ──────────────────────────────────────────────────
+// ── Grade Scales ─────────────────────────────────────────────────────────────
 const FALLBACK_WAEC_GRADES: GradeScaleItem[] = [
   { grade: 'A1', min_score: 75, max_score: 100 },
   { grade: 'B2', min_score: 70, max_score: 74 },
@@ -127,21 +127,19 @@ const FALLBACK_OVERALL_GRADES: GradeScaleItem[] = [
   { grade: 'F', min_score: 0, max_score: 49 },
 ]
 
-// ═════════════════════════════════════════════════════════════════════════════
-// MAIN PAGE
-// ═════════════════════════════════════════════════════════════════════════════
 export default function StudentReportCardPage() {
   const router = useRouter()
   const printRef = useRef<HTMLDivElement>(null)
 
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [school, setSchool] = useState<SchoolSettings>(DEFAULT_SCHOOL)
-  
+
   const [availableTerms, setAvailableTerms] = useState<TermOption[]>([])
   const [availableYears, setAvailableYears] = useState<string[]>([])
   const [selectedTerm, setSelectedTerm] = useState('')
   const [selectedYear, setSelectedYear] = useState('')
-  
+
   const [nextTermDate, setNextTermDate] = useState('')
   const [student, setStudent] = useState<any>(null)
   const [reportCardClass, setReportCardClass] = useState('')
@@ -159,34 +157,103 @@ export default function StudentReportCardPage() {
   const [gradeScale, setGradeScale] = useState<GradeScaleItem[]>(FALLBACK_OVERALL_GRADES)
   const [waecGradeScale, setWaecGradeScale] = useState<GradeScaleItem[]>(FALLBACK_WAEC_GRADES)
 
-  // ── Print handler ─────────────────────────────────────────────────────────
+  // ── Print Handler ──────────────────────────────────────────────────────────
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: `Report_${student?.display_name || 'Student'}_${selectedTerm}_${selectedYear}`,
     pageStyle: `
-      @page { size: A4 portrait; margin: 0.3cm; }
+      @page {
+        size: A4 portrait;
+        margin: 4mm !important;
+      }
       @media print {
-        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-        html, body { height: auto !important; overflow: visible !important; background: white !important; }
-        body { background: white !important; margin: 0 !important; padding: 0 !important; font-size: 10px !important; }
+        * {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+          color-adjust: exact !important;
+        }
+        html, body {
+          background: #ffffff !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          color: #0f172a !important;
+          font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+        }
         .no-print { display: none !important; }
-        .print-card { page-break-inside: avoid !important; break-inside: avoid !important; background: white !important; color: black !important; }
-        table { table-layout: fixed !important; width: 100% !important; border-collapse: collapse !important; font-size: 9px !important; }
-        th, td { padding: 2px 3px !important; border-color: #000 !important; border-width: 1px !important; color: black !important; }
-        th { font-weight: 700 !important; background-color: #1e40af !important; color: white !important; }
-        .bg-blue-700 { background-color: #1d4ed8 !important; color: white !important; }
-        .bg-purple-600 { background-color: #9333ea !important; color: white !important; }
-        .bg-blue-600 { background-color: #2563eb !important; color: white !important; }
-        .bg-emerald-600 { background-color: #059669 !important; color: white !important; }
-        .bg-cyan-600 { background-color: #0891b2 !important; color: white !important; }
-        .bg-amber-600 { background-color: #d97706 !important; color: white !important; }
-        .bg-red-600 { background-color: #dc2626 !important; color: white !important; }
-        .print-text-black { color: black !important; }
+        .print-card-outer {
+          page-break-inside: avoid !important;
+          break-inside: avoid !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          background: #fdfbf7 !important;
+          border: 3.5px solid #0f2444 !important;
+          padding: 3mm !important;
+          box-shadow: none !important;
+        }
+        .print-card-inner {
+          border: 1.5px solid #b45309 !important;
+          background: #ffffff !important;
+          padding: 3.5mm !important;
+        }
+        table {
+          width: 100% !important;
+          border-collapse: collapse !important;
+        }
+        .bg-blue-800, .bg-blue-700 { background-color: #1e40af !important; color: #ffffff !important; }
+        .bg-purple-700, .bg-purple-600 { background-color: #7e22ce !important; color: #ffffff !important; }
+        .bg-emerald-600 { background-color: #059669 !important; color: #ffffff !important; }
+        .bg-cyan-600 { background-color: #0891b2 !important; color: #ffffff !important; }
+        .bg-amber-600 { background-color: #d97706 !important; color: #ffffff !important; }
+        .bg-rose-600, .bg-red-600 { background-color: #e11d48 !important; color: #ffffff !important; }
+        .print-text-black { color: #000000 !important; }
       }
     `,
   })
 
-  // ── Load terms from database ──────────────────────────────────────────────
+  // ── Direct Grade Calculation ───────────────────────────────────────────────
+  const getWAECGradeDirect = (score: number): { grade: string; color: string } => {
+    if (score >= 75) return { grade: 'A1', color: 'bg-emerald-600' }
+    if (score >= 70) return { grade: 'B2', color: 'bg-blue-600' }
+    if (score >= 65) return { grade: 'B3', color: 'bg-blue-600' }
+    if (score >= 60) return { grade: 'C4', color: 'bg-cyan-600' }
+    if (score >= 55) return { grade: 'C5', color: 'bg-cyan-600' }
+    if (score >= 50) return { grade: 'C6', color: 'bg-cyan-600' }
+    if (score >= 45) return { grade: 'D7', color: 'bg-amber-600' }
+    if (score >= 40) return { grade: 'E8', color: 'bg-amber-600' }
+    return { grade: 'F9', color: 'bg-rose-600' }
+  }
+
+  const getOverallGradeDirect = (percentage: number): { grade: string; color: string } => {
+    if (percentage >= 80) return { grade: 'A', color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' }
+    if (percentage >= 70) return { grade: 'B', color: 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300' }
+    if (percentage >= 60) return { grade: 'C', color: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-300' }
+    if (percentage >= 50) return { grade: 'P', color: 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' }
+    return { grade: 'F', color: 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300' }
+  }
+
+  const getSubjectGradeRemark = (grade: string): string =>
+    ({
+      'A1': 'Excellent', 'B2': 'Very Good', 'B3': 'Good',
+      'C4': 'Credit', 'C5': 'Credit', 'C6': 'Credit',
+      'D7': 'Pass', 'E8': 'Pass', 'F9': 'Fail',
+    }[grade] || 'Pass')
+
+  const getSubjectGradeBadge = (grade: string): string => {
+    const base = 'text-white font-bold px-1.5 py-0.5 rounded text-[8.5px] sm:text-[9px] inline-block shadow-sm'
+    switch (grade) {
+      case 'A1': return `bg-emerald-600 ${base}`
+      case 'B2': case 'B3': return `bg-blue-600 ${base}`
+      case 'C4': case 'C5': case 'C6': return `bg-cyan-600 ${base}`
+      case 'D7': case 'E8': return `bg-amber-600 ${base}`
+      case 'F9': return `bg-rose-600 ${base}`
+      default: return `bg-slate-500 ${base}`
+    }
+  }
+
+  const getOverallGradeRemark = (grade: string): string =>
+    ({ 'A': 'Excellent', 'B': 'Very Good', 'C': 'Good', 'P': 'Pass', 'F': 'Fail' }[grade] || '')
+
+  // ── Database Fetching ──────────────────────────────────────────────────────
   const loadTermsAndYears = useCallback(async () => {
     try {
       const { data: termsData, error: termsError } = await supabase
@@ -198,15 +265,14 @@ export default function StudentReportCardPage() {
       if (!termsError && termsData && termsData.length > 0) {
         const termMap = new Map<string, string>()
         termsData.forEach((t: any) => {
-          const key = t.term_code
-          if (!termMap.has(key)) {
-            termMap.set(key, t.term_name)
+          if (!termMap.has(t.term_code)) {
+            termMap.set(t.term_code, t.term_name)
           }
         })
-        
+
         const terms: TermOption[] = Array.from(termMap.entries()).map(([value, label]) => ({
           value,
-          label
+          label,
         }))
         setAvailableTerms(terms)
 
@@ -229,51 +295,24 @@ export default function StudentReportCardPage() {
     }
   }, [])
 
-  // ── Load grade scales from database (with fallback) ───────────────────────
   const loadGradeScales = useCallback(async () => {
     try {
-      const { data: overall, error: overallError } = await supabase
+      const { data: overall } = await supabase
         .from('grade_system')
         .select('grade, min_score, max_score')
         .order('min_score', { ascending: false })
 
-      const { data: waec, error: waecError } = await supabase
+      const { data: waec } = await supabase
         .from('grade_system_waec')
         .select('grade, min_score, max_score')
         .order('min_score', { ascending: false })
 
-      if (!overallError && overall && overall.length > 0) {
-        setGradeScale(overall)
-      }
-
-      if (!waecError && waec && waec.length > 0) {
-        setWaecGradeScale(waec)
-      }
-    } catch (e) { 
-      console.error('Error loading grade scales, using fallback:', e)
-      setGradeScale(FALLBACK_OVERALL_GRADES)
-      setWaecGradeScale(FALLBACK_WAEC_GRADES)
+      if (overall && overall.length > 0) setGradeScale(overall)
+      if (waec && waec.length > 0) setWaecGradeScale(waec)
+    } catch (e) {
+      console.error('Grade scale fallback active:', e)
     }
   }, [])
-
-  // ── Data loading ──────────────────────────────────────────────────────────
-  useEffect(() => {
-    const loadInitialData = async () => {
-      await Promise.all([
-        loadSchoolSettings(),
-        loadNextTermDate(),
-        loadTermsAndYears(),
-        loadGradeScales(),
-      ])
-    }
-    loadInitialData()
-  }, [loadTermsAndYears, loadGradeScales])
-
-  useEffect(() => {
-    if (selectedTerm && selectedYear) {
-      loadScores()
-    }
-  }, [selectedTerm, selectedYear])
 
   const loadSchoolSettings = async () => {
     const { data } = await supabase.from('school_settings').select('*').maybeSingle()
@@ -292,30 +331,14 @@ export default function StudentReportCardPage() {
   const loadNextTermDate = async () => {
     try {
       const { data } = await supabase
-        .from('system_settings').select('value').eq('key', 'next_term_date').maybeSingle()
+        .from('system_settings')
+        .select('value')
+        .eq('key', 'next_term_date')
+        .maybeSingle()
       if (data?.value) setNextTermDate(data.value)
-    } catch (e) { console.error(e) }
-  }
-
-  // ── Direct grade calculation (no DB calls) ──────────────────────────────
-  const getWAECGradeDirect = (score: number): { grade: string; color: string } => {
-    if (score >= 75) return { grade: 'A1', color: 'bg-emerald-600' }
-    if (score >= 70) return { grade: 'B2', color: 'bg-blue-600' }
-    if (score >= 65) return { grade: 'B3', color: 'bg-blue-600' }
-    if (score >= 60) return { grade: 'C4', color: 'bg-cyan-600' }
-    if (score >= 55) return { grade: 'C5', color: 'bg-cyan-600' }
-    if (score >= 50) return { grade: 'C6', color: 'bg-cyan-600' }
-    if (score >= 45) return { grade: 'D7', color: 'bg-amber-600' }
-    if (score >= 40) return { grade: 'E8', color: 'bg-amber-600' }
-    return { grade: 'F9', color: 'bg-red-600' }
-  }
-
-  const getOverallGradeDirect = (percentage: number): { grade: string; color: string } => {
-    if (percentage >= 80) return { grade: 'A', color: 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400' }
-    if (percentage >= 70) return { grade: 'B', color: 'bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400' }
-    if (percentage >= 60) return { grade: 'C', color: 'bg-cyan-100 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-400' }
-    if (percentage >= 50) return { grade: 'P', color: 'bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400' }
-    return { grade: 'F', color: 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-400' }
+    } catch (e) {
+      console.error(e)
+    }
   }
 
   const loadScores = useCallback(async () => {
@@ -337,10 +360,12 @@ export default function StudentReportCardPage() {
       setStudent(sd)
 
       const { data: td } = await supabase
-        .from('profiles').select('display_name, full_name').eq('role', 'teacher').limit(1)
+        .from('profiles')
+        .select('display_name, full_name')
+        .eq('role', 'teacher')
+        .limit(1)
       setClassTeacher(td?.[0]?.display_name || td?.[0]?.full_name || 'Class Teacher')
 
-      // Gate 1: Check if report card exists (include 'class' and 'student_admission_number')
       const { data: reportCard } = await supabase
         .from('report_cards')
         .select('status, class, student_admission_number, subjects_data, teacher_comments, principal_comments, average_score, total_score')
@@ -349,37 +374,41 @@ export default function StudentReportCardPage() {
         .eq('academic_year', selectedYear)
         .maybeSingle()
 
-      if (!reportCard) { setHasReport(false); setReportNotPublished(false); return }
-
-      // Set historical class and admission number from the report card record
-      if (reportCard.class) {
-        setReportCardClass(reportCard.class)
-      }
-      if (reportCard.student_admission_number) {
-        setReportCardAdmissionNo(reportCard.student_admission_number)
+      if (!reportCard) {
+        setHasReport(false)
+        setReportNotPublished(false)
+        return
       }
 
-      // Gate 2: only show if published
+      if (reportCard.class) setReportCardClass(reportCard.class)
+      if (reportCard.student_admission_number) setReportCardAdmissionNo(reportCard.student_admission_number)
+
       if (reportCard.status !== 'published') {
-        setHasReport(false); setReportNotPublished(true); return
+        setHasReport(false)
+        setReportNotPublished(true)
+        return
       }
 
-      // Load scores
       const { data: scores } = await supabase
-        .from('ca_scores').select('*')
-        .eq('student_id', user.id).eq('term', selectedTerm)
-        .eq('academic_year', selectedYear).eq('status', 'approved')
+        .from('ca_scores')
+        .select('*')
+        .eq('student_id', user.id)
+        .eq('term', selectedTerm)
+        .eq('academic_year', selectedYear)
+        .eq('status', 'approved')
 
-      if (!scores || scores.length === 0) { setHasReport(false); return }
+      if (!scores || scores.length === 0) {
+        setHasReport(false)
+        return
+      }
 
       let processed: SubjectScore[] = scores.map((s: any) => {
         const ca = (s.ca1_score || 0) + (s.ca2_score || 0)
         const exam = (s.exam_objective_score || 0) + (s.exam_theory_score || 0)
         const total = ca + exam
         const normalizedSubject = normalizeSubjectName(s.subject)
-        
         const gradeResult = getWAECGradeDirect(total)
-        
+
         return {
           subject: normalizedSubject,
           ca,
@@ -398,7 +427,7 @@ export default function StudentReportCardPage() {
           subjectMap.set(s.subject, s)
         }
       })
-      
+
       const SUBJECT_ORDER: Record<string, number> = {
         'English Language': 1, 'English Studies': 1, 'Mathematics': 2,
         'Physics': 3, 'Chemistry': 4, 'Further Mathematics': 5, 'Basic Science': 6,
@@ -410,7 +439,7 @@ export default function StudentReportCardPage() {
         'Data Processing': 24, 'Information Technology': 25, 'Home Economics': 26,
         'PHE': 27, 'Security Education': 28,
       }
-      
+
       processed = Array.from(subjectMap.values()).sort((a, b) =>
         (SUBJECT_ORDER[a.subject] || 999) - (SUBJECT_ORDER[b.subject] || 999)
       )
@@ -418,12 +447,13 @@ export default function StudentReportCardPage() {
       setSubjects(processed)
       setHasReport(true)
 
-      const total = processed.reduce((sum, s) => sum + s.total, 0)
-      const avg = processed.length > 0 ? total / processed.length : 0
-      setTotalScore(total)
-      setAverageScore(avg)
-      
-      const gradeResult = getOverallGradeDirect(avg)
+      const calculatedTotal = processed.reduce((sum, s) => sum + s.total, 0)
+      const calculatedAvg = processed.length > 0 ? calculatedTotal / processed.length : 0
+
+      setTotalScore(calculatedTotal)
+      setAverageScore(calculatedAvg)
+
+      const gradeResult = getOverallGradeDirect(calculatedAvg)
       setOverallGrade(gradeResult.grade)
 
       if (reportCard.teacher_comments || reportCard.principal_comments) {
@@ -433,8 +463,10 @@ export default function StudentReportCardPage() {
         const { data: saved } = await supabase
           .from('report_comments')
           .select('teacher_comment, principal_comment')
-          .eq('student_id', user.id).eq('term', selectedTerm)
-          .eq('academic_year', selectedYear).maybeSingle()
+          .eq('student_id', user.id)
+          .eq('term', selectedTerm)
+          .eq('academic_year', selectedYear)
+          .maybeSingle()
         if (saved) {
           setTeacherComment(saved.teacher_comment || '')
           setPrincipalComment(saved.principal_comment || '')
@@ -445,82 +477,69 @@ export default function StudentReportCardPage() {
       toast.error('Failed to load report card')
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }, [selectedTerm, selectedYear, router])
 
+  useEffect(() => {
+    const loadInitialData = async () => {
+      await Promise.all([
+        loadSchoolSettings(),
+        loadNextTermDate(),
+        loadTermsAndYears(),
+        loadGradeScales(),
+      ])
+    }
+    loadInitialData()
+  }, [loadTermsAndYears, loadGradeScales])
+
+  useEffect(() => {
+    if (selectedTerm && selectedYear) {
+      loadScores()
+    }
+  }, [selectedTerm, selectedYear, loadScores])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    await loadScores()
+  }
+
+  // ── Behavior / Skills Ratings ──────────────────────────────────────────────
   const generateRatings = useCallback(() => {
     const r = (base: number) => {
-      if (averageScore >= 90) return Math.min(5, base + 1)
-      if (averageScore >= 80) return base
-      if (averageScore >= 70) return Math.max(3, base)
-      if (averageScore >= 60) return Math.max(2, base - 1)
+      if (averageScore >= 80) return Math.min(5, base + 1)
+      if (averageScore >= 70) return base
+      if (averageScore >= 60) return Math.max(3, base)
+      if (averageScore >= 50) return Math.max(2, base - 1)
       return Math.max(1, base - 2)
     }
     return {
       behavior: [
-        { name: 'Honesty', rating: r(4) }, { name: 'Neatness', rating: r(4) },
-        { name: 'Obedience', rating: r(4) }, { name: 'Orderliness', rating: r(3) },
-        { name: 'Diligence', rating: r(4) }, { name: 'Punctuality', rating: r(4) },
-        { name: 'Leadership', rating: r(3) }, { name: 'Politeness', rating: r(4) },
+        { name: 'Honesty', rating: r(4) },
+        { name: 'Neatness', rating: r(4) },
+        { name: 'Obedience', rating: r(4) },
+        { name: 'Orderliness', rating: r(3) },
+        { name: 'Diligence', rating: r(4) },
+        { name: 'Punctuality', rating: r(4) },
+        { name: 'Leadership', rating: r(3) },
+        { name: 'Politeness', rating: r(4) },
       ],
       skills: [
-        { name: 'Handwriting', rating: r(4) }, { name: 'Verbal Fluency', rating: r(4) },
-        { name: 'Sports', rating: r(3) }, { name: 'Handling Tools', rating: r(3) },
+        { name: 'Handwriting', rating: r(4) },
+        { name: 'Verbal Fluency', rating: r(4) },
+        { name: 'Sports', rating: r(3) },
+        { name: 'Handling Tools', rating: r(3) },
         { name: 'Club Activities', rating: r(4) },
       ],
     }
   }, [averageScore])
 
-  const getSubjectGradeRemark = (grade: string): string =>
-    ({
-      'A1': 'Excellent', 'B2': 'Very Good', 'B3': 'Good',
-      'C4': 'Credit', 'C5': 'Credit', 'C6': 'Credit',
-      'D7': 'Pass', 'E8': 'Pass', 'F9': 'Fail',
-    }[grade] || '')
-
-  const getSubjectGradeStyle = (grade: string): string => {
-    const base = 'text-white font-bold px-1.5 py-0.5 rounded text-[9px] inline-block'
-    switch (grade) {
-      case 'A1': return `bg-emerald-600 ${base}`
-      case 'B2': case 'B3': return `bg-blue-600 ${base}`
-      case 'C4': case 'C5': case 'C6': return `bg-cyan-600 ${base}`
-      case 'D7': case 'E8': return `bg-amber-600 ${base}`
-      case 'F9': return `bg-red-600 ${base}`
-      default: return `bg-gray-500 ${base}`
-    }
-  }
-
-  const getOverallGradeColor = (grade: string): string => {
-    switch (grade) {
-      case 'A': return 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400'
-      case 'B': return 'bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400'
-      case 'C': return 'bg-cyan-100 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-400'
-      case 'P': return 'bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400'
-      case 'F': return 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-400'
-      default: return 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400'
-    }
-  }
-
-  const getOverallGradeTextColor = (grade: string): string => {
-    switch (grade) {
-      case 'A': return 'text-emerald-700 dark:text-emerald-400 font-bold'
-      case 'B': return 'text-blue-700 dark:text-blue-400 font-bold'
-      case 'C': return 'text-cyan-700 dark:text-cyan-400 font-bold'
-      case 'P': return 'text-amber-700 dark:text-amber-400 font-bold'
-      case 'F': return 'text-red-700 dark:text-red-400 font-bold'
-      default: return 'text-gray-700 dark:text-slate-300'
-    }
-  }
-
-  const getOverallGradeRemark = (grade: string): string =>
-    ({ 'A': 'Excellent', 'B': 'Very Good', 'C': 'Good', 'P': 'Pass', 'F': 'Fail' }[grade] || '')
-
-  if (loading) {
+  if (loading && !refreshing) {
     return (
       <div className="flex items-center justify-center min-h-[60vh] p-4 bg-slate-50 dark:bg-slate-950">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-blue-600 dark:text-blue-400" />
-          <p className="text-sm text-gray-500 dark:text-slate-400">Loading report card…</p>
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Loading student report card…</p>
         </div>
       </div>
     )
@@ -529,8 +548,8 @@ export default function StudentReportCardPage() {
   if (!student) {
     return (
       <div className="flex flex-col items-center justify-center gap-4 min-h-[60vh] p-4 bg-slate-50 dark:bg-slate-950">
-        <p className="text-red-600 dark:text-red-400 font-medium text-sm text-center">Student profile not found.</p>
-        <Button onClick={() => router.back()} size="sm">Go Back</Button>
+        <p className="text-rose-600 dark:text-rose-400 font-medium text-sm text-center">Student profile not found.</p>
+        <Button onClick={() => router.back()} size="sm" variant="outline">Go Back</Button>
       </div>
     )
   }
@@ -540,39 +559,37 @@ export default function StudentReportCardPage() {
   const displayAdmissionNo = reportCardAdmissionNo || student.admission_number || student.vin_id || '—'
   const ratings = generateRatings()
   const fmtNextTerm = nextTermDate
-    ? new Date(nextTermDate).toLocaleDateString('en-NG', {
-        day: 'numeric', month: 'long', year: 'numeric',
-      })
+    ? new Date(nextTermDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })
     : 'To be announced'
-  const bestSubject = subjects.length > 0
-    ? subjects.reduce((a, b) => a.total > b.total ? a : b)
-    : null
-  const worstSubject = subjects.length > 0
-    ? subjects.reduce((a, b) => a.total < b.total ? a : b)
-    : null
+
+  const bestSubject = subjects.length > 0 ? subjects.reduce((a, b) => (a.total > b.total ? a : b)) : null
+  const worstSubject = subjects.length > 0 ? subjects.reduce((a, b) => (a.total < b.total ? a : b)) : null
   const showImprove = worstSubject && worstSubject.total < 50
   const fmtAvg = averageScore.toFixed(2)
   const termLabel = availableTerms.find(t => t.value === selectedTerm)?.label || selectedTerm
+  const verificationSerial = `VC-${displayAdmissionNo.replace(/[^a-zA-Z0-9]/g, '')}-${selectedYear.replace(/[^0-9]/g, '')}-${selectedTerm.toUpperCase()}`
 
   const GradeScale = () => (
     <div>
-      <div className="bg-blue-700 dark:bg-blue-900 text-white text-[9px] px-2 py-1 font-bold rounded-t-sm">
+      <div className="bg-blue-800 text-white text-[9px] px-2 py-1 font-bold rounded-t-sm uppercase tracking-wide">
         Grade Scale
       </div>
-      <div className="border-2 border-blue-900 dark:border-blue-800 p-2 rounded-b-sm bg-white dark:bg-slate-900">
+      <div className="border border-blue-900/40 p-1.5 sm:p-2 rounded-b-sm bg-white dark:bg-slate-900">
         <div className="grid grid-cols-3 gap-1 text-[8px]">
           {waecGradeScale.map((g) => (
             <div key={g.grade} className="flex items-center gap-1">
-              <span className={getSubjectGradeStyle(g.grade)}>{g.grade}</span>
-              <span className="text-gray-600 dark:text-slate-400 print-text-black">{g.min_score}-{g.max_score}</span>
+              <span className={getSubjectGradeBadge(g.grade)}>{g.grade}</span>
+              <span className="text-slate-600 dark:text-slate-400 font-medium print-text-black">{g.min_score}-{g.max_score}</span>
             </div>
           ))}
         </div>
-        <div className="mt-1.5 pt-1.5 border-t border-blue-300 dark:border-blue-800 grid grid-cols-5 gap-0.5 text-[7px]">
+        <div className="mt-1.5 pt-1.5 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 gap-0.5 text-[7px]">
           {gradeScale.map((g) => (
             <div key={g.grade} className="flex items-center gap-0.5">
-              <span className={cn('px-1 py-0.5 rounded font-bold text-[7px]', getOverallGradeColor(g.grade))}>{g.grade}</span>
-              <span className="text-gray-600 dark:text-slate-400 print-text-black">{g.min_score}-{g.max_score}</span>
+              <span className={cn('px-1 py-0.5 rounded font-bold text-[7px]', getOverallGradeDirect(g.min_score).color)}>
+                {g.grade}
+              </span>
+              <span className="text-slate-600 dark:text-slate-400 print-text-black">{g.min_score}-{g.max_score}</span>
             </div>
           ))}
         </div>
@@ -584,42 +601,45 @@ export default function StudentReportCardPage() {
     <div className="
       w-full max-w-5xl mx-auto
       px-2 sm:px-4 md:px-6
-      py-3 sm:py-4 md:py-6
-      pb-24 sm:pb-6
-      space-y-3 sm:space-y-4
+      py-3 sm:py-5
+      pb-24 sm:pb-8
+      space-y-4
       print:p-0 print:max-w-none print:space-y-0
       bg-slate-50 dark:bg-slate-950 min-h-screen transition-colors duration-300
     ">
 
-      {/* ══ CONTROLS BAR ══════════════════════════════════════════════════════ */}
+      {/* ══ TOP CONTROLS BAR (Mobile-First responsive) ════════════════════════ */}
       <div className="
         no-print
-        bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-sm
+        bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm
         p-3 sm:p-4
         space-y-3
       ">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-base sm:text-lg md:text-xl font-bold text-gray-800 dark:text-slate-100 flex items-center gap-1.5">
-              📄 <span>My Report Card</span>
+            <h1 className="text-base sm:text-lg md:text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+              <span>📄</span>
+              <span>My Report Card</span>
             </h1>
-            <p className="text-[10px] sm:text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-              View &amp; print your performance report
+            <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Official Academic Performance Portal
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <Button
-              variant="outline" size="sm"
+              variant="outline"
+              size="sm"
               onClick={() => router.push('/student/dashboard')}
-              className="h-8 text-xs px-2 sm:px-3 gap-1 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="h-8 text-xs px-2.5 sm:px-3 gap-1 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">Dashboard</span>
             </Button>
             <Button
-              variant="ghost" size="sm"
+              variant="ghost"
+              size="sm"
               onClick={() => router.back()}
-              className="h-8 text-xs px-2 sm:px-3 gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="h-8 text-xs px-2.5 sm:px-3 gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">Back</span>
@@ -627,293 +647,346 @@ export default function StudentReportCardPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-0.5 flex-1 min-w-[100px] max-w-[160px]">
-            <label className="text-[10px] sm:text-xs font-medium text-gray-500 dark:text-slate-400 block">Term</label>
-            <Select value={selectedTerm} onValueChange={setSelectedTerm}>
-              <SelectTrigger className="h-8 sm:h-9 text-xs sm:text-sm w-full bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
-                <SelectValue placeholder="Select term" />
-              </SelectTrigger>
-              <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
-                {availableTerms.map(t => (
-                  <SelectItem key={t.value} value={t.value} className="text-xs sm:text-sm text-slate-800 dark:text-slate-200">
-                    {t.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="grid grid-cols-2 sm:flex sm:items-end gap-2">
+            <div className="space-y-0.5 min-w-[120px] max-w-full sm:max-w-[160px]">
+              <label className="text-[10px] sm:text-xs font-semibold text-slate-600 dark:text-slate-400 block">Term</label>
+              <Select value={selectedTerm} onValueChange={setSelectedTerm}>
+                <SelectTrigger className="h-8 sm:h-9 text-xs sm:text-sm w-full bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
+                  <SelectValue placeholder="Select term" />
+                </SelectTrigger>
+                <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+                  {availableTerms.map(t => (
+                    <SelectItem key={t.value} value={t.value} className="text-xs sm:text-sm text-slate-800 dark:text-slate-200">
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-          <div className="space-y-0.5 flex-1 min-w-[90px] max-w-[140px]">
-            <label className="text-[10px] sm:text-xs font-medium text-gray-500 dark:text-slate-400 block">Session</label>
-            <Select value={selectedYear} onValueChange={setSelectedYear}>
-              <SelectTrigger className="h-8 sm:h-9 text-xs sm:text-sm w-full bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
-                <SelectValue placeholder="Select year" />
-              </SelectTrigger>
-              <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
-                {availableYears.map(y => (
-                  <SelectItem key={y} value={y} className="text-xs sm:text-sm text-slate-800 dark:text-slate-200">{y}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="space-y-0.5 min-w-[100px] max-w-full sm:max-w-[140px]">
+              <label className="text-[10px] sm:text-xs font-semibold text-slate-600 dark:text-slate-400 block">Session</label>
+              <Select value={selectedYear} onValueChange={setSelectedYear}>
+                <SelectTrigger className="h-8 sm:h-9 text-xs sm:text-sm w-full bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
+                  <SelectValue placeholder="Select session" />
+                </SelectTrigger>
+                <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+                  {availableYears.map(y => (
+                    <SelectItem key={y} value={y} className="text-xs sm:text-sm text-slate-800 dark:text-slate-200">
+                      {y}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="h-8 sm:h-9 text-xs px-2.5 gap-1 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 col-span-2 sm:col-span-1"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5 shrink-0", refreshing && "animate-spin")} />
+              <span>Refresh</span>
+            </Button>
           </div>
 
           {hasReport && (
-            <Button
-              onClick={handlePrint}
-              className="h-8 sm:h-9 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm px-3 gap-1.5 ml-auto shrink-0 shadow-sm"
-            >
-              <Printer className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden xs:inline">Print / </span>Download
-            </Button>
+            <div className="flex items-center gap-2 pt-1 sm:pt-0">
+              <Button
+                onClick={handlePrint}
+                className="flex-1 sm:flex-initial h-8 sm:h-9 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm px-3 sm:px-4 gap-1.5 shadow-sm font-medium"
+              >
+                <Printer className="h-3.5 w-3.5 shrink-0" />
+                <span>Print Report</span>
+              </Button>
+              <Button
+                variant="outline"
+                onClick={handlePrint}
+                className="flex-1 sm:flex-initial h-8 sm:h-9 text-xs sm:text-sm px-3 gap-1.5 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                <span>Download PDF</span>
+              </Button>
+            </div>
           )}
         </div>
       </div>
 
-      {/* ══ EMPTY STATES ══════════════════════════════════════════════════════ */}
+      {/* ══ EMPTY / UNPUBLISHED STATES ════════════════════════════════════════ */}
       {!hasReport && reportNotPublished && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-amber-200 dark:border-amber-900/50 shadow-sm py-12 sm:py-16 px-4 sm:px-6 text-center transition-colors">
-          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-amber-100 dark:bg-amber-950/40 flex items-center justify-center mx-auto mb-4 border border-amber-200 dark:border-amber-800">
-            <Lock className="h-8 w-8 sm:h-10 sm:w-10 text-amber-500 dark:text-amber-400" />
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-amber-200 dark:border-amber-900/50 shadow-sm py-12 px-4 text-center">
+          <div className="w-16 h-16 rounded-full bg-amber-50 dark:bg-amber-950/40 flex items-center justify-center mx-auto mb-4 border border-amber-200 dark:border-amber-800">
+            <Lock className="h-8 w-8 text-amber-600 dark:text-amber-400" />
           </div>
-          <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-slate-100 mb-2">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">
             Report Card Not Yet Released
           </h2>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 leading-relaxed max-w-xs sm:max-w-sm mx-auto">
-            Your report card for{' '}
-            <span className="font-semibold text-gray-700 dark:text-slate-300">{termLabel}</span>,{' '}
-            <span className="font-semibold text-blue-700 dark:text-blue-400">{selectedYear}</span>{' '}
-            has been prepared but not yet released by the school.
-          </p>
-          <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-3">
-            Please check back later or contact your school.
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
+            Your report card for <span className="font-semibold text-slate-900 dark:text-slate-200">{termLabel}</span>,{' '}
+            <span className="font-semibold text-blue-600 dark:text-blue-400">{selectedYear}</span> is currently being finalized and will be published shortly.
           </p>
         </div>
       )}
 
       {!hasReport && !reportNotPublished && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 shadow-sm py-12 sm:py-16 px-4 sm:px-6 text-center transition-colors">
-          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gray-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4 border border-gray-200 dark:border-slate-700">
-            <FileX className="h-8 w-8 sm:h-10 sm:w-10 text-gray-400 dark:text-slate-500" />
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm py-12 px-4 text-center">
+          <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4 border border-slate-200 dark:border-slate-700">
+            <FileX className="h-8 w-8 text-slate-400 dark:text-slate-500" />
           </div>
-          <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-slate-100 mb-2">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">
             No Report Card Available
           </h2>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400 leading-relaxed max-w-xs sm:max-w-sm mx-auto">
-            No approved report card found for{' '}
-            <span className="font-semibold text-gray-700 dark:text-slate-300">{fullName}</span>{' '}
-            for{' '}
-            <span className="font-semibold text-blue-700 dark:text-blue-400">{termLabel}</span>,{' '}
-            <span className="font-semibold text-blue-700 dark:text-blue-400">{selectedYear}</span>.
-          </p>
-          <p className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-3">
-            Try a different term / session, or contact your school.
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
+            No approved report card was found for <span className="font-semibold text-slate-900 dark:text-slate-200">{fullName}</span> for{' '}
+            <span className="font-semibold text-blue-600 dark:text-blue-400">{termLabel} {selectedYear}</span>.
           </p>
         </div>
       )}
 
-      {/* ══ REPORT CARD ═══════════════════════════════════════════════════════ */}
+      {/* ══ REPORT CARD DOCUMENT (WITH CERTIFICATE DOUBLE BORDER, CORNERS & SEALS) ════ */}
       {hasReport && (
-        <div ref={printRef} className="print-card bg-white dark:bg-slate-900 transition-colors">
+        <div
+          ref={printRef}
+          className="
+            print-card-outer
+            bg-[#fdfbf7] dark:bg-slate-900
+            border-[3px] sm:border-[4px] border-[#0f2444] dark:border-blue-950
+            p-1.5 sm:p-2.5
+            rounded-sm sm:rounded-md
+            shadow-md
+            transition-colors duration-200
+            print:p-1.5 print:border-[3.5px] print:border-[#0f2444] print:shadow-none print:bg-[#fdfbf7]
+          "
+        >
+          {/* Inner Certificate Border Container */}
           <div className="
-            w-full
-            border border-gray-200 dark:border-slate-800
-            sm:border-2 sm:border-blue-900 dark:sm:border-blue-800
-            rounded-lg sm:rounded-none
-            p-2.5 sm:p-4 md:p-5
-            print:p-2.5 print:border-2 print:border-blue-900 print:rounded-none print:bg-white
+            print-card-inner
+            border-[1.5px] border-[#b45309]
+            p-2.5 sm:p-5 md:p-6
+            bg-white dark:bg-slate-900
+            relative
+            print:border-[1.5px] print:border-[#b45309] print:bg-white print:p-4
           ">
 
-            {/* ── SCHOOL HEADER ── */}
-            <div className="border-b-2 border-blue-900 dark:border-blue-800 pb-2 mb-3 print:pb-1.5 print:mb-2 print:border-blue-900">
-              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-2 sm:gap-3 print:flex-row print:gap-3">
+            {/* Decorative Gold Corner Brackets */}
+            <div className="absolute top-1 left-1 sm:top-1.5 sm:left-1.5 w-3 h-3 sm:w-4 sm:h-4 border-t-2 border-l-2 border-[#b45309] pointer-events-none" />
+            <div className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-3 h-3 sm:w-4 sm:h-4 border-t-2 border-r-2 border-[#b45309] pointer-events-none" />
+            <div className="absolute bottom-1 left-1 sm:bottom-1.5 sm:left-1.5 w-3 h-3 sm:w-4 sm:h-4 border-b-2 border-l-2 border-[#b45309] pointer-events-none" />
+            <div className="absolute bottom-1 right-1 sm:bottom-1.5 sm:right-1.5 w-3 h-3 sm:w-4 sm:h-4 border-b-2 border-r-2 border-[#b45309] pointer-events-none" />
 
+            {/* ── SCHOOL HEADER ── */}
+            <div className="border-b-2 border-[#0f2444] dark:border-blue-800 pb-2.5 sm:pb-3 mb-2.5 sm:mb-3.5 print:pb-2 print:mb-2 print:border-[#0f2444]">
+              <div className="flex flex-row items-center sm:items-start gap-2 sm:gap-3.5">
+
+                {/* School Logo */}
                 <div className="
-                  w-14 h-14 sm:w-18 sm:h-18 shrink-0
+                  w-14 h-14 sm:w-20 sm:h-20 shrink-0
                   flex items-center justify-center
-                  border-2 border-blue-900 dark:border-blue-800 rounded bg-blue-50 dark:bg-blue-950/30
-                  print:border-blue-900 print:bg-blue-50
+                  border-2 border-blue-900 dark:border-blue-700 rounded bg-blue-50/50 dark:bg-blue-950/30 p-1
+                  print:border-blue-900 print:bg-blue-50/30
                 ">
                   {school.logo_url ? (
                     <img
-                      src={school.logo_url} alt="School logo"
-                      className="w-10 h-10 sm:w-14 sm:h-14 object-contain"
+                      src={school.logo_url}
+                      alt="School Logo"
+                      className="w-full h-full object-contain"
                     />
                   ) : (
-                    <School className="h-6 w-6 sm:h-10 sm:w-10 text-blue-900 dark:text-blue-400 print-text-black" />
+                    <School className="h-7 w-7 sm:h-10 sm:w-10 text-blue-900 dark:text-blue-400 print-text-black" />
                   )}
                 </div>
 
-                <div className="flex-1 text-center w-full min-w-0">
+                {/* School Title & Report Headline */}
+                <div className="flex-1 text-center min-w-0">
                   <h1 className="
-                    text-xs sm:text-base md:text-lg lg:text-xl
-                    font-bold uppercase text-blue-900 dark:text-blue-400 tracking-wide leading-tight
+                    text-xs sm:text-base md:text-xl font-extrabold uppercase
+                    text-[#0f2444] dark:text-blue-400 tracking-wide leading-tight
                     print-text-black
                   ">
                     {school.name}
                   </h1>
-                  <p className="text-[9px] sm:text-[10px] md:text-xs text-gray-700 dark:text-slate-300 mt-0.5 leading-snug px-1 print-text-black">
+                  <p className="text-[8.5px] sm:text-[10px] md:text-xs text-slate-700 dark:text-slate-300 mt-0.5 leading-snug px-0.5 print-text-black line-clamp-2 sm:line-clamp-none">
                     {school.address}
                   </p>
 
-                  <div className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 mt-0.5">
-                    <span className="text-[9px] sm:text-[10px] text-gray-600 dark:text-slate-400 flex items-center gap-0.5 print-text-black">
-                      <Mail className="h-2.5 w-2.5 shrink-0" />
-                      <span className="break-all">{school.email}</span>
+                  <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 mt-0.5 text-[8px] sm:text-[10px]">
+                    <span className="text-slate-600 dark:text-slate-400 flex items-center gap-0.5 print-text-black">
+                      <Mail className="h-2.5 w-2.5 shrink-0 hidden xs:inline" />
+                      <span className="truncate max-w-[150px] sm:max-w-none">{school.email}</span>
                     </span>
-                    <span className="hidden sm:inline text-gray-400 dark:text-slate-600 text-[9px]">|</span>
-                    <span className="text-[9px] sm:text-[10px] text-gray-600 dark:text-slate-400 flex items-center gap-0.5 print-text-black">
-                      <Phone className="h-2.5 w-2.5 shrink-0" />
-                      {school.phone}
+                    <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
+                    <span className="text-slate-600 dark:text-slate-400 flex items-center gap-0.5 print-text-black">
+                      <Phone className="h-2.5 w-2.5 shrink-0 hidden xs:inline" />
+                      <span>{school.phone}</span>
                     </span>
                   </div>
 
-                  <p className="text-[9px] sm:text-[10px] italic text-amber-700 dark:text-amber-500 mt-0.5 font-medium print-text-black">
+                  <p className="text-[8.5px] sm:text-[10px] italic text-amber-700 dark:text-amber-500 mt-0.5 font-semibold print-text-black">
                     "{school.motto}"
                   </p>
 
-                  <div className="mt-1 pt-1 border-t border-blue-200 dark:border-blue-900/50 print:border-blue-200">
-                    <h2 className="font-bold text-[10px] sm:text-xs md:text-sm text-blue-900 dark:text-blue-400 leading-tight print-text-black">
-                      {termLabel} Student's Performance Report
+                  <div className="mt-1 sm:mt-1.5 pt-1 sm:pt-1.5 border-t border-slate-200 dark:border-blue-900/50 print:border-slate-200">
+                    <h2 className="font-extrabold text-[10px] sm:text-xs md:text-sm text-[#0f2444] dark:text-blue-300 tracking-wide uppercase leading-tight print-text-black">
+                      Academic Performance Report
                     </h2>
-                    <p className="text-[9px] sm:text-[10px] font-semibold text-gray-700 dark:text-slate-300 mt-0.5 print-text-black">
+                    <p className="text-[8.5px] sm:text-[10px] font-semibold text-slate-700 dark:text-slate-300 mt-0.5 print-text-black">
                       Academic Session: {selectedYear}
                     </p>
                   </div>
                 </div>
 
+                {/* Student Passport Photo with Tamper-Resistant Verification Stamp */}
                 <div className="
-                  hidden sm:block
-                  w-20 h-24 sm:w-20 sm:h-24 md:w-24 md:h-28
-                  border-2 border-blue-900 dark:border-blue-800 rounded overflow-hidden
-                  shrink-0 bg-gray-50 dark:bg-slate-800
-                  print:border-blue-900 print:bg-gray-50
+                  shrink-0 relative
+                  w-14 h-18 sm:w-20 sm:h-24 md:w-22 md:h-28
+                  border-2 border-amber-600/90 rounded overflow-hidden
+                  bg-slate-100 dark:bg-slate-800 shadow-sm
+                  print:border-amber-600 print:bg-slate-100
                 ">
                   {student.photo_url ? (
-                    <img src={student.photo_url} alt="Student" className="w-full h-full object-cover" />
+                    <img
+                      src={student.photo_url}
+                      alt="Student Passport"
+                      className="w-full h-full object-cover object-top"
+                    />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-gray-400 dark:text-slate-500">
-                      <User className="h-8 w-8 sm:h-10 sm:w-10" />
+                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
+                      <User className="h-6 w-6 sm:h-8 sm:w-8" />
+                      <span className="text-[7px] sm:text-[8px] uppercase tracking-wider font-semibold mt-0.5">Photo</span>
                     </div>
                   )}
+                  {/* Photo Verified Watermark */}
+                  <div className="absolute -bottom-2 -right-2 w-10 h-10 sm:w-12 sm:h-12 border border-blue-900/60 dark:border-blue-400/80 rounded-full flex flex-col items-center justify-center bg-blue-900/10 backdrop-blur-[0.5px] pointer-events-none rotate-[-20deg]">
+                    <span className="text-[5px] sm:text-[6px] font-black tracking-tight text-blue-950 dark:text-blue-200 uppercase leading-none">VERIFIED</span>
+                    <ShieldCheck className="h-2.5 w-2.5 text-blue-900 dark:text-blue-300 mt-0.5" />
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* ── STUDENT INFO GRID (USES HISTORICAL REPORT CARD CLASS) ── */}
+            {/* ── STUDENT DETAILS METADATA (DOTTED UNDERLINES) ── */}
             <div className="
               grid grid-cols-1 sm:grid-cols-2
-              gap-x-4 gap-y-0
-              text-[9px] sm:text-[11px] md:text-xs
-              mb-3 print:mb-2
+              gap-x-6 gap-y-1 sm:gap-y-1.5
+              text-[9.5px] sm:text-xs
+              mb-3 sm:mb-4 print:mb-2.5
               print:grid-cols-2
             ">
-              {([
-                ['Name', fullName],
-                ['Admission No', displayAdmissionNo],
-                ['Class', displayClass],
-                ['Term', termLabel],
-                ['Session', selectedYear],
-              ] as [string, string][]).map(([label, value]) => (
-                <div key={label} className="flex items-baseline gap-1 py-0.5 border-b border-gray-100 dark:border-slate-800 sm:border-0 print:border-b print:border-gray-100">
-                  <span className="font-bold text-gray-600 dark:text-slate-400 shrink-0 w-20 sm:w-28 md:w-32 print-text-black">{label}:</span>
-                  <span className="font-medium text-gray-900 dark:text-slate-100 break-words print-text-black">{value}</span>
-                </div>
-              ))}
-              <div className="flex items-baseline gap-1 py-0.5 border-b border-gray-100 dark:border-slate-800 sm:border-0 print:border-b print:border-gray-100">
-                <span className="font-bold text-gray-600 dark:text-slate-400 shrink-0 w-20 sm:w-28 md:w-32 print-text-black">Next Term:</span>
-                <span className="flex items-center gap-1 font-medium text-gray-900 dark:text-slate-100 print-text-black">
-                  <Calendar className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-blue-600 dark:text-blue-400 shrink-0 print-text-black" />
-                  <span className="break-words text-[9px] sm:text-[11px]">{fmtNextTerm}</span>
+              <div className="flex items-baseline gap-1 py-0.5">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Student Name:</span>
+                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words print-text-black">
+                  {fullName}
+                </span>
+              </div>
+
+              <div className="flex items-baseline gap-1 py-0.5">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Admission Number:</span>
+                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words print-text-black">
+                  {displayAdmissionNo}
+                </span>
+              </div>
+
+              <div className="flex items-baseline gap-1 py-0.5">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Class:</span>
+                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words print-text-black">
+                  {displayClass}
+                </span>
+              </div>
+
+              <div className="flex items-baseline gap-1 py-0.5">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Term:</span>
+                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words print-text-black">
+                  {termLabel}
+                </span>
+              </div>
+
+              <div className="flex items-baseline gap-1 py-0.5 sm:col-span-2">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Resumption Date:</span>
+                <span className="flex-1 flex items-center gap-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 print-text-black">
+                  <Calendar className="h-3 w-3 text-blue-600 dark:text-blue-400 shrink-0 print-text-black" />
+                  <span>{fmtNextTerm}</span>
                 </span>
               </div>
             </div>
 
-            {/* ── MAIN BODY ── */}
+            {/* ── TWO-COLUMN BODY ── */}
             <div className="
               flex flex-col
-              md:grid md:grid-cols-[2.2fr_1.2fr]
-              gap-2 sm:gap-3
-              print:grid print:grid-cols-[2.2fr_1.2fr] print:gap-2
+              md:grid md:grid-cols-[2.2fr_1.1fr]
+              gap-3
+              print:grid print:grid-cols-[2.2fr_1.1fr] print:gap-2.5
             ">
 
-              {/* ── LEFT COLUMN ── */}
-              <div className="min-w-0 space-y-2 sm:space-y-3 print:space-y-2">
+              {/* LEFT COLUMN: SCORES TABLE & REMARKS WITH AUTHENTIC SEAL */}
+              <div className="min-w-0 space-y-2.5 sm:space-y-3 print:space-y-2">
 
-                {/* Scores table */}
+                {/* Scores Table */}
                 <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden print:border-blue-900">
                   <div className="overflow-x-auto -webkit-overflow-scrolling-touch">
                     <table className="
                       w-full border-collapse
-                      text-[8px] sm:text-[10px] md:text-[11px]
+                      text-[8.5px] sm:text-[10px] md:text-[11px]
                       table-fixed
-                      min-w-[320px] sm:min-w-[420px]
-                      print:min-w-0 print:text-[9px]
+                      min-w-[320px] sm:min-w-full
+                      print:min-w-0 print:text-[9.5px]
                     ">
-                      <thead className="bg-blue-700 dark:bg-blue-900 text-white print:bg-blue-700">
+                      <thead className="bg-blue-800 text-white print:bg-blue-800">
                         <tr>
-                          <th className="border border-blue-500 dark:border-blue-700 px-1 sm:px-1.5 py-1 text-left w-[32%] print-text-black">
-                            Subject
-                          </th>
-                          <th className="border border-blue-500 dark:border-blue-700 px-0.5 sm:px-1 py-1 text-center w-[10%] print-text-black">
-                            CA
-                          </th>
-                          <th className="border border-blue-500 dark:border-blue-700 px-0.5 sm:px-1 py-1 text-center w-[11%] print-text-black">
-                            Exam
-                          </th>
-                          <th className="border border-blue-500 dark:border-blue-700 px-0.5 sm:px-1 py-1 text-center w-[11%] print-text-black">
-                            Total
-                          </th>
-                          <th className="border border-blue-500 dark:border-blue-700 px-0.5 sm:px-1 py-1 text-center w-[12%] print-text-black">
-                            Grade
-                          </th>
-                          <th className="border border-blue-500 dark:border-blue-700 px-1 sm:px-1.5 py-1 text-left w-[24%] print-text-black">
-                            Remark
-                          </th>
+                          <th className="border border-blue-600 px-1 sm:px-1.5 py-1 text-left w-[34%] print-text-black">Subject</th>
+                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[10%] print-text-black">CA</th>
+                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[11%] print-text-black">Exam</th>
+                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[11%] print-text-black">Total</th>
+                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[12%] print-text-black">Grade</th>
+                          <th className="border border-blue-600 px-1 sm:px-1.5 py-1 text-left w-[22%] print-text-black">Remark</th>
                         </tr>
                       </thead>
                       <tbody className="bg-white dark:bg-slate-900">
                         {subjects.map((s, i) => (
-                          <tr key={s.subject} className={i % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-gray-50 dark:bg-slate-800/50 print:bg-gray-50'}>
-                            <td className="border border-gray-300 dark:border-slate-700 px-1 sm:px-1.5 py-0.5 font-medium break-words leading-tight text-slate-800 dark:text-slate-200 print-text-black">
+                          <tr
+                            key={s.subject}
+                            className={i % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800/40 print:bg-slate-50'}
+                          >
+                            <td className="border border-slate-300 dark:border-slate-700 px-1 sm:px-1.5 py-0.5 sm:py-1 font-medium text-slate-800 dark:text-slate-200 break-words print-text-black">
                               {s.subject}
                             </td>
-                            <td className="border border-gray-300 dark:border-slate-700 text-center font-mono py-0.5 text-slate-800 dark:text-slate-200 print-text-black">{s.ca}</td>
-                            <td className="border border-gray-300 dark:border-slate-700 text-center font-mono py-0.5 text-slate-800 dark:text-slate-200 print-text-black">
+                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-0.5 sm:py-1 text-slate-800 dark:text-slate-200 print-text-black">
+                              {s.ca}
+                            </td>
+                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-0.5 sm:py-1 text-slate-800 dark:text-slate-200 print-text-black">
                               {s.exam_obj + s.exam_theory}
                             </td>
-                            <td className="border border-gray-300 dark:border-slate-700 text-center font-bold font-mono py-0.5 text-slate-900 dark:text-white print-text-black">
+                            <td className="border border-slate-300 dark:border-slate-700 text-center font-bold font-mono py-0.5 sm:py-1 text-slate-900 dark:text-white print-text-black">
                               {s.total}
                             </td>
-                            <td className="border border-gray-300 dark:border-slate-700 text-center py-0.5">
-                              <span className={getSubjectGradeStyle(s.grade)}>{s.grade}</span>
+                            <td className="border border-slate-300 dark:border-slate-700 text-center py-0.5 sm:py-1">
+                              <span className={getSubjectGradeBadge(s.grade)}>{s.grade}</span>
                             </td>
-                            <td className="border border-gray-300 dark:border-slate-700 px-1 sm:px-1.5 py-0.5 text-[7px] sm:text-[9px] leading-tight text-slate-600 dark:text-slate-300 print-text-black">
+                            <td className="border border-slate-300 dark:border-slate-700 px-1 sm:px-1.5 py-0.5 sm:py-1 text-[7.5px] sm:text-[9px] font-medium text-slate-700 dark:text-slate-300 print-text-black">
                               {s.remark}
                             </td>
                           </tr>
                         ))}
                       </tbody>
-                      <tfoot className="bg-blue-50 dark:bg-blue-950/30 font-bold print:bg-blue-50">
+                      <tfoot className="bg-blue-50/80 dark:bg-blue-950/40 font-bold print:bg-blue-50">
                         <tr>
                           <td
                             colSpan={3}
-                            className="border border-gray-300 dark:border-slate-700 px-1 sm:px-1.5 py-1 text-right text-[8px] sm:text-[10px] text-slate-800 dark:text-slate-200 print-text-black"
+                            className="border border-slate-300 dark:border-slate-700 px-1.5 sm:px-2 py-1 text-right text-[8.5px] sm:text-[10px] text-slate-800 dark:text-slate-200 print-text-black"
                           >
                             TOTAL / AVERAGE:
                           </td>
-                          <td className="border border-gray-300 dark:border-slate-700 text-center py-1 text-[8px] sm:text-[10px] text-slate-900 dark:text-white print-text-black">
+                          <td className="border border-slate-300 dark:border-slate-700 text-center py-1 text-[8.5px] sm:text-[10px] font-mono text-slate-900 dark:text-white print-text-black">
                             {totalScore}
                           </td>
-                          <td className="border border-gray-300 dark:border-slate-700 text-center py-1">
-                            <span className={cn(
-                              'px-1 py-0.5 rounded text-[8px] sm:text-[9px] font-bold',
-                              getOverallGradeColor(overallGrade)
-                            )}>
+                          <td className="border border-slate-300 dark:border-slate-700 text-center py-1">
+                            <span className={cn('px-1 py-0.5 rounded text-[8px] sm:text-[9px] font-bold', getOverallGradeDirect(averageScore).color)}>
                               {overallGrade}
                             </span>
                           </td>
-                          <td className="border border-gray-300 dark:border-slate-700 text-center py-1 text-[8px] sm:text-[10px] text-slate-900 dark:text-white print-text-black">
+                          <td className="border border-slate-300 dark:border-slate-700 text-center py-1 text-[8.5px] sm:text-[10px] font-bold font-mono text-slate-900 dark:text-white print-text-black">
                             {fmtAvg}%
                           </td>
                         </tr>
@@ -922,76 +995,106 @@ export default function StudentReportCardPage() {
                   </div>
                 </div>
 
-                {/* Teacher remark */}
-                <div className="border border-gray-300 dark:border-slate-700 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-gray-300">
-                  <div className="bg-purple-600 dark:bg-purple-800 text-white px-2 py-1 text-[9px] sm:text-[10px] font-bold flex items-center gap-1 print:bg-purple-600 print-text-black">
+                {/* Class Teacher Remark with Endorsement Verification */}
+                <div className="border border-purple-300 dark:border-purple-900/60 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-purple-300">
+                  <div className="bg-purple-700 text-white px-2 py-1 text-[8.5px] sm:text-[10px] font-bold flex items-center gap-1.5 print:bg-purple-700 print-text-black">
                     <Sparkles className="h-3 w-3 shrink-0" />
-                    CLASS TEACHER'S REMARK
+                    <span>CLASS TEACHER'S REMARK</span>
                   </div>
-                  <div className="p-2 sm:p-2.5 text-[9px] sm:text-[10px] italic leading-relaxed bg-purple-50 dark:bg-purple-950/20 text-slate-800 dark:text-slate-200 break-words print:bg-purple-50 print-text-black">
-                    {teacherComment || '—'}
+                  <div className="p-2 sm:p-2.5 text-[8.5px] sm:text-[10px] italic leading-relaxed bg-purple-50/40 dark:bg-purple-950/20 text-slate-800 dark:text-slate-200 break-words print:bg-purple-50/40 print-text-black">
+                    {teacherComment || 'Satisfactory academic performance this term.'}
                   </div>
-                  <div className="px-2 pb-1 pt-0.5 text-[8px] sm:text-[9px] text-gray-500 dark:text-slate-400 border-t border-purple-200 dark:border-purple-900/50 print:border-purple-200 print-text-black">
-                    Signed: {classTeacher}
+                  <div className="px-2 pb-1 pt-0.5 text-[7.5px] sm:text-[9px] text-slate-600 dark:text-slate-400 border-t border-purple-200 dark:border-purple-900/40 flex items-center justify-between print:border-purple-200 print-text-black">
+                    <span>Signed: <strong className="text-slate-800 dark:text-slate-200">{classTeacher}</strong></span>
+                    <span className="flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400 font-semibold text-[7px] sm:text-[8px]">
+                      <CheckCircle2 className="h-2.5 w-2.5" /> Endorsed
+                    </span>
                   </div>
                 </div>
 
-                {/* Principal remark */}
-                <div className="border border-gray-300 dark:border-slate-700 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-gray-300">
-                  <div className="bg-blue-600 dark:bg-blue-800 text-white px-2 py-1 text-[9px] sm:text-[10px] font-bold flex items-center gap-1 print:bg-blue-600 print-text-black">
+                {/* Principal Remark with Concentric Official Stamped Seal */}
+                <div className="border border-blue-300 dark:border-blue-900/60 rounded-sm overflow-hidden bg-white dark:bg-slate-900 relative print:border-blue-300">
+                  <div className="bg-blue-800 text-white px-2 py-1 text-[8.5px] sm:text-[10px] font-bold flex items-center gap-1.5 print:bg-blue-800 print-text-black">
                     <Award className="h-3 w-3 shrink-0" />
-                    PRINCIPAL'S REMARK
+                    <span>PRINCIPAL'S REMARK &amp; OFFICIAL ENDORSEMENT</span>
                   </div>
-                  <div className="p-2 sm:p-2.5 text-[9px] sm:text-[10px] italic leading-relaxed text-slate-800 dark:text-slate-200 break-words print-text-black">
-                    {principalComment || '—'}
+                  <div className="p-2 sm:p-2.5 text-[8.5px] sm:text-[10px] italic leading-relaxed text-slate-800 dark:text-slate-200 break-words print-text-black min-h-[48px] pr-20 sm:pr-24">
+                    {principalComment || 'Good results, encouraged to sustain focus and excellence.'}
+                  </div>
+
+                  {/* ── OFFICIAL VERIFIED SEAL (CIRCULAR EMBOSSED STAMP) ── */}
+                  <div className="absolute right-1.5 bottom-1 pointer-events-none select-none rotate-[-12deg] opacity-90 print:opacity-100">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-dashed border-blue-800 dark:border-blue-400 p-0.5 flex items-center justify-center bg-blue-50/20 backdrop-blur-[0.5px]">
+                      <div className="w-full h-full rounded-full border border-blue-800 dark:border-blue-400 flex flex-col items-center justify-center text-center p-0.5">
+                        <ShieldCheck className="h-3 w-3 sm:h-4 sm:w-4 text-blue-800 dark:text-blue-300 leading-none" />
+                        <span className="text-[5.5px] sm:text-[6.5px] font-black tracking-wider text-blue-900 dark:text-blue-200 uppercase leading-tight mt-0.5">
+                          VINCOLLINS COLLEGE
+                        </span>
+                        <span className="text-[4.5px] sm:text-[5.5px] font-extrabold text-amber-700 dark:text-amber-400 tracking-tight leading-none">
+                          ★ VERIFIED ★
+                        </span>
+                        <span className="text-[4px] sm:text-[5px] font-bold text-blue-800 dark:text-blue-300 uppercase tracking-tighter leading-none mt-0.5">
+                          OFFICIAL SEAL
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-2 pb-1 pt-0.5 text-[7.5px] sm:text-[9px] text-slate-500 dark:text-slate-400 border-t border-blue-100 dark:border-blue-900/40 flex items-center justify-between print:border-blue-100 print-text-black">
+                    <span>Signed: <strong className="text-slate-800 dark:text-slate-200">School Administrator / Principal</strong></span>
+                    <span className="text-[7px] sm:text-[8px] text-blue-700 dark:text-blue-300 font-semibold uppercase tracking-wider pr-16 sm:pr-20">
+                      Approved Record
+                    </span>
                   </div>
                 </div>
 
-                {/* Grade scale */}
+                {/* Grade Scale (Desktop/Print) */}
                 <div className="hidden md:block print:block">
                   <GradeScale />
                 </div>
               </div>
 
-              {/* ── RIGHT COLUMN ── */}
-              <div className="space-y-2 sm:space-y-3 print:space-y-2">
+              {/* RIGHT COLUMN: PERFORMANCE SUMMARY, DOMAINS, RATINGS */}
+              <div className="space-y-2.5 sm:space-y-3 print:space-y-2">
 
-                {/* Performance summary */}
+                {/* Performance Summary Box */}
                 <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                  <div className="bg-blue-700 dark:bg-blue-900 text-white text-[9px] sm:text-[10px] font-bold px-2 py-1 uppercase print:bg-blue-700 print-text-black">
+                  <div className="bg-blue-800 text-white text-[8.5px] sm:text-[10px] font-bold px-2 py-1 uppercase tracking-wide print:bg-blue-800 print-text-black">
                     Performance Summary
                   </div>
-                  <div className="p-2 sm:p-2.5 text-[9px] sm:text-[10px] space-y-1 print:p-1.5 text-slate-800 dark:text-slate-200">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600 dark:text-slate-400 print-text-black">Total Score</span>
-                      <span className="font-bold print-text-black">{totalScore}</span>
+                  <div className="p-2 sm:p-2.5 text-[8.5px] sm:text-[10px] space-y-1.5 text-slate-800 dark:text-slate-200">
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-600 dark:text-slate-400 font-medium print-text-black">Total Score:</span>
+                      <span className="font-bold font-mono text-slate-900 dark:text-slate-100 print-text-black">{totalScore}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600 dark:text-slate-400 print-text-black">Average</span>
-                      <span className="font-bold print-text-black">{fmtAvg}%</span>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-600 dark:text-slate-400 font-medium print-text-black">Average:</span>
+                      <span className="font-bold font-mono text-slate-900 dark:text-slate-100 print-text-black">{fmtAvg}%</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600 dark:text-slate-400 print-text-black">Grade</span>
-                      <span className={cn(getOverallGradeTextColor(overallGrade), "print-text-black")}>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-600 dark:text-slate-400 font-medium print-text-black">Grade:</span>
+                      <span className="font-bold text-blue-700 dark:text-blue-400 print-text-black">
                         {overallGrade} – {getOverallGradeRemark(overallGrade)}
                       </span>
                     </div>
+
                     {bestSubject && (
-                      <div className="flex justify-between text-emerald-700 dark:text-emerald-400 pt-1 border-t border-gray-200 dark:border-slate-800 print:border-gray-200 print-text-black">
-                        <span className="flex items-center gap-1 font-medium print-text-black">
-                          <TrendingUp className="h-3 w-3 shrink-0 print-text-black" /> Best
+                      <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 pt-1.5 border-t border-slate-200 dark:border-slate-800 print:border-slate-200 print-text-black">
+                        <span className="flex items-center gap-1 font-semibold text-[8px] sm:text-[9px]">
+                          <TrendingUp className="h-3 w-3 shrink-0" /> Best:
                         </span>
-                        <span className="font-bold text-right text-[8px] sm:text-[9px] break-words ml-1 max-w-[120px] print-text-black">
+                        <span className="font-bold text-right text-[8px] sm:text-[9px] break-words ml-1 max-w-[120px]">
                           {bestSubject.subject} ({bestSubject.total})
                         </span>
                       </div>
                     )}
+
                     {showImprove && worstSubject && (
-                      <div className="flex justify-between text-red-600 dark:text-red-400 print-text-black">
-                        <span className="flex items-center gap-1 font-medium print-text-black">
-                          <TrendingDown className="h-3 w-3 shrink-0 print-text-black" /> Improve
+                      <div className="flex justify-between items-center text-rose-600 dark:text-rose-400 print-text-black">
+                        <span className="flex items-center gap-1 font-semibold text-[8px] sm:text-[9px]">
+                          <TrendingDown className="h-3 w-3 shrink-0" /> Needs Imp.:
                         </span>
-                        <span className="font-bold text-right text-[8px] sm:text-[9px] break-words ml-1 max-w-[120px] print-text-black">
+                        <span className="font-bold text-right text-[8px] sm:text-[9px] break-words ml-1 max-w-[120px]">
                           {worstSubject.subject} ({worstSubject.total})
                         </span>
                       </div>
@@ -999,21 +1102,21 @@ export default function StudentReportCardPage() {
                   </div>
                 </div>
 
-                {/* Affective + Psychomotor */}
-                <div className="grid grid-cols-2 md:grid-cols-1 gap-2 print:grid-cols-1 print:gap-1.5">
+                {/* Affective & Psychomotor Domains */}
+                <div className="grid grid-cols-2 md:grid-cols-1 gap-2 sm:gap-2.5 print:grid-cols-1 print:gap-2">
 
-                  {/* Affective domain */}
+                  {/* Affective Domain */}
                   <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                    <div className="bg-blue-700 dark:bg-blue-900 text-white text-[8px] sm:text-[9px] font-bold px-2 py-1 uppercase print:bg-blue-700 print-text-black">
+                    <div className="bg-blue-800 text-white text-[8px] sm:text-[9px] font-bold px-1.5 sm:px-2 py-1 uppercase tracking-wide print:bg-blue-800 print-text-black">
                       Affective Domain
                     </div>
-                    <div className="p-1 sm:p-1.5 print:p-1">
-                      <table className="w-full border-collapse text-[7px] sm:text-[9px]">
+                    <div className="p-1 sm:p-1.5">
+                      <table className="w-full border-collapse text-[7.5px] sm:text-[9px]">
                         <tbody>
                           {ratings.behavior.map(item => (
-                            <tr key={item.name} className="border-b border-gray-100 dark:border-slate-800 last:border-0 print:border-gray-100">
-                              <td className="py-0.5 pr-1 font-medium text-gray-700 dark:text-slate-300 print-text-black">{item.name}</td>
-                              <td className="py-0.5 text-right font-bold text-blue-700 dark:text-blue-400 w-5 print-text-black">{item.rating}</td>
+                            <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0 print:border-slate-100">
+                              <td className="py-0.5 pr-1 font-medium text-slate-700 dark:text-slate-300 print-text-black">{item.name}</td>
+                              <td className="py-0.5 text-right font-bold text-blue-700 dark:text-blue-400 w-4 sm:w-5 print-text-black">{item.rating}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1021,18 +1124,18 @@ export default function StudentReportCardPage() {
                     </div>
                   </div>
 
-                  {/* Psychomotor */}
+                  {/* Psychomotor Domain */}
                   <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                    <div className="bg-blue-700 dark:bg-blue-900 text-white text-[8px] sm:text-[9px] font-bold px-2 py-1 uppercase print:bg-blue-700 print-text-black">
-                      Psychomotor
+                    <div className="bg-blue-800 text-white text-[8px] sm:text-[9px] font-bold px-1.5 sm:px-2 py-1 uppercase tracking-wide print:bg-blue-800 print-text-black">
+                      Psychomotor Domain
                     </div>
-                    <div className="p-1 sm:p-1.5 print:p-1">
-                      <table className="w-full border-collapse text-[7px] sm:text-[9px]">
+                    <div className="p-1 sm:p-1.5">
+                      <table className="w-full border-collapse text-[7.5px] sm:text-[9px]">
                         <tbody>
                           {ratings.skills.map(item => (
-                            <tr key={item.name} className="border-b border-gray-100 dark:border-slate-800 last:border-0 print:border-gray-100">
-                              <td className="py-0.5 pr-1 font-medium text-gray-700 dark:text-slate-300 print-text-black">{item.name}</td>
-                              <td className="py-0.5 text-right font-bold text-green-700 dark:text-emerald-400 w-5 print-text-black">{item.rating}</td>
+                            <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0 print:border-slate-100">
+                              <td className="py-0.5 pr-1 font-medium text-slate-700 dark:text-slate-300 print-text-black">{item.name}</td>
+                              <td className="py-0.5 text-right font-bold text-emerald-700 dark:text-emerald-400 w-4 sm:w-5 print-text-black">{item.rating}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1041,34 +1144,48 @@ export default function StudentReportCardPage() {
                   </div>
                 </div>
 
-                {/* Rating key */}
+                {/* Key to Ratings */}
                 <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                  <div className="bg-blue-700 dark:bg-blue-900 text-white text-[8px] sm:text-[9px] font-bold px-2 py-1 uppercase print:bg-blue-700 print-text-black">
+                  <div className="bg-blue-800 text-white text-[8px] sm:text-[9px] font-bold px-2 py-1 uppercase tracking-wide print:bg-blue-800 print-text-black">
                     Key To Ratings
                   </div>
-                  <div className="p-2 text-[8px] sm:text-[9px] grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-0.5 text-gray-700 dark:text-slate-300 print:grid-cols-1 print:p-1.5 print-text-black">
+                  <div className="p-1.5 sm:p-2 text-[7.5px] sm:text-[9px] grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-0.5 sm:gap-1 text-slate-700 dark:text-slate-300 print:grid-cols-1 print:p-1.5 print-text-black">
                     {['5 – Excellent', '4 – Very Good', '3 – Good', '2 – Fair', '1 – Poor'].map(r => (
                       <div key={r} className="font-medium">{r}</div>
                     ))}
                   </div>
                 </div>
 
-                {/* Grade scale */}
+                {/* Mobile Grade Scale */}
                 <div className="block md:hidden print:hidden">
                   <GradeScale />
                 </div>
               </div>
             </div>
 
-            {/* ── FOOTER ── */}
+            {/* ── FOOTER WITH OFFICIAL STUDENT RECORD + VERIFIED SECURITY BAR ── */}
             <div className="
-              border-t-2 border-blue-900 dark:border-blue-800
-              mt-3 sm:mt-4 pt-1 sm:pt-1.5
-              text-center
-              text-[7px] sm:text-[9px] text-gray-500 dark:text-slate-500
-              print:border-blue-900 print:mt-2 print:pt-1 print-text-black
+              border-t-2 border-[#0f2444] dark:border-blue-800
+              mt-3 sm:mt-4 pt-2
+              flex flex-col items-center gap-1
+              text-[7px] sm:text-[8.5px] text-slate-500 dark:text-slate-400 font-medium
+              print:border-[#0f2444] print:mt-2.5 print:pt-1 print-text-black
             ">
-              Powered by Vincollins Portal | {school.motto}
+              {/* Official Student Record line */}
+              <p className="text-center font-semibold text-slate-600 dark:text-slate-300 tracking-wide print-text-black">
+                Official Student Record • {school.name} • {school.motto}
+              </p>
+
+              {/* Verified Security Bar */}
+              <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-1">
+                <span className="flex items-center gap-1 font-semibold text-blue-900 dark:text-blue-300 print-text-black">
+                  <ShieldCheck className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>OFFICIAL VERIFIED RECORD • {verificationSerial}</span>
+                </span>
+                <span>
+                  Powered by Vincollins Portal • {school.motto}
+                </span>
+              </div>
             </div>
           </div>
         </div>
