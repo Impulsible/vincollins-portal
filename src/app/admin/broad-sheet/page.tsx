@@ -1,6 +1,5 @@
 // app/admin/broad-sheet/page.tsx - COMPLETE WITH SS1/SS2/SS3 STREAM ISOLATION, SENIOR CRS FIX & DARK MODE
 'use client'
-
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,7 +23,6 @@ import { cn } from '@/lib/utils'
 // ── Constants ─────────────────────────────────────────────────────────────────
 const JSS_MIN_SUBJECTS = 16
 const SS_MIN_SUBJECTS = 9
-
 const SUBJECT_DISPLAY_NAMES: Record<string, string> = {
   'Cultural and Creative Arts': 'CCA',
   'Physical and Health Education': 'PHE',
@@ -46,7 +44,6 @@ const SUBJECT_DISPLAY_NAMES: Record<string, string> = {
   'CRK': 'CRS',
   'CRS': 'CRS',
 }
-
 const SUBJECT_ORDER: Record<string, number> = {
   'English Language': 1, 'English Studies': 1, 'Mathematics': 2,
   'Physics': 3, 'Chemistry': 4, 'Further Mathematics': 5, 'Basic Science': 6,
@@ -61,14 +58,14 @@ const SUBJECT_ORDER: Record<string, number> = {
 }
 
 // ── Normalization Helpers ─────────────────────────────────────────────────────
-export const isEnglish = (s?: string | null): boolean => {
+const isEnglish = (s?: string | null): boolean => {
   if (!s) return false
   const l = s.trim().toLowerCase()
   if (l.includes('literature')) return false
   return l === 'english' || l === 'english language' || l === 'english studies' || l.startsWith('english')
 }
 
-export const isCRS = (s?: string | null): boolean => {
+const isCRS = (s?: string | null): boolean => {
   if (!s) return false
   const l = s.trim().toLowerCase()
   if (l.includes('islam') || l.includes('irs') || l.includes('irk')) return false
@@ -96,37 +93,37 @@ export const isCRS = (s?: string | null): boolean => {
   )
 }
 
-export const isLiterature = (s?: string | null): boolean => {
+const isLiterature = (s?: string | null): boolean => {
   if (!s) return false
   const l = s.trim().toLowerCase()
   return l.includes('literature') || l === 'lit in eng' || l === 'lit in english' || l === 'literature in english'
 }
 
-export const isPHE = (s?: string | null): boolean => {
+const isPHE = (s?: string | null): boolean => {
   if (!s) return false
   const l = s.trim().toLowerCase()
   return l === 'phe' || l === 'physical and health education' || l === 'physical education'
 }
 
-export const isCCA = (s?: string | null): boolean => {
+const isCCA = (s?: string | null): boolean => {
   if (!s) return false
   const l = s.trim().toLowerCase()
   return l === 'cca' || l === 'cultural and creative arts' || l === 'creative arts'
 }
 
-export const isAgric = (s?: string | null): boolean => {
+const isAgric = (s?: string | null): boolean => {
   if (!s) return false
   const l = s.trim().toLowerCase()
   return l === 'agric' || l === 'agriculture' || l === 'agricultural science' || l === 'agric science'
 }
 
-export const isICT = (s?: string | null): boolean => {
+const isICT = (s?: string | null): boolean => {
   if (!s) return false
   const l = s.trim().toLowerCase()
   return l === 'ict' || l === 'information technology' || l === 'info tech' || l === 'computer studies' || l === 'data processing'
 }
 
-export const getScoreForSubject = (
+const getScoreForSubject = (
   subjectMap: Record<string, SubjectScore>,
   targetSubject: string
 ): SubjectScore | undefined => {
@@ -187,7 +184,7 @@ const sortSubjectsByOrder = (subjects: string[]) =>
   [...subjects].sort((a, b) => (SUBJECT_ORDER[a] || 999) - (SUBJECT_ORDER[b] || 999))
 
 // ── Year and Department Identification Helpers ────────────────────────────────
-export const getYearLevel = (str?: string | null): 'ss1' | 'ss2' | 'ss3' | 'jss1' | 'jss2' | 'jss3' | null => {
+const getYearLevel = (str?: string | null): 'ss1' | 'ss2' | 'ss3' | 'jss1' | 'jss2' | 'jss3' | null => {
   if (!str) return null
   const s = str.trim().toLowerCase()
   if (/\b(jss|js)\s*1\b/i.test(s) || /jss1|js1/i.test(s)) return 'jss1'
@@ -199,7 +196,7 @@ export const getYearLevel = (str?: string | null): 'ss1' | 'ss2' | 'ss3' | 'jss1
   return null
 }
 
-export const getStudentDepartment = (
+const getStudentDepartment = (
   cls?: string | null,
   dept?: string | null
 ): 'Arts' | 'Science' | 'Commercial' | null => {
@@ -210,41 +207,32 @@ export const getStudentDepartment = (
   return null
 }
 
-export const resolveStudentDept = (
+const resolveStudentDept = (
   studentClass?: string | null,
   studentDept?: string | null,
   currentSelectedClass?: string
 ): string => {
   const d = getStudentDepartment(studentClass, studentDept)
   if (d) return d
-
   const selDept = getStudentDepartment(currentSelectedClass, '')
   if (selDept) return selDept
-
   const year = getYearLevel(studentClass || currentSelectedClass)
   if (year && (year === 'jss1' || year === 'jss2' || year === 'jss3')) return 'Junior'
   return 'General'
 }
 
 /**
- * Strict class matcher:
- * - When targetClass is "SS1", matches ALL SS1 students (Science, Arts, Commercial).
- * - When targetClass is "SS1 Science", matches ONLY SS1 Science students.
- * - When targetClass is "SS1 Arts", matches ONLY SS1 Arts students.
- * - When targetClass is "SS1 Commercial", matches ONLY SS1 Commercial students.
- * - Identical logic applies to SS2 and SS3 and JSS classes.
+ * Strict class matcher
  */
-export const studentMatchesClass = (
+const studentMatchesClass = (
   student: { class?: string | null; department?: string | null },
   targetClass: string
 ): boolean => {
   if (!targetClass) return true
   const rawClass = (student.class || '').trim()
   const rawDept = (student.department || '').trim()
-
   const targetYear = getYearLevel(targetClass)
   const studentYear = getYearLevel(rawClass)
-
   if (targetYear) {
     if (studentYear && studentYear !== targetYear) {
       return false
@@ -252,16 +240,13 @@ export const studentMatchesClass = (
     if (!studentYear) {
       return false
     }
-
     const targetDept = getStudentDepartment(targetClass, '')
     if (targetDept) {
       const studentDept = getStudentDepartment(rawClass, rawDept)
       return studentDept === targetDept
     }
-
     return true
   }
-
   return rawClass.toLowerCase() === targetClass.toLowerCase()
 }
 
@@ -285,18 +270,15 @@ const JSS_SUBJECTS = [
   'Agricultural Science', 'Home Economics', 'Physical and Health Education', 'Christian Religious Studies',
   'French', 'Yoruba', 'Cultural and Creative Arts', 'Music', 'Security Education', 'History',
 ]
-
 const SS_SUBJECTS_SCIENCE = [
   'English Language', 'Mathematics', 'Biology', 'Chemistry', 'Physics', 
   'Further Mathematics', 'Agricultural Science', 'Data Processing', 'Civic Education', 'Economics'
 ]
-
 const SS_SUBJECTS_ARTS = [
   'English Language', 'Mathematics', 'Literature in English', 'Government', 
   'Christian Religious Studies', 'Economics', 'Data Processing', 'Agricultural Science', 
   'Civic Education', 'Biology'
 ]
-
 const SS_SUBJECTS_COMMERCIAL = [
   'English Language', 'Mathematics', 'Economics', 'Commerce', 
   'Financial Accounting', 'Government', 'Civic Education', 'Data Processing', 
@@ -334,7 +316,6 @@ const getAllSubjectsForClass = (cls: string) => {
 const getSubjectGrade = (s: number) => s >= 75 ? 'A1' : s >= 70 ? 'B2' : s >= 65 ? 'B3' : s >= 60 ? 'C4' : s >= 55 ? 'C5' : s >= 50 ? 'C6' : s >= 45 ? 'D7' : s >= 40 ? 'E8' : 'F9'
 const getOverallGrade = (p: number) => p >= 80 ? 'A' : p >= 70 ? 'B' : p >= 60 ? 'C' : p >= 50 ? 'P' : 'F'
 const getSubjectGradeRemark = (g: string) => ({ A1: 'Excellent', B2: 'Very Good', B3: 'Good', C4: 'Credit', C5: 'Credit', C6: 'Credit', D7: 'Pass', E8: 'Pass', F9: 'Fail' }[g] || '')
-
 const gradeChipClass = (g: string) => ({
   A1: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400', 
   B2: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400', 
@@ -346,7 +327,6 @@ const gradeChipClass = (g: string) => ({
   E8: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400', 
   F9: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400',
 }[g] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')
-
 const overallChipClass = (g: string) => ({
   A: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400', 
   B: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400', 
@@ -354,7 +334,6 @@ const overallChipClass = (g: string) => ({
   P: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400', 
   F: 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400',
 }[g] || 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')
-
 const extractFirstName = (name: string): string => {
   if (!name) return 'Student'
   const parts = name.trim().split(/\s+/)
@@ -431,27 +410,23 @@ interface StudentRecord {
 
 const LOAD_TIMEOUT = 10000
 const AUTO_REFRESH_INTERVAL = 30000
-
 const TERMS = [
   { value: 'first', label: 'First Term' }, 
   { value: 'second', label: 'Second Term' }, 
   { value: 'third', label: 'Third Term' }
 ]
-
 const DEPARTMENTS = [
   { value: 'all', label: 'All Departments' }, 
   { value: 'Arts', label: 'Arts' }, 
   { value: 'Science', label: 'Science' }, 
   { value: 'Commercial', label: 'Commercial' }
 ]
-
 const ALL_CLASSES = [
   'JSS 1', 'JSS 2', 'JSS 3', 
   'SS1', 'SS1 Science', 'SS1 Arts', 'SS1 Commercial', 
   'SS2', 'SS2 Science', 'SS2 Arts', 'SS2 Commercial', 
   'SS3', 'SS3 Science', 'SS3 Arts', 'SS3 Commercial'
 ]
-
 const getTermLabel = (t: string) => TERMS.find(x => x.value === t)?.label || 'Third Term'
 
 // ── Stat Card Component ───────────────────────────────────────────────────────
@@ -619,9 +594,7 @@ export default function BroadSheetPage() {
       const { data: rawStudents, error: studentError } = await query
       if (studentError) throw studentError
       
-      // Strict client-side filter:
-      // If "SS1", includes all SS1 students.
-      // If "SS1 Science", includes ONLY SS1 Science students, and so on.
+      // Strict client-side filter
       const classStudents = (rawStudents || []).filter(student => 
         studentMatchesClass(student, selectedClass)
       )
@@ -665,7 +638,6 @@ export default function BroadSheetPage() {
         
         return matchTerm && matchYear
       })
-
       const { data: existingReportCards } = await supabase
         .from('report_cards')
         .select('student_id, status, id')
@@ -677,7 +649,6 @@ export default function BroadSheetPage() {
         reportCardStatusMap[rc.student_id] = rc.status
         reportCardIdMap[rc.student_id] = rc.id
       })
-
       const records: StudentRecord[] = classStudents.map(student => {
         const studentDept = resolveStudentDept(student.class, student.department, selectedClass)
         const subjects = getSubjectsForStudent(student.class || selectedClass, studentDept)
@@ -913,7 +884,6 @@ export default function BroadSheetPage() {
             teacherComment = getFallbackTeacherComment(firstName, student.averageScore, best?.name || '', best?.total || 0, worst?.name || '', worst?.total || 0, gender)
             principalComment = getFallbackPrincipalComment(student.averageScore, firstName, gender)
           }
-
           const { data: existingCards } = await supabase
             .from('report_cards')
             .select('id')
@@ -929,7 +899,6 @@ export default function BroadSheetPage() {
               .eq('academic_year', selectedYear)
             if (deleteError) { errorCount++; continue }
           }
-
           const reportCardData = {
             student_id: student.id,
             student_name: student.name || 'Student',
@@ -959,7 +928,6 @@ export default function BroadSheetPage() {
             submitted_at: new Date().toISOString(),
             published_at: null
           }
-
           const { error: insertError } = await supabase.from('report_cards').insert(reportCardData).select()
           if (insertError) { errorCount++ } else {
             successCount++
@@ -1297,7 +1265,6 @@ export default function BroadSheetPage() {
                 </div>
               </div>
             </div>
-
             <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
               <Button onClick={handleGenerateReportCards} disabled={generating || publishing || stats.readyForReport === 0}
                 className="bg-violet-600 hover:bg-violet-700 dark:bg-violet-600 dark:hover:bg-violet-500 text-white shadow-sm gap-2 h-9">
