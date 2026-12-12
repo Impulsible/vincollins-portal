@@ -29,7 +29,7 @@ import {
   User, FileCheck, Download, Sparkles,
   ArrowLeft, Award, TrendingUp, TrendingDown,
   School, Mail, Phone, Edit2, Save, Calendar,
-  Lock, EyeOff, Filter, Users, Shield,
+  Lock, EyeOff, Filter, Users, Shield, ShieldCheck, Check,
 } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
@@ -145,7 +145,7 @@ const getSubjectGrade = (score: number): string => {
 }
 
 const getSubjectGradeStyle = (grade: string): string => {
-  const base = 'text-white font-bold px-1.5 py-0.5 rounded text-[9px] inline-block tracking-wider'
+  const base = 'text-white font-bold px-1.5 py-0.5 rounded text-[9px] inline-block tracking-wider print:px-1.5 print:py-0.5'
   switch (grade) {
     case 'A1': return `bg-emerald-600 ${base}`
     case 'B2': case 'B3': return `bg-blue-600 ${base}`
@@ -223,7 +223,7 @@ const StatCard = ({
     type="button"
     onClick={onClick}
     className={cn(
-      'w-full text-left p-4 rounded-xl border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-slate-400 dark:focus:ring-offset-slate-900',
+      'w-full text-left p-3.5 sm:p-4 rounded-xl border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-slate-400 dark:focus:ring-offset-slate-900',
       'bg-white dark:bg-slate-900',
       active 
         ? 'border-slate-800 dark:border-slate-400 shadow-md ring-2 ring-slate-800/10 dark:ring-slate-400/20' 
@@ -232,17 +232,17 @@ const StatCard = ({
   >
     <div className="flex items-start justify-between">
       <div>
-        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">{label}</p>
-        <p className={cn('text-2xl font-bold tracking-tight', valueClass || 'text-slate-900 dark:text-white')}>{value}</p>
+        <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-0.5 sm:mb-1">{label}</p>
+        <p className={cn('text-xl sm:text-2xl font-bold tracking-tight', valueClass || 'text-slate-900 dark:text-white')}>{value}</p>
       </div>
-      <div className={cn('p-2.5 rounded-lg shrink-0', iconClass)}>
-        <Icon className="h-4 w-4" />
+      <div className={cn('p-2 sm:p-2.5 rounded-lg shrink-0', iconClass)}>
+        <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
       </div>
     </div>
   </button>
 )
 
-// ── Report Card Document Preview ─────────────────────────────────────────────
+// ── Report Card Certificate Preview ──────────────────────────────────────────
 interface PreviewProps {
   card: ReportCard
   schoolSettings: any
@@ -284,9 +284,9 @@ function ReportCardPreview({
   
   const displaySubjects = sortSubjectsByOrder(Array.from(normalizedMap.values()))
   
-  // Exact Total & Exact Division (No rounding issues)
-  const computedTotal = displaySubjects.reduce((acc, s) => acc + (s.total || 0), 0)
-  const computedAverage = displaySubjects.length > 0 ? (computedTotal / displaySubjects.length) : (card.average_score || 0)
+  // Exact Total & Exact Division (No rounding errors)
+  const computedTotal = displaySubjects.reduce((acc, s) => acc + (Number(s.total) || 0), 0)
+  const computedAverage = displaySubjects.length > 0 ? (computedTotal / displaySubjects.length) : (Number(card.average_score) || 0)
   
   const overallGrade = getOverallGrade(computedAverage)
   const formattedAvg = formatScore(computedAverage)
@@ -297,364 +297,411 @@ function ReportCardPreview({
     : 'To be announced'
     
   const bestSubject = displaySubjects.length > 0
-    ? displaySubjects.reduce((a, b) => (a.total || 0) > (b.total || 0) ? a : b)
+    ? displaySubjects.reduce((a, b) => (Number(a.total) || 0) > (Number(b.total) || 0) ? a : b)
     : null
   const worstSubject = displaySubjects.length > 0
-    ? displaySubjects.reduce((a, b) => (a.total || 0) < (b.total || 0) ? a : b)
+    ? displaySubjects.reduce((a, b) => (Number(a.total) || 0) < (Number(b.total) || 0) ? a : b)
     : null
-  const showImprove = worstSubject && (worstSubject.total || 0) < 50
+  const showImprove = worstSubject && (Number(worstSubject.total) || 0) < 50
   const canEdit = !isPublishedToStudent(card.status)
 
   return (
-    <div className="w-full bg-white text-slate-900 border border-slate-300 md:border-2 md:border-blue-900 shadow-md p-4 sm:p-6 print:p-4 print:border-2 print:border-blue-900 print:shadow-none select-text">
-      {isPublishedToStudent(card.status) && (
-        <div className="no-print mb-4 flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2 text-xs text-emerald-800 font-medium">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>This report card is <strong>published</strong> and currently visible to the student.</span>
-        </div>
-      )}
+    <div className="print-card-outer bg-[#fdfbf7] dark:bg-slate-900 border-[3px] sm:border-[4px] border-[#0f2444] dark:border-blue-950 p-1.5 sm:p-2.5 rounded-sm sm:rounded-md shadow-md text-slate-900 dark:text-slate-100 select-text">
+      <div className="print-card-inner border-[1.5px] border-[#b45309] p-2.5 sm:p-4 md:p-5 bg-white dark:bg-slate-900 relative">
+        
+        {/* Certificate Gold Corner Accents */}
+        <div className="absolute top-1 left-1 w-3 h-3 border-t-2 border-l-2 border-[#b45309] pointer-events-none" />
+        <div className="absolute top-1 right-1 w-3 h-3 border-t-2 border-r-2 border-[#b45309] pointer-events-none" />
+        <div className="absolute bottom-1 left-1 w-3 h-3 border-b-2 border-l-2 border-[#b45309] pointer-events-none" />
+        <div className="absolute bottom-1 right-1 w-3 h-3 border-b-2 border-r-2 border-[#b45309] pointer-events-none" />
 
-      {/* Header */}
-      <div className="border-b-2 border-blue-900 pb-3.5 mb-3.5">
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-3 sm:gap-4 print:flex-row">
-          <div className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 flex items-center justify-center border-2 border-blue-900 rounded bg-blue-50/70">
-            {schoolSettings.logo ? (
-              <img src={schoolSettings.logo} alt="School Logo" className="w-12 h-12 sm:w-16 sm:h-16 object-contain" />
-            ) : (
-              <School className="h-8 w-8 sm:h-12 sm:w-12 text-blue-900" />
-            )}
+        {isPublishedToStudent(card.status) && (
+          <div className="no-print mb-3 flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-1.5 text-xs text-emerald-800 font-medium">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <span>This report card is <strong>published</strong> and currently visible to the student.</span>
           </div>
-          <div className="flex-1 text-center min-w-0">
-            <h1 className="text-base sm:text-xl font-bold uppercase text-blue-950 tracking-wide leading-tight break-words">
-              {schoolSettings.name || 'VINCOLLINS COLLEGE'}
-            </h1>
-            <p className="text-[10px] sm:text-xs text-slate-700 mt-0.5 leading-snug break-words font-medium">
-              {schoolSettings.address || '7/9 Lawani Street, off Ishaga Rd, Surulere, Lagos'}
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2.5 mt-0.5 text-[9px] sm:text-[11px] text-slate-600 font-medium">
-              <span className="flex items-center gap-1">
-                <Mail className="h-3 w-3 shrink-0 text-slate-500" />
-                <span className="break-all">{schoolSettings.email || 'vincollinscollege@gmail.com'}</span>
-              </span>
-              <span className="text-slate-400 hidden sm:inline">•</span>
-              <span className="flex items-center gap-1">
-                <Phone className="h-3 w-3 shrink-0 text-slate-500" />
-                {schoolSettings.phone || '+234 912 1155 554'}
-              </span>
+        )}
+
+        {/* Header Section */}
+        <div className="border-b-2 border-[#0f2444] pb-3 mb-3">
+          <div className="flex flex-row items-center justify-between gap-2 sm:gap-4">
+            
+            {/* School Logo */}
+            <div className="w-14 h-14 sm:w-20 sm:h-20 shrink-0 flex items-center justify-center border-2 border-[#0f2444] rounded bg-blue-50/70 p-1">
+              {schoolSettings.logo ? (
+                <img src={schoolSettings.logo} alt="School Logo" className="w-full h-full object-contain" />
+              ) : (
+                <School className="h-7 w-7 sm:h-10 sm:w-10 text-[#0f2444]" />
+              )}
             </div>
-            <p className="text-[10px] sm:text-xs italic text-amber-800 mt-1 font-semibold">
-              &ldquo;{schoolSettings.motto || 'Geared Towards Excellence'}&rdquo;
-            </p>
-            <div className="mt-2 pt-2 border-t border-blue-200">
-              <h2 className="font-bold text-xs sm:text-sm md:text-base text-blue-950 leading-tight tracking-wide uppercase">
-                Academic Performance Report
-              </h2>
-              <p className="text-[10px] sm:text-xs font-semibold text-slate-700 mt-0.5">
-                Academic Session: {card.academic_year}
+
+            {/* School Info */}
+            <div className="flex-1 text-center min-w-0 px-1">
+              <h1 className="text-sm sm:text-lg md:text-xl font-extrabold uppercase text-[#0f2444] dark:text-blue-300 tracking-wide leading-tight break-words">
+                {schoolSettings.name || 'VINCOLLINS COLLEGE'}
+              </h1>
+              <p className="text-[9px] sm:text-xs text-slate-700 dark:text-slate-300 mt-0.5 leading-snug break-words font-medium">
+                {schoolSettings.address || '7/9 Lawani Street, off Ishaga Rd, Surulere, Lagos'}
               </p>
-            </div>
-          </div>
-          <div className="w-16 h-20 sm:w-20 sm:h-24 border-2 border-blue-900 rounded overflow-hidden shrink-0 bg-slate-50 hidden sm:block">
-            {card.student_photo_url ? (
-              <img src={card.student_photo_url} alt="Student passport" className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-slate-400">
-                <User className="h-8 w-8 sm:h-10 sm:w-10" />
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Student Meta Details */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[11px] sm:text-xs mb-4 border-b border-slate-200 pb-3 print:grid-cols-2 print:text-[10px]">
-        {([
-          ['Student Name', card.student_display_name || card.student_name || 'Unknown'],
-          ['Admission Number', card.student_admission_number || '—'],
-          ['Class', card.class || '—'],
-          ['Term', termDisplay],
-        ] as [string, string][]).map(([label, value]) => (
-          <div key={label} className="flex items-baseline gap-2 py-0.5">
-            <span className="font-bold text-slate-700 shrink-0 w-32 sm:w-36">{label}:</span>
-            <span className="font-medium text-slate-900 break-words">{value}</span>
-          </div>
-        ))}
-        <div className="flex items-baseline gap-2 py-0.5">
-          <span className="font-bold text-slate-700 shrink-0 w-32 sm:w-36">Resumption Date:</span>
-          <span className="flex items-center gap-1.5 font-medium text-slate-900">
-            <Calendar className="h-3 w-3 text-blue-700 shrink-0" />
-            <span className="break-words">{fmtNextTerm}</span>
-          </span>
-        </div>
-      </div>
-
-      {/* Main Content Layout */}
-      <div className="flex flex-col md:grid md:grid-cols-[2.2fr_1.1fr] gap-4 print:grid print:grid-cols-[2.2fr_1.1fr] print:gap-3">
-        {/* Left Column: Scores & Comments */}
-        <div className="min-w-0 space-y-3.5">
-          <div className="border border-blue-900 rounded-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-[10px] sm:text-xs table-fixed min-w-[420px] print:min-w-0 print:text-[9px]">
-                <thead className="bg-blue-800 text-white font-semibold">
-                  <tr>
-                    <th className="border border-blue-700 px-2 py-1.5 text-left w-[32%]">Subject</th>
-                    <th className="border border-blue-700 px-1 py-1.5 text-center w-[10%]">CA</th>
-                    <th className="border border-blue-700 px-1 py-1.5 text-center w-[11%]">Exam</th>
-                    <th className="border border-blue-700 px-1 py-1.5 text-center w-[12%]">Total</th>
-                    <th className="border border-blue-700 px-1 py-1.5 text-center w-[12%]">Grade</th>
-                    <th className="border border-blue-700 px-2 py-1.5 text-left w-[23%]">Remark</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {displaySubjects.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="text-center py-6 text-slate-500 font-medium">No recorded subject scores found.</td>
-                    </tr>
-                  ) : (
-                    displaySubjects.map((s, idx) => {
-                      const grade = s.grade || getSubjectGrade(s.total || 0)
-                      return (
-                        <tr key={`${s.name || s.subject}-${idx}`} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'}>
-                          <td className="border border-slate-300 px-2 py-1 font-medium text-slate-800 break-words">{s.name || s.subject}</td>
-                          <td className="border border-slate-300 text-center font-mono py-1 text-slate-700">{s.ca ?? 0}</td>
-                          <td className="border border-slate-300 text-center font-mono py-1 text-slate-700">{s.exam ?? 0}</td>
-                          <td className="border border-slate-300 text-center font-bold font-mono py-1 text-slate-900">{s.total ?? 0}</td>
-                          <td className="border border-slate-300 text-center py-1">
-                            <span className={getSubjectGradeStyle(grade)}>{grade}</span>
-                          </td>
-                          <td className="border border-slate-300 px-2 py-1 text-[9px] sm:text-[10px] text-slate-700 break-words font-medium">
-                            {s.remark || getSubjectGradeRemark(grade)}
-                          </td>
-                        </tr>
-                      )
-                    })
-                  )}
-                </tbody>
-                <tfoot className="bg-blue-50/80 font-bold border-t-2 border-blue-900 text-slate-900">
-                  <tr>
-                    <td colSpan={3} className="border border-slate-300 px-2 py-1.5 text-right text-[10px] sm:text-xs uppercase tracking-wider text-slate-700">
-                      Total / Average:
-                    </td>
-                    <td className="border border-slate-300 text-center py-1.5 font-mono text-slate-950 font-extrabold">{computedTotal}</td>
-                    <td className="border border-slate-300 text-center py-1.5">
-                      <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', getOverallGradeColor(overallGrade))}>
-                        {overallGrade}
-                      </span>
-                    </td>
-                    <td className="border border-slate-300 text-center py-1.5 font-mono text-slate-950 font-extrabold">{formattedAvg}%</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
-
-          {/* Teacher Comment Section */}
-          <div className="border border-purple-300 rounded-sm overflow-hidden bg-white">
-            <div className="bg-purple-700 text-white px-2.5 py-1 text-[10px] sm:text-xs font-bold flex items-center justify-between gap-1">
-              <span className="flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                CLASS TEACHER&apos;S REMARK
-              </span>
-              <span className="no-print">
-                {canEdit && !editingTeacher && (
-                  <Button variant="ghost" size="sm"
-                    className="h-5 text-[9px] text-white hover:text-white hover:bg-purple-800 px-2 py-0"
-                    onClick={onEditTeacher}>
-                    <Edit2 className="h-2.5 w-2.5 mr-1" />Edit
-                  </Button>
-                )}
-                {canEdit && editingTeacher && (
-                  <Button variant="ghost" size="sm"
-                    className="h-5 text-[9px] text-white hover:text-white hover:bg-purple-800 px-2 py-0"
-                    onClick={onSaveTeacher} disabled={processingAction}>
-                    {processingAction ? <Loader2 className="h-2.5 w-2.5 mr-1 animate-spin" /> : <Save className="h-2.5 w-2.5 mr-1" />}
-                    Save
-                  </Button>
-                )}
-                {!canEdit && (
-                  <span className="text-[9px] text-purple-200 flex items-center gap-1">
-                    <Lock className="h-2.5 w-2.5" /> Published
-                  </span>
-                )}
-              </span>
-            </div>
-            {canEdit && editingTeacher ? (
-              <div className="p-1.5 bg-purple-50/50">
-                <Textarea 
-                  value={teacherComment} 
-                  onChange={e => onTeacherChange(e.target.value)}
-                  className="w-full rounded border border-purple-300 bg-white text-slate-900 text-[11px] p-2 min-h-[65px] resize-none focus:outline-none focus:ring-1 focus:ring-purple-600 focus:border-purple-600 placeholder:text-slate-400"
-                  placeholder="Enter teacher's comments…" 
-                />
-              </div>
-            ) : (
-              <div className="p-2.5 text-[10px] sm:text-xs italic leading-relaxed bg-purple-50/50 text-slate-800 break-words font-medium">
-                {teacherComment || 'No comment recorded.'}
-              </div>
-            )}
-            <div className="bg-slate-50 border-t border-purple-100 px-2.5 py-1 text-[9px] sm:text-[10px] text-slate-600 font-medium">
-              Signed: <span className="font-semibold text-slate-800">{card.class_teacher || 'Class Teacher'}</span>
-            </div>
-          </div>
-
-          {/* Principal Comment Section */}
-          <div className="border border-blue-300 rounded-sm overflow-hidden bg-white">
-            <div className="bg-blue-800 text-white px-2.5 py-1 text-[10px] sm:text-xs font-bold flex items-center justify-between gap-1">
-              <span className="flex items-center gap-1.5">
-                <Award className="h-3.5 w-3.5 shrink-0" />
-                PRINCIPAL&apos;S REMARK
-              </span>
-              <span className="no-print">
-                {canEdit && !editingPrincipal && (
-                  <Button variant="ghost" size="sm"
-                    className="h-5 text-[9px] text-white hover:text-white hover:bg-blue-900 px-2 py-0"
-                    onClick={onEditPrincipal}>
-                    <Edit2 className="h-2.5 w-2.5 mr-1" />Edit
-                  </Button>
-                )}
-                {canEdit && editingPrincipal && (
-                  <Button variant="ghost" size="sm"
-                    className="h-5 text-[9px] text-white hover:text-white hover:bg-blue-900 px-2 py-0"
-                    onClick={onSavePrincipal} disabled={processingAction}>
-                    {processingAction ? <Loader2 className="h-2.5 w-2.5 mr-1 animate-spin" /> : <Save className="h-2.5 w-2.5 mr-1" />}
-                    Save
-                  </Button>
-                )}
-                {!canEdit && (
-                  <span className="text-[9px] text-blue-200 flex items-center gap-1">
-                    <Lock className="h-2.5 w-2.5" /> Published
-                  </span>
-                )}
-              </span>
-            </div>
-            {canEdit && editingPrincipal ? (
-              <div className="p-1.5 bg-blue-50/50">
-                <Textarea 
-                  value={principalComment} 
-                  onChange={e => onPrincipalChange(e.target.value)}
-                  className="w-full rounded border border-blue-300 bg-white text-slate-900 text-[11px] p-2 min-h-[65px] resize-none focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 placeholder:text-slate-400"
-                  placeholder="Enter principal's remarks…" 
-                />
-              </div>
-            ) : (
-              <div className="p-2.5 text-[10px] sm:text-xs italic leading-relaxed bg-blue-50/40 text-slate-800 break-words font-medium">
-                {principalComment || 'No comment recorded.'}
-              </div>
-            )}
-          </div>
-
-          {/* Grade Scales */}
-          <div className="border border-slate-300 rounded-sm overflow-hidden bg-white hidden sm:block print:block">
-            <div className="bg-slate-800 text-white text-[9px] sm:text-[10px] px-2 py-1 font-bold">Grading Key</div>
-            <div className="p-2 bg-white">
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 text-[8px] sm:text-[9px]">
-                {(['A1|75-100','B2|70-74','B3|65-69','C4|60-64','C5|55-59','C6|50-54','D7|45-49','E8|40-44','F9|0-39']).map(item => {
-                  const [g, r] = item.split('|')
-                  return (
-                    <div key={g} className="flex items-center gap-1 font-medium">
-                      <span className={getSubjectGradeStyle(g)}>{g}</span>
-                      <span className="text-slate-700 font-mono">{r}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Summaries & Domains */}
-        <div className="space-y-3.5">
-          <div className="border border-blue-900 rounded-sm overflow-hidden bg-white shadow-sm">
-            <div className="bg-blue-800 text-white text-[10px] sm:text-xs font-bold px-2.5 py-1 uppercase tracking-wider">
-              Performance Summary
-            </div>
-            <div className="p-3 text-[11px] sm:text-xs space-y-1.5 text-slate-800">
-              <div className="flex justify-between items-center py-0.5">
-                <span className="font-medium text-slate-600">Total Score:</span>
-                <span className="font-mono font-bold text-slate-950">{computedTotal}</span>
-              </div>
-              <div className="flex justify-between items-center py-0.5 border-t border-slate-100">
-                <span className="font-medium text-slate-600">Average:</span>
-                <span className="font-mono font-extrabold text-slate-950">{formattedAvg}%</span>
-              </div>
-              <div className="flex justify-between items-center py-0.5 border-t border-slate-100">
-                <span className="font-medium text-slate-600">Overall Grade:</span>
-                <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', getOverallGradeColor(overallGrade))}>
-                  {overallGrade} ({ { A: 'Excellent', B: 'Very Good', C: 'Good', P: 'Pass', F: 'Fail' }[overallGrade] || '' })
+              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 mt-0.5 text-[8.5px] sm:text-[10.5px] text-slate-600 dark:text-slate-400 font-medium">
+                <span className="flex items-center gap-1">
+                  <Mail className="h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0 text-slate-500" />
+                  <span className="break-all">{schoolSettings.email || 'vincollinscollege@gmail.com'}</span>
+                </span>
+                <span className="text-slate-400 hidden sm:inline">•</span>
+                <span className="flex items-center gap-1">
+                  <Phone className="h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0 text-slate-500" />
+                  {schoolSettings.phone || '+234 912 1155 554'}
                 </span>
               </div>
-              {bestSubject && (
-                <div className="flex justify-between items-start text-emerald-800 pt-1.5 border-t border-slate-200">
-                  <span className="flex items-center gap-1 font-semibold text-[10px]"><TrendingUp className="h-3 w-3 shrink-0" /> Best:</span>
-                  <span className="font-bold text-right text-[10px] break-words ml-2 font-mono">
-                    {bestSubject.name || bestSubject.subject} ({bestSubject.total})
-                  </span>
+              <p className="text-[9.5px] sm:text-xs italic text-[#b45309] dark:text-amber-400 mt-0.5 font-bold">
+                &ldquo;{schoolSettings.motto || 'Geared Towards Excellence'}&rdquo;
+              </p>
+              <div className="mt-1.5 pt-1.5 border-t border-blue-200 dark:border-blue-900/60">
+                <h2 className="font-extrabold text-[11px] sm:text-sm md:text-base text-[#0f2444] dark:text-blue-300 leading-tight tracking-wide uppercase">
+                  Academic Performance Report
+                </h2>
+                <p className="text-[9.5px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5">
+                  Academic Session: {card.academic_year}
+                </p>
+              </div>
+            </div>
+
+            {/* Passport Photo with Verification Watermark */}
+            <div className="w-16 h-20 sm:w-20 sm:h-24 border-2 border-[#0f2444] rounded overflow-hidden shrink-0 bg-slate-50 relative shadow-sm">
+              {card.student_photo_url ? (
+                <img src={card.student_photo_url} alt="Student passport" className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-slate-400">
+                  <User className="h-8 w-8 sm:h-10 sm:w-10" />
                 </div>
               )}
-              {showImprove && worstSubject && (
-                <div className="flex justify-between items-start text-rose-700 pt-1 border-t border-slate-100">
-                  <span className="flex items-center gap-1 font-semibold text-[10px]"><TrendingDown className="h-3 w-3 shrink-0" /> Needs Focus:</span>
-                  <span className="font-bold text-right text-[10px] break-words ml-2 font-mono">
-                    {worstSubject.name || worstSubject.subject} ({worstSubject.total})
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-1 gap-3.5 print:grid-cols-1">
-            <div className="border border-slate-300 rounded-sm overflow-hidden bg-white">
-              <div className="bg-slate-800 text-white text-[9px] sm:text-[10px] font-bold px-2 py-1 uppercase tracking-wider">
-                Affective Domain
+              <div className="absolute bottom-1 left-1/2 -translate-x-1/2 rotate-[-18deg] bg-emerald-600/90 text-white text-[7.5px] sm:text-[8.5px] font-black px-1.5 py-0.5 rounded shadow tracking-wider uppercase flex items-center gap-0.5 whitespace-nowrap pointer-events-none">
+                <ShieldCheck className="h-2.5 w-2.5 shrink-0" /> VERIFIED
               </div>
-              <div className="p-1.5">
-                <table className="w-full border-collapse border border-slate-300 text-[9px] sm:text-[10px]">
-                  <tbody>
-                    {[{name:'Honesty',rating:4},{name:'Neatness',rating:4},{name:'Obedience',rating:4},{name:'Orderliness',rating:3},{name:'Diligence',rating:4},{name:'Punctuality',rating:4},{name:'Leadership',rating:3},{name:'Politeness',rating:4}].map(item => (
-                      <tr key={item.name} className="border-b border-slate-200 last:border-0">
-                        <td className="px-1.5 py-0.5 font-medium text-slate-700">{item.name}</td>
-                        <td className="text-center w-7 font-bold text-blue-800 font-mono">{item.rating}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div className="border border-slate-300 rounded-sm overflow-hidden bg-white">
-              <div className="bg-slate-800 text-white text-[9px] sm:text-[10px] font-bold px-2 py-1 uppercase tracking-wider">
-                Psychomotor Domain
-              </div>
-              <div className="p-1.5">
-                <table className="w-full border-collapse border border-slate-300 text-[9px] sm:text-[10px]">
-                  <tbody>
-                    {[{name:'Handwriting',rating:4},{name:'Verbal Fluency',rating:4},{name:'Sports',rating:3},{name:'Handling Tools',rating:3},{name:'Club Activities',rating:4}].map(item => (
-                      <tr key={item.name} className="border-b border-slate-200 last:border-0">
-                        <td className="px-1.5 py-0.5 font-medium text-slate-700">{item.name}</td>
-                        <td className="text-center w-7 font-bold text-emerald-800 font-mono">{item.rating}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <div className="border border-slate-200 rounded-sm p-2 bg-slate-50 text-[8px] sm:text-[9px] text-slate-600 font-medium">
-            <div className="font-bold text-slate-800 mb-1">Behavioral Rating Key:</div>
-            <div className="flex flex-wrap gap-x-2.5 gap-y-0.5">
-              <span>5 – Excellent</span>
-              <span>4 – Very Good</span>
-              <span>3 – Good</span>
-              <span>2 – Fair</span>
-              <span>1 – Needs Support</span>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Footer */}
-      <div className="border-t border-slate-300 mt-4 pt-2 text-center text-[8px] sm:text-[10px] text-slate-500 font-medium">
-        Official Student Record • {schoolSettings.name || 'Vincollins College'} • {schoolSettings.motto || 'Geared Towards Excellence'}
+        {/* Student Meta Details with Dotted Underlines */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-[10.5px] sm:text-xs mb-3.5 border-b border-slate-200 dark:border-slate-800 pb-3 print:grid-cols-2 print:text-[10px]">
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Student Name:</span>
+            <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5 truncate">
+              {card.student_display_name || card.student_name || 'Unknown'}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Admission No:</span>
+            <span className="flex-1 font-semibold font-mono text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5 truncate">
+              {card.student_admission_number || '—'}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Class:</span>
+            <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5">
+              {card.class || '—'}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Term:</span>
+            <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5">
+              {termDisplay}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1.5 sm:col-span-2">
+            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Next Term Resumption:</span>
+            <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5 flex items-center gap-1.5">
+              <Calendar className="h-3 w-3 text-blue-700 shrink-0" />
+              {fmtNextTerm}
+            </span>
+          </div>
+        </div>
+
+        {/* Main Content Layout */}
+        <div className="flex flex-col md:grid md:grid-cols-[2.2fr_1.1fr] gap-3.5 print:grid print:grid-cols-[2.2fr_1.1fr] print:gap-3">
+          
+          {/* Left Column: Scores & Comments */}
+          <div className="min-w-0 space-y-3">
+            
+            {/* Subject Scores Table */}
+            <div className="border border-blue-900 rounded-sm overflow-hidden shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-[10px] sm:text-xs table-fixed min-w-[380px] print:min-w-0 print:text-[9px]">
+                  <thead className="bg-[#1e40af] text-white font-bold tracking-wide">
+                    <tr>
+                      <th className="border border-blue-700 px-2 py-1.5 text-left w-[32%]">Subject</th>
+                      <th className="border border-blue-700 px-1 py-1.5 text-center w-[11%]">CA (40)</th>
+                      <th className="border border-blue-700 px-1 py-1.5 text-center w-[11%]">Exam (60)</th>
+                      <th className="border border-blue-700 px-1 py-1.5 text-center w-[13%]">Total (100)</th>
+                      <th className="border border-blue-700 px-1 py-1.5 text-center w-[11%]">Grade</th>
+                      <th className="border border-blue-700 px-2 py-1.5 text-left w-[22%]">Remark</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {displaySubjects.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="text-center py-6 text-slate-500 font-medium">No recorded subject scores found.</td>
+                      </tr>
+                    ) : (
+                      displaySubjects.map((s, idx) => {
+                        const grade = s.grade || getSubjectGrade(Number(s.total) || 0)
+                        return (
+                          <tr key={`${s.name || s.subject}-${idx}`} className={idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/90 dark:bg-slate-800/50'}>
+                            <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 font-medium text-slate-800 dark:text-slate-200 break-words">{s.name || s.subject}</td>
+                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-1 text-slate-700 dark:text-slate-300">{s.ca ?? 0}</td>
+                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-1 text-slate-700 dark:text-slate-300">{s.exam ?? 0}</td>
+                            <td className="border border-slate-300 dark:border-slate-700 text-center font-bold font-mono py-1 text-slate-900 dark:text-white">{s.total ?? 0}</td>
+                            <td className="border border-slate-300 dark:border-slate-700 text-center py-1">
+                              <span className={getSubjectGradeStyle(grade)}>{grade}</span>
+                            </td>
+                            <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 text-[9px] sm:text-[10px] text-slate-700 dark:text-slate-300 break-words font-medium">
+                              {s.remark || getSubjectGradeRemark(grade)}
+                            </td>
+                          </tr>
+                        )
+                      })
+                    )}
+                  </tbody>
+                  <tfoot className="bg-blue-50/80 dark:bg-slate-800 font-bold border-t-2 border-blue-900 text-slate-900 dark:text-white">
+                    <tr>
+                      <td colSpan={3} className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-right text-[10px] sm:text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                        Total / Average:
+                      </td>
+                      <td className="border border-slate-300 dark:border-slate-700 text-center py-1.5 font-mono text-slate-950 dark:text-white font-extrabold">{computedTotal}</td>
+                      <td className="border border-slate-300 dark:border-slate-700 text-center py-1.5">
+                        <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', getOverallGradeColor(overallGrade))}>
+                          {overallGrade}
+                        </span>
+                      </td>
+                      <td className="border border-slate-300 dark:border-slate-700 text-center py-1.5 font-mono text-slate-950 dark:text-white font-extrabold">{formattedAvg}%</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            {/* Teacher Comment Section */}
+            <div className="border border-purple-300 dark:border-purple-900 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
+              <div className="bg-[#7e22ce] text-white px-2.5 py-1 text-[10px] sm:text-xs font-bold flex items-center justify-between gap-1">
+                <span className="flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  CLASS TEACHER&apos;S REMARK
+                </span>
+                <span className="no-print">
+                  {canEdit && !editingTeacher && (
+                    <Button variant="ghost" size="sm"
+                      className="h-5 text-[9px] text-white hover:text-white hover:bg-purple-800 px-2 py-0"
+                      onClick={onEditTeacher}>
+                      <Edit2 className="h-2.5 w-2.5 mr-1" />Edit
+                    </Button>
+                  )}
+                  {canEdit && editingTeacher && (
+                    <Button variant="ghost" size="sm"
+                      className="h-5 text-[9px] text-white hover:text-white hover:bg-purple-800 px-2 py-0"
+                      onClick={onSaveTeacher} disabled={processingAction}>
+                      {processingAction ? <Loader2 className="h-2.5 w-2.5 mr-1 animate-spin" /> : <Save className="h-2.5 w-2.5 mr-1" />}
+                      Save
+                    </Button>
+                  )}
+                  {!canEdit && (
+                    <span className="text-[9px] text-purple-200 flex items-center gap-1">
+                      <Lock className="h-2.5 w-2.5" /> Published
+                    </span>
+                  )}
+                </span>
+              </div>
+              {canEdit && editingTeacher ? (
+                <div className="p-1.5 bg-purple-50/50 dark:bg-slate-800/50">
+                  <Textarea 
+                    value={teacherComment} 
+                    onChange={e => onTeacherChange(e.target.value)}
+                    className="w-full rounded border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-[11px] p-2 min-h-[60px] resize-none focus:outline-none focus:ring-1 focus:ring-purple-600 focus:border-purple-600"
+                    placeholder="Enter teacher's comments…" 
+                  />
+                </div>
+              ) : (
+                <div className="p-2.5 text-[10px] sm:text-xs italic leading-relaxed bg-purple-50/40 dark:bg-purple-950/20 text-slate-800 dark:text-slate-200 break-words font-medium">
+                  {teacherComment || 'No comment recorded.'}
+                </div>
+              )}
+              <div className="bg-slate-50 dark:bg-slate-800/80 border-t border-purple-100 dark:border-purple-900/40 px-2.5 py-1 text-[9px] sm:text-[10px] text-slate-600 dark:text-slate-400 font-medium flex items-center justify-between">
+                <span>Signed: <strong className="text-slate-800 dark:text-slate-200">{card.class_teacher || 'Class Teacher'}</strong></span>
+                <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400 font-semibold text-[8.5px]">
+                  <Check className="h-2.5 w-2.5" /> Endorsed
+                </span>
+              </div>
+            </div>
+
+            {/* Principal Comment Section & Official Seal */}
+            <div className="border border-blue-300 dark:border-blue-900 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
+              <div className="bg-[#1e40af] text-white px-2.5 py-1 text-[10px] sm:text-xs font-bold flex items-center justify-between gap-1">
+                <span className="flex items-center gap-1.5">
+                  <Award className="h-3.5 w-3.5 shrink-0" />
+                  PRINCIPAL&apos;S REMARK & ENDORSEMENT
+                </span>
+                <span className="no-print">
+                  {canEdit && !editingPrincipal && (
+                    <Button variant="ghost" size="sm"
+                      className="h-5 text-[9px] text-white hover:text-white hover:bg-blue-900 px-2 py-0"
+                      onClick={onEditPrincipal}>
+                      <Edit2 className="h-2.5 w-2.5 mr-1" />Edit
+                    </Button>
+                  )}
+                  {canEdit && editingPrincipal && (
+                    <Button variant="ghost" size="sm"
+                      className="h-5 text-[9px] text-white hover:text-white hover:bg-blue-900 px-2 py-0"
+                      onClick={onSavePrincipal} disabled={processingAction}>
+                      {processingAction ? <Loader2 className="h-2.5 w-2.5 mr-1 animate-spin" /> : <Save className="h-2.5 w-2.5 mr-1" />}
+                      Save
+                    </Button>
+                  )}
+                  {!canEdit && (
+                    <span className="text-[9px] text-blue-200 flex items-center gap-1">
+                      <Lock className="h-2.5 w-2.5" /> Published
+                    </span>
+                  )}
+                </span>
+              </div>
+              {canEdit && editingPrincipal ? (
+                <div className="p-1.5 bg-blue-50/50 dark:bg-slate-800/50">
+                  <Textarea 
+                    value={principalComment} 
+                    onChange={e => onPrincipalChange(e.target.value)}
+                    className="w-full rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-[11px] p-2 min-h-[60px] resize-none focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                    placeholder="Enter principal's remarks…" 
+                  />
+                </div>
+              ) : (
+                <div className="p-2.5 text-[10px] sm:text-xs italic leading-relaxed bg-blue-50/40 dark:bg-blue-950/20 text-slate-800 dark:text-slate-200 break-words font-medium">
+                  {principalComment || 'No comment recorded.'}
+                </div>
+              )}
+              <div className="bg-slate-50 dark:bg-slate-800/80 border-t border-blue-100 dark:border-blue-900/40 px-2.5 py-1 text-[9px] sm:text-[10px] flex items-center justify-between text-slate-600 dark:text-slate-400 font-medium">
+                <span>Status: <strong className="text-slate-800 dark:text-slate-200">Officially Certified</strong></span>
+                <div className="rotate-[-6deg] border border-dashed border-blue-900 dark:border-blue-400 bg-blue-50/80 dark:bg-blue-950/60 rounded px-1.5 py-0.5 text-[8px] font-black text-blue-950 dark:text-blue-300 uppercase tracking-wider">
+                  ★ OFFICIAL SEAL ★
+                </div>
+              </div>
+            </div>
+
+            {/* Grading Key */}
+            <div className="border border-slate-300 dark:border-slate-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
+              <div className="bg-slate-800 text-white text-[9px] sm:text-[10px] px-2 py-1 font-bold">Grading Key</div>
+              <div className="p-2 bg-white dark:bg-slate-900">
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 text-[8px] sm:text-[9px]">
+                  {(['A1|75-100','B2|70-74','B3|65-69','C4|60-64','C5|55-59','C6|50-54','D7|45-49','E8|40-44','F9|0-39']).map(item => {
+                    const [g, r] = item.split('|')
+                    return (
+                      <div key={g} className="flex items-center gap-1 font-medium">
+                        <span className={getSubjectGradeStyle(g)}>{g}</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-mono">{r}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Summaries & Domains */}
+          <div className="space-y-3">
+            
+            {/* Performance Summary Card */}
+            <div className="border border-blue-900 rounded-sm overflow-hidden bg-white dark:bg-slate-900 shadow-xs">
+              <div className="bg-[#1e40af] text-white text-[10px] sm:text-xs font-bold px-2.5 py-1 uppercase tracking-wider">
+                Performance Summary
+              </div>
+              <div className="p-3 text-[11px] sm:text-xs space-y-1.5 text-slate-800 dark:text-slate-200">
+                <div className="flex justify-between items-center py-0.5">
+                  <span className="font-medium text-slate-600 dark:text-slate-400">Total Score:</span>
+                  <span className="font-mono font-bold text-slate-950 dark:text-white">{computedTotal}</span>
+                </div>
+                <div className="flex justify-between items-center py-0.5 border-t border-slate-100 dark:border-slate-800">
+                  <span className="font-medium text-slate-600 dark:text-slate-400">Average:</span>
+                  <span className="font-mono font-extrabold text-slate-950 dark:text-white">{formattedAvg}%</span>
+                </div>
+                <div className="flex justify-between items-center py-0.5 border-t border-slate-100 dark:border-slate-800">
+                  <span className="font-medium text-slate-600 dark:text-slate-400">Overall Grade:</span>
+                  <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', getOverallGradeColor(overallGrade))}>
+                    {overallGrade} ({ { A: 'Excellent', B: 'Very Good', C: 'Good', P: 'Pass', F: 'Fail' }[overallGrade] || '' })
+                  </span>
+                </div>
+                {bestSubject && (
+                  <div className="flex justify-between items-start text-emerald-800 dark:text-emerald-300 pt-1.5 border-t border-slate-200 dark:border-slate-800">
+                    <span className="flex items-center gap-1 font-semibold text-[10px]"><TrendingUp className="h-3 w-3 shrink-0" /> Best:</span>
+                    <span className="font-bold text-right text-[10px] break-words ml-2 font-mono">
+                      {bestSubject.name || bestSubject.subject} ({bestSubject.total})
+                    </span>
+                  </div>
+                )}
+                {showImprove && worstSubject && (
+                  <div className="flex justify-between items-start text-rose-700 dark:text-rose-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <span className="flex items-center gap-1 font-semibold text-[10px]"><TrendingDown className="h-3 w-3 shrink-0" /> Needs Focus:</span>
+                    <span className="font-bold text-right text-[10px] break-words ml-2 font-mono">
+                      {worstSubject.name || worstSubject.subject} ({worstSubject.total})
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Affective & Psychomotor Domains */}
+            <div className="grid grid-cols-2 md:grid-cols-1 gap-3 print:grid-cols-1">
+              <div className="border border-slate-300 dark:border-slate-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
+                <div className="bg-slate-800 text-white text-[9px] sm:text-[10px] font-bold px-2 py-1 uppercase tracking-wider">
+                  Affective Domain
+                </div>
+                <div className="p-1">
+                  <table className="w-full border-collapse border border-slate-200 dark:border-slate-800 text-[9px] sm:text-[10px]">
+                    <tbody>
+                      {[{name:'Honesty',rating:4},{name:'Neatness',rating:4},{name:'Obedience',rating:4},{name:'Orderliness',rating:3},{name:'Diligence',rating:4},{name:'Punctuality',rating:4},{name:'Leadership',rating:3},{name:'Politeness',rating:4}].map(item => (
+                        <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0">
+                          <td className="px-1.5 py-0.5 font-medium text-slate-700 dark:text-slate-300">{item.name}</td>
+                          <td className="text-center w-6 font-bold text-blue-800 dark:text-blue-400 font-mono">{item.rating}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="border border-slate-300 dark:border-slate-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
+                <div className="bg-slate-800 text-white text-[9px] sm:text-[10px] font-bold px-2 py-1 uppercase tracking-wider">
+                  Psychomotor Domain
+                </div>
+                <div className="p-1">
+                  <table className="w-full border-collapse border border-slate-200 dark:border-slate-800 text-[9px] sm:text-[10px]">
+                    <tbody>
+                      {[{name:'Handwriting',rating:4},{name:'Verbal Fluency',rating:4},{name:'Sports',rating:3},{name:'Handling Tools',rating:3},{name:'Club Activities',rating:4}].map(item => (
+                        <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0">
+                          <td className="px-1.5 py-0.5 font-medium text-slate-700 dark:text-slate-300">{item.name}</td>
+                          <td className="text-center w-6 font-bold text-emerald-800 dark:text-emerald-400 font-mono">{item.rating}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-slate-200 dark:border-slate-800 rounded-sm p-2 bg-slate-50 dark:bg-slate-800/50 text-[8px] sm:text-[9px] text-slate-600 dark:text-slate-400 font-medium">
+              <div className="font-bold text-slate-800 dark:text-slate-200 mb-0.5">Rating Scale:</div>
+              <div className="flex flex-wrap gap-x-2 gap-y-0.5">
+                <span>5-Ex</span>
+                <span>4-V.Good</span>
+                <span>3-Good</span>
+                <span>2-Fair</span>
+                <span>1-Weak</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Certificate Verification Footer */}
+        <div className="border-t border-slate-300 dark:border-slate-800 mt-3 pt-2 text-center text-[8px] sm:text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">
+          OFFICIAL VERIFIED RECORD • VC-{card.student_admission_number || 'STU'}-{card.academic_year.replace('/', '-')}-{card.term.toUpperCase()} • {schoolSettings.motto || 'Geared Towards Excellence'}
+        </div>
       </div>
     </div>
   )
@@ -694,16 +741,74 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
 
   const reportRef = useRef<HTMLDivElement>(null)
 
+  // Certificate-Preserving Print Style
   const handleDownloadPDF = useReactToPrint({
     contentRef: reportRef,
     documentTitle: `${selectedCard?.student_display_name || selectedCard?.student_name || 'Student'}_Report_Card`,
     pageStyle: `
-      @page { size: A4 portrait; margin: 6mm; }
+      @page {
+        size: A4 portrait;
+        margin: 4mm !important;
+      }
       @media print {
-        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-        body { background: white !important; margin: 0 !important; color: #000 !important; }
-        .no-print { display: none !important; }
-        table { border-collapse: collapse !important; width: 100% !important; }
+        * {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+          color-adjust: exact !important;
+        }
+        html, body {
+          background: #ffffff !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          color: #0f172a !important;
+          font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+        }
+        .no-print {
+          display: none !important;
+        }
+        .print-card-outer {
+          page-break-inside: avoid !important;
+          break-inside: avoid !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          background: #fdfbf7 !important;
+          border: 3.5px solid #0f2444 !important;
+          padding: 3mm !important;
+          box-shadow: none !important;
+          border-radius: 4px !important;
+        }
+        .print-card-inner {
+          border: 1.5px solid #b45309 !important;
+          background: #ffffff !important;
+          padding: 3.5mm !important;
+        }
+        table {
+          width: 100% !important;
+          border-collapse: collapse !important;
+        }
+        .bg-blue-800, .bg-blue-700, .bg-blue-600, .bg-royal-header {
+          background-color: #1e40af !important;
+          color: #ffffff !important;
+        }
+        .bg-purple-700, .bg-purple-600 {
+          background-color: #7e22ce !important;
+          color: #ffffff !important;
+        }
+        .bg-purple-50\\/40, .bg-purple-50, .bg-purple-50\\/50 {
+          background-color: #faf5ff !important;
+        }
+        .bg-blue-50\\/80, .bg-blue-50, .bg-blue-50\\/50, .bg-blue-50\\/40 {
+          background-color: #eff6ff !important;
+        }
+        .bg-emerald-600 { background-color: #059669 !important; color: #ffffff !important; }
+        .bg-blue-600 { background-color: #2563eb !important; color: #ffffff !important; }
+        .bg-cyan-600 { background-color: #0891b2 !important; color: #ffffff !important; }
+        .bg-amber-600 { background-color: #d97706 !important; color: #ffffff !important; }
+        .bg-rose-600, .bg-red-600 { background-color: #e11d48 !important; color: #ffffff !important; }
+        .text-white, th, thead tr th {
+          color: #ffffff !important;
+          background-color: #1e40af !important;
+        }
       }
     `,
   })
@@ -843,8 +948,8 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
           })
           
           const uniqueSubjects = Array.from(normalizedSubjectsMap.values())
-          const totalFromSubjects = uniqueSubjects.reduce((acc, s) => acc + (s.total || 0), 0)
-          const computedAvg = uniqueSubjects.length > 0 ? (totalFromSubjects / uniqueSubjects.length) : (rc.average_score || 0)
+          const totalFromSubjects = uniqueSubjects.reduce((acc, s) => acc + (Number(s.total) || 0), 0)
+          const computedAvg = uniqueSubjects.length > 0 ? (totalFromSubjects / uniqueSubjects.length) : (Number(rc.average_score) || 0)
 
           return {
             id: rc.id,
@@ -1205,37 +1310,39 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
         
         {/* Navigation & Header */}
         {!hideBackButton && (
           <button
             type="button"
             onClick={() => router.push('/admin/broad-sheet')}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" /> Back to Broad Sheet
           </button>
         )}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Report Card Approvals</h1>
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">Report Card Approvals</h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
               Review, modify remarks, and publish student performance records.
               {currentTerm && (
-                <span className="ml-2 font-medium text-blue-600 dark:text-blue-400">
+                <span className="ml-2 font-semibold text-blue-600 dark:text-blue-400">
                   (Current Session: {currentSession} • {getTermLabel(currentTerm)})
                 </span>
               )}
             </p>
           </div>
+
           <div className="flex items-center gap-2 flex-wrap">
             {stats.generated > 0 && (
               <Button 
                 onClick={handleBulkApprove} 
                 disabled={processingAction} 
                 size="sm"
-                className="bg-violet-600 hover:bg-violet-700 text-white shadow-sm h-8 text-xs font-medium"
+                className="bg-violet-600 hover:bg-violet-700 text-white shadow-sm h-8 text-xs font-semibold"
               >
                 {processingAction ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5 mr-1.5" />}
                 Approve All ({stats.generated})
@@ -1246,7 +1353,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                 onClick={handleBulkPublish} 
                 disabled={processingAction} 
                 size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm h-8 text-xs font-medium"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm h-8 text-xs font-semibold"
               >
                 {processingAction ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Send className="h-3.5 w-3.5 mr-1.5" />}
                 Publish Approved ({stats.approved})
@@ -1257,7 +1364,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                 onClick={handleBulkPublishAll} 
                 disabled={processingAction} 
                 size="sm"
-                className="bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white shadow-sm h-8 text-xs font-medium"
+                className="bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white shadow-sm h-8 text-xs font-semibold"
               >
                 {processingAction ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Send className="h-3.5 w-3.5 mr-1.5" />}
                 Publish All Ready ({unpublishedCount})
@@ -1267,7 +1374,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
               variant="outline" 
               onClick={loadReportCards} 
               size="sm"
-              className="border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 h-8 text-xs font-medium"
+              className="border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 h-8 text-xs font-semibold"
             >
               <RefreshCw className="h-3.5 w-3.5 mr-1.5" />Refresh
             </Button>
@@ -1281,7 +1388,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
         </div>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
           <StatCard 
             label="Total" 
             value={stats.total} 
@@ -1338,9 +1445,9 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
         </div>
 
         {/* Filter Controls */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-3.5 sm:p-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs p-3 sm:p-4">
           <div className="flex flex-wrap gap-2.5 items-center">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1 uppercase tracking-wider">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 mr-1 uppercase tracking-wider">
               <Filter className="h-3.5 w-3.5" /> Filters:
             </div>
             
@@ -1356,6 +1463,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                 ))}
               </SelectContent>
             </Select>
+
             <Select value={selectedYear} onValueChange={setSelectedYear}>
               <SelectTrigger className="h-8 text-xs border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 w-[120px]">
                 <SelectValue placeholder="Session" />
@@ -1368,6 +1476,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                 ))}
               </SelectContent>
             </Select>
+
             <Select value={selectedClass} onValueChange={setSelectedClass}>
               <SelectTrigger className="h-8 text-xs border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 w-[115px]">
                 <SelectValue placeholder="Class" />
@@ -1380,6 +1489,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                 ))}
               </SelectContent>
             </Select>
+
             <Select value={selectedStatus} onValueChange={setSelectedStatus}>
               <SelectTrigger className="h-8 text-xs border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 w-[125px]">
                 <SelectValue placeholder="Status" />
@@ -1392,6 +1502,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                 ))}
               </SelectContent>
             </Select>
+
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
               <Input 
@@ -1405,14 +1516,14 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
         </div>
 
         {/* Data Table */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
+          <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center">
                 <Users className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
                   {selectedClass === 'all' ? 'All Classes' : selectedClass} Records
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1422,24 +1533,25 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
             </div>
             {stats.total > 0 && (
               <div className="hidden sm:flex items-center gap-2">
-                <div className="h-1.5 w-28 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div className="h-1.5 w-24 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all"
                     style={{ width: `${Math.round((stats.published / stats.total) * 100)}%` }}
                   />
                 </div>
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium font-mono">
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-bold font-mono">
                   {Math.round((stats.published / stats.total) * 100)}% published
                 </span>
               </div>
             )}
           </div>
+
           {reportCards.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+            <div className="flex flex-col items-center justify-center py-14 px-4 text-center">
               <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3">
                 <FileCheck className="h-6 w-6 text-slate-400 dark:text-slate-500" />
               </div>
-              <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">No report cards match your filters</p>
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No report cards match your filters</p>
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Try resetting the search query or class selector</p>
             </div>
           ) : (
@@ -1447,15 +1559,15 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
               <Table>
                 <TableHeader>
                   <TableRow className="bg-slate-50/75 dark:bg-slate-800/40 hover:bg-slate-50/75 dark:hover:bg-slate-800/40 border-slate-200 dark:border-slate-800">
-                    <TableHead className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider pl-5">Student</TableHead>
-                    <TableHead className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider hidden sm:table-cell">VIN</TableHead>
-                    <TableHead className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Class</TableHead>
-                    <TableHead className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider text-center">Average</TableHead>
-                    <TableHead className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider text-center hidden sm:table-cell">Grade</TableHead>
-                    <TableHead className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Status</TableHead>
-                    <TableHead className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider text-center hidden md:table-cell">Portal Access</TableHead>
-                    <TableHead className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider hidden lg:table-cell">Teacher</TableHead>
-                    <TableHead className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider text-right pr-5">Actions</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider pl-4 sm:pl-5">Student</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider hidden sm:table-cell">VIN</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Class</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider text-center">Average</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider text-center hidden sm:table-cell">Grade</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Status</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider text-center hidden md:table-cell">Portal Access</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider hidden lg:table-cell">Teacher</TableHead>
+                    <TableHead className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider text-right pr-4 sm:pr-5">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1465,27 +1577,27 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                     const formattedAverage = formatScore(card.average_score)
                     return (
                       <TableRow key={card.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 last:border-0">
-                        <TableCell className="pl-5 py-3">
-                          <div className="flex items-center gap-3">
+                        <TableCell className="pl-4 sm:pl-5 py-3">
+                          <div className="flex items-center gap-2.5">
                             <div className="h-8 w-8 rounded-full bg-blue-100 dark:bg-blue-950/70 flex items-center justify-center shrink-0 text-blue-700 dark:text-blue-300 font-bold text-xs">
                               {getDisplayName(card).charAt(0).toUpperCase()}
                             </div>
-                            <div>
-                              <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">{getDisplayName(card)}</p>
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{getDisplayName(card)}</p>
                               {card.student_admission_number && (
-                                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">Adm: {card.student_admission_number}</p>
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">Adm: {card.student_admission_number}</p>
                               )}
                             </div>
                           </div>
                         </TableCell>
                         <TableCell className="font-mono text-xs text-slate-600 dark:text-slate-400 hidden sm:table-cell">{card.student_vin}</TableCell>
                         <TableCell>
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                             {card.class}
                           </span>
                         </TableCell>
                         <TableCell className="text-center font-mono">
-                          <span className={cn('text-xs sm:text-sm font-bold', card.average_score >= 50 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>
+                          <span className={cn('text-xs sm:text-sm font-black', card.average_score >= 50 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>
                             {formattedAverage}%
                           </span>
                         </TableCell>
@@ -1497,7 +1609,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                         <TableCell><StatusPill status={card.status} /></TableCell>
                         <TableCell className="text-center hidden md:table-cell">
                           {visible ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                               <Eye className="h-3.5 w-3.5" /> Visible
                             </span>
                           ) : (
@@ -1507,12 +1619,12 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                           )}
                         </TableCell>
                         <TableCell className="text-xs text-slate-600 dark:text-slate-400 hidden lg:table-cell font-medium">{card.class_teacher}</TableCell>
-                        <TableCell className="text-right pr-5">
+                        <TableCell className="text-right pr-4 sm:pr-5">
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleViewCard(card)}
-                              className="h-7 px-2.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium flex items-center gap-1 transition-colors"
+                              className="h-7 px-2.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1 transition-colors"
                             >
                               <Eye className="h-3.5 w-3.5" />
                               <span>Review</span>
@@ -1520,7 +1632,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                             {card.status === 'generated' && (
                               <button
                                 type="button"
-                                className="h-7 px-2.5 rounded bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium hidden sm:flex items-center gap-1 transition-colors"
+                                className="h-7 px-2.5 rounded bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold hidden sm:flex items-center gap-1 transition-colors"
                                 onClick={async () => {
                                   await supabase.from('report_cards').update({
                                     status: 'approved',
@@ -1538,7 +1650,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                             {card.status === 'approved' && (
                               <button
                                 type="button"
-                                className="h-7 px-2.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium hidden sm:flex items-center gap-1 transition-colors"
+                                className="h-7 px-2.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold hidden sm:flex items-center gap-1 transition-colors"
                                 onClick={async () => {
                                   await supabase.from('report_cards').update({
                                     status: 'published',
@@ -1572,17 +1684,18 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
               </Table>
             </div>
           )}
+
           {reportCards.length > 0 && (
-            <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-800/30">
+            <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-800/30">
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                 {stats.published} of {stats.total} report cards currently accessible to students
               </p>
               <div className="flex items-center gap-3">
-                <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-semibold">
                   <div className="w-2 h-2 rounded-full bg-emerald-500" />
                   <span>{stats.published} published</span>
                 </div>
-                <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-semibold">
                   <div className="w-2 h-2 rounded-full bg-amber-400" />
                   <span>{stats.generated + stats.approved} pending release</span>
                 </div>
@@ -1591,19 +1704,20 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
           )}
         </div>
 
-        {/* Review Dialog */}
+        {/* Certificate Review Dialog */}
         <Dialog open={showReviewDialog} onOpenChange={setShowReviewDialog}>
-          <DialogContent className="w-[95vw] max-w-4xl max-h-[92vh] overflow-y-auto p-0 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+          <DialogContent className="w-[96vw] max-w-4xl max-h-[94vh] overflow-y-auto p-0 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
             {selectedCard && (
-              <div className="p-4 sm:p-6 space-y-4">
-                <DialogHeader>
-                  <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+              <div className="p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
+                
+                <DialogHeader className="space-y-1">
+                  <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                     <div className="h-8 w-8 rounded-lg bg-blue-100 dark:bg-blue-950/70 flex items-center justify-center shrink-0">
                       <User className="h-4 w-4 text-blue-700 dark:text-blue-400" />
                     </div>
                     <span className="truncate">{getDisplayName(selectedCard)} — {selectedCard.class}</span>
                   </DialogTitle>
-                  <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                  <DialogDescription className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                     <span>{getTermLabel(selectedCard.term)} • {selectedCard.academic_year}</span>
                     <span className="text-slate-300 dark:text-slate-600">·</span>
                     <span className="font-mono">VIN: {selectedCard.student_vin}</span>
@@ -1612,11 +1726,11 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                   </DialogDescription>
                 </DialogHeader>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700">
-                  <div className="flex items-center gap-2.5 flex-wrap">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <StatusPill status={selectedCard.status} />
                     {isPublishedToStudent(selectedCard.status) ? (
-                      <span className="text-xs text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-semibold">
+                      <span className="text-xs text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-bold">
                         <Eye className="h-3.5 w-3.5" /> Visible to student
                       </span>
                     ) : (
@@ -1629,14 +1743,14 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                     variant="outline" 
                     size="sm" 
                     onClick={() => handleDownloadPDF()}
-                    className="h-8 text-xs border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 font-medium"
+                    className="h-8 text-xs border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-800 font-semibold"
                   >
                     <Download className="h-3.5 w-3.5 mr-1.5" />Print / Download PDF
                   </Button>
                 </div>
 
-                {/* Document Canvas with Dark Mode Contrast Safety */}
-                <div className="bg-slate-200/70 dark:bg-slate-950/80 p-2 sm:p-5 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-center overflow-x-auto">
+                {/* Document Canvas Container with Contrast Safety */}
+                <div className="bg-slate-200/70 dark:bg-slate-950/80 p-1.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-center overflow-x-auto">
                   <div ref={reportRef} className="w-full max-w-3xl">
                     <ReportCardPreview
                       card={selectedCard}
@@ -1662,7 +1776,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                     {(selectedCard.status === 'generated' || selectedCard.status === 'pending') && (
                       <Button 
                         variant="outline"
-                        className="border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs h-9 bg-white dark:bg-slate-900 font-medium"
+                        className="border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs h-8 sm:h-9 bg-white dark:bg-slate-900 font-semibold"
                         onClick={() => { setShowReviewDialog(false); setShowRejectDialog(true) }}
                       >
                         <XCircle className="h-3.5 w-3.5 mr-1.5" />Reject
@@ -1671,7 +1785,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                     {selectedCard.status === 'published' && (
                       <Button 
                         variant="outline"
-                        className="border-amber-200 dark:border-amber-900/60 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-xs h-9 bg-white dark:bg-slate-900 font-medium"
+                        className="border-amber-200 dark:border-amber-900/60 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-xs h-8 sm:h-9 bg-white dark:bg-slate-900 font-semibold"
                         onClick={() => setShowUnpublishDialog(true)} 
                         disabled={processingAction}
                       >
@@ -1683,7 +1797,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                     <Button 
                       variant="outline" 
                       onClick={() => setShowReviewDialog(false)} 
-                      className="text-xs h-9 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 font-medium"
+                      className="text-xs h-8 sm:h-9 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 font-semibold"
                     >
                       Close
                     </Button>
@@ -1691,7 +1805,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                       <Button 
                         onClick={handleApproveCard} 
                         disabled={processingAction}
-                        className="bg-violet-600 hover:bg-violet-700 text-white text-xs h-9 shadow-sm font-medium"
+                        className="bg-violet-600 hover:bg-violet-700 text-white text-xs h-8 sm:h-9 shadow-sm font-semibold"
                       >
                         {processingAction ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5 mr-1.5" />}
                         Approve
@@ -1701,7 +1815,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                       <Button 
                         onClick={handlePublishCard} 
                         disabled={processingAction}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-9 shadow-sm font-medium"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 sm:h-9 shadow-sm font-semibold"
                       >
                         {processingAction ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Send className="h-3.5 w-3.5 mr-1.5" />}
                         Publish to Student
@@ -1716,7 +1830,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
 
         {/* Reject Dialog */}
         <AlertDialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>
-          <AlertDialogContent className="max-w-md mx-4 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+          <AlertDialogContent className="max-w-md mx-3 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
             <AlertDialogHeader>
               <AlertDialogTitle className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
                 <div className="h-8 w-8 rounded-lg bg-rose-100 dark:bg-rose-950/50 flex items-center justify-center">
@@ -1729,9 +1843,9 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
               </AlertDialogDescription>
             </AlertDialogHeader>
             <div className="py-2">
-              <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Reason for revision *</Label>
+              <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Reason for revision *</Label>
               <Textarea 
-                placeholder="e.g. Assessment breakdown discrepancy in Mathematics, remark needs updating…"
+                placeholder="e.g. Discrepancy in Mathematics assessment, remark needs updating…"
                 value={rejectReason} 
                 onChange={e => setRejectReason(e.target.value)}
                 rows={3} 
@@ -1745,7 +1859,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
               <AlertDialogAction 
                 onClick={handleRejectCard} 
                 disabled={processingAction || !rejectReason.trim()}
-                className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium"
+                className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
               >
                 {processingAction && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
                 Confirm Return
@@ -1756,7 +1870,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
 
         {/* Unpublish Dialog */}
         <AlertDialog open={showUnpublishDialog} onOpenChange={setShowUnpublishDialog}>
-          <AlertDialogContent className="max-w-md mx-4 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+          <AlertDialogContent className="max-w-md mx-3 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
             <AlertDialogHeader>
               <AlertDialogTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
                 <div className="h-8 w-8 rounded-lg bg-amber-100 dark:bg-amber-950/50 flex items-center justify-center">
@@ -1775,7 +1889,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
               <AlertDialogAction 
                 onClick={handleUnpublishCard} 
                 disabled={processingAction}
-                className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium"
+                className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
               >
                 {processingAction && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
                 Confirm Unpublish

@@ -587,7 +587,16 @@ export default function StudentReportCardPage() {
   const showImprove = worstSubject && worstSubject.total < 50
   const fmtAvg = averageScore.toFixed(2)
   const termLabel = availableTerms.find(t => t.value === selectedTerm)?.label || selectedTerm
-  const verificationSerial = `VC-${displayAdmissionNo.replace(/[^a-zA-Z0-9]/g, '')}-${selectedYear.replace(/[^0-9]/g, '')}-${selectedTerm.toUpperCase()}`
+
+  // ── Verification Serial (formatted as VC-<Adm>-<Year>-<Term>) ──────────────
+  // Example: VC-2023VIN36-2026-2027-FIRST
+  const termSerialCode = ({
+    first: 'FIRST',
+    second: 'SECOND',
+    third: 'THIRD',
+  } as Record<string, string>)[selectedTerm.toLowerCase()] || selectedTerm.toUpperCase()
+
+  const verificationSerial = `VC-${displayAdmissionNo.replace(/[^a-zA-Z0-9]/g, '')}-${selectedYear.replace(/[^0-9]/g, '-')}-${termSerialCode}`
 
   const GradeScale = () => (
     <div>
