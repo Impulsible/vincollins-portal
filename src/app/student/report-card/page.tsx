@@ -157,7 +157,7 @@ export default function StudentReportCardPage() {
   const [gradeScale, setGradeScale] = useState<GradeScaleItem[]>(FALLBACK_OVERALL_GRADES)
   const [waecGradeScale, setWaecGradeScale] = useState<GradeScaleItem[]>(FALLBACK_WAEC_GRADES)
 
-  // ── Print Handler ──────────────────────────────────────────────────────────
+  // ── Print Handler (Preserves Exact Colors & Geometry) ──────────────────────
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: `Report_${student?.display_name || 'Student'}_${selectedTerm}_${selectedYear}`,
@@ -189,6 +189,7 @@ export default function StudentReportCardPage() {
           border: 3.5px solid #0f2444 !important;
           padding: 3mm !important;
           box-shadow: none !important;
+          border-radius: 4px !important;
         }
         .print-card-inner {
           border: 1.5px solid #b45309 !important;
@@ -199,13 +200,32 @@ export default function StudentReportCardPage() {
           width: 100% !important;
           border-collapse: collapse !important;
         }
-        .bg-blue-800, .bg-blue-700 { background-color: #1e40af !important; color: #ffffff !important; }
-        .bg-purple-700, .bg-purple-600 { background-color: #7e22ce !important; color: #ffffff !important; }
+        /* Color Preservations */
+        .bg-blue-800, .bg-blue-700, .bg-blue-600, .bg-royal-header {
+          background-color: #1e40af !important;
+          color: #ffffff !important;
+        }
+        .bg-purple-700, .bg-purple-600 {
+          background-color: #7e22ce !important;
+          color: #ffffff !important;
+        }
+        .bg-purple-50\/40, .bg-purple-50 {
+          background-color: #faf5ff !important;
+        }
+        .bg-blue-50\/80, .bg-blue-50 {
+          background-color: #eff6ff !important;
+        }
         .bg-emerald-600 { background-color: #059669 !important; color: #ffffff !important; }
+        .bg-blue-600 { background-color: #2563eb !important; color: #ffffff !important; }
         .bg-cyan-600 { background-color: #0891b2 !important; color: #ffffff !important; }
         .bg-amber-600 { background-color: #d97706 !important; color: #ffffff !important; }
         .bg-rose-600, .bg-red-600 { background-color: #e11d48 !important; color: #ffffff !important; }
-        .print-text-black { color: #000000 !important; }
+        
+        .text-white { color: #ffffff !important; }
+        th, thead tr th {
+          background-color: #1e40af !important;
+          color: #ffffff !important;
+        }
       }
     `,
   })
@@ -579,7 +599,7 @@ export default function StudentReportCardPage() {
           {waecGradeScale.map((g) => (
             <div key={g.grade} className="flex items-center gap-1">
               <span className={getSubjectGradeBadge(g.grade)}>{g.grade}</span>
-              <span className="text-slate-600 dark:text-slate-400 font-medium print-text-black">{g.min_score}-{g.max_score}</span>
+              <span className="text-slate-600 dark:text-slate-400 font-medium">{g.min_score}-{g.max_score}</span>
             </div>
           ))}
         </div>
@@ -589,7 +609,7 @@ export default function StudentReportCardPage() {
               <span className={cn('px-1 py-0.5 rounded font-bold text-[7px]', getOverallGradeDirect(g.min_score).color)}>
                 {g.grade}
               </span>
-              <span className="text-slate-600 dark:text-slate-400 print-text-black">{g.min_score}-{g.max_score}</span>
+              <span className="text-slate-600 dark:text-slate-400">{g.min_score}-{g.max_score}</span>
             </div>
           ))}
         </div>
@@ -608,7 +628,7 @@ export default function StudentReportCardPage() {
       bg-slate-50 dark:bg-slate-950 min-h-screen transition-colors duration-300
     ">
 
-      {/* ══ TOP CONTROLS BAR (Mobile-First responsive) ════════════════════════ */}
+      {/* ══ TOP CONTROLS BAR (Mobile-First Responsive) ════════════════════════ */}
       <div className="
         no-print
         bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm
@@ -795,7 +815,7 @@ export default function StudentReportCardPage() {
                       className="w-full h-full object-contain"
                     />
                   ) : (
-                    <School className="h-7 w-7 sm:h-10 sm:w-10 text-blue-900 dark:text-blue-400 print-text-black" />
+                    <School className="h-7 w-7 sm:h-10 sm:w-10 text-blue-900 dark:text-blue-400" />
                   )}
                 </div>
 
@@ -804,35 +824,34 @@ export default function StudentReportCardPage() {
                   <h1 className="
                     text-xs sm:text-base md:text-xl font-extrabold uppercase
                     text-[#0f2444] dark:text-blue-400 tracking-wide leading-tight
-                    print-text-black
                   ">
                     {school.name}
                   </h1>
-                  <p className="text-[8.5px] sm:text-[10px] md:text-xs text-slate-700 dark:text-slate-300 mt-0.5 leading-snug px-0.5 print-text-black line-clamp-2 sm:line-clamp-none">
+                  <p className="text-[8.5px] sm:text-[10px] md:text-xs text-slate-700 dark:text-slate-300 mt-0.5 leading-snug px-0.5 line-clamp-2 sm:line-clamp-none">
                     {school.address}
                   </p>
 
                   <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 mt-0.5 text-[8px] sm:text-[10px]">
-                    <span className="text-slate-600 dark:text-slate-400 flex items-center gap-0.5 print-text-black">
+                    <span className="text-slate-600 dark:text-slate-400 flex items-center gap-0.5">
                       <Mail className="h-2.5 w-2.5 shrink-0 hidden xs:inline" />
                       <span className="truncate max-w-[150px] sm:max-w-none">{school.email}</span>
                     </span>
                     <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
-                    <span className="text-slate-600 dark:text-slate-400 flex items-center gap-0.5 print-text-black">
+                    <span className="text-slate-600 dark:text-slate-400 flex items-center gap-0.5">
                       <Phone className="h-2.5 w-2.5 shrink-0 hidden xs:inline" />
                       <span>{school.phone}</span>
                     </span>
                   </div>
 
-                  <p className="text-[8.5px] sm:text-[10px] italic text-amber-700 dark:text-amber-500 mt-0.5 font-semibold print-text-black">
+                  <p className="text-[8.5px] sm:text-[10px] italic text-amber-700 dark:text-amber-500 mt-0.5 font-semibold">
                     "{school.motto}"
                   </p>
 
                   <div className="mt-1 sm:mt-1.5 pt-1 sm:pt-1.5 border-t border-slate-200 dark:border-blue-900/50 print:border-slate-200">
-                    <h2 className="font-extrabold text-[10px] sm:text-xs md:text-sm text-[#0f2444] dark:text-blue-300 tracking-wide uppercase leading-tight print-text-black">
+                    <h2 className="font-extrabold text-[10px] sm:text-xs md:text-sm text-[#0f2444] dark:text-blue-300 tracking-wide uppercase leading-tight">
                       Academic Performance Report
                     </h2>
-                    <p className="text-[8.5px] sm:text-[10px] font-semibold text-slate-700 dark:text-slate-300 mt-0.5 print-text-black">
+                    <p className="text-[8.5px] sm:text-[10px] font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
                       Academic Session: {selectedYear}
                     </p>
                   </div>
@@ -876,37 +895,37 @@ export default function StudentReportCardPage() {
               print:grid-cols-2
             ">
               <div className="flex items-baseline gap-1 py-0.5">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Student Name:</span>
-                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words print-text-black">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28">Student Name:</span>
+                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words">
                   {fullName}
                 </span>
               </div>
 
               <div className="flex items-baseline gap-1 py-0.5">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Admission Number:</span>
-                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words print-text-black">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28">Admission Number:</span>
+                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words">
                   {displayAdmissionNo}
                 </span>
               </div>
 
               <div className="flex items-baseline gap-1 py-0.5">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Class:</span>
-                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words print-text-black">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28">Class:</span>
+                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words">
                   {displayClass}
                 </span>
               </div>
 
               <div className="flex items-baseline gap-1 py-0.5">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Term:</span>
-                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words print-text-black">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28">Term:</span>
+                <span className="flex-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 break-words">
                   {termLabel}
                 </span>
               </div>
 
               <div className="flex items-baseline gap-1 py-0.5 sm:col-span-2">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print-text-black">Resumption Date:</span>
-                <span className="flex-1 flex items-center gap-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5 print-text-black">
-                  <Calendar className="h-3 w-3 text-blue-600 dark:text-blue-400 shrink-0 print-text-black" />
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28">Resumption Date:</span>
+                <span className="flex-1 flex items-center gap-1 font-semibold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-500 dark:border-slate-500 pb-0.5">
+                  <Calendar className="h-3 w-3 text-blue-600 dark:text-blue-400 shrink-0" />
                   <span>{fmtNextTerm}</span>
                 </span>
               </div>
@@ -935,12 +954,12 @@ export default function StudentReportCardPage() {
                     ">
                       <thead className="bg-blue-800 text-white print:bg-blue-800">
                         <tr>
-                          <th className="border border-blue-600 px-1 sm:px-1.5 py-1 text-left w-[34%] print-text-black">Subject</th>
-                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[10%] print-text-black">CA</th>
-                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[11%] print-text-black">Exam</th>
-                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[11%] print-text-black">Total</th>
-                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[12%] print-text-black">Grade</th>
-                          <th className="border border-blue-600 px-1 sm:px-1.5 py-1 text-left w-[22%] print-text-black">Remark</th>
+                          <th className="border border-blue-600 px-1 sm:px-1.5 py-1 text-left w-[34%] text-white font-bold">Subject</th>
+                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[10%] text-white font-bold">CA</th>
+                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[11%] text-white font-bold">Exam</th>
+                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[11%] text-white font-bold">Total</th>
+                          <th className="border border-blue-600 px-0.5 sm:px-1 py-1 text-center w-[12%] text-white font-bold">Grade</th>
+                          <th className="border border-blue-600 px-1 sm:px-1.5 py-1 text-left w-[22%] text-white font-bold">Remark</th>
                         </tr>
                       </thead>
                       <tbody className="bg-white dark:bg-slate-900">
@@ -949,22 +968,22 @@ export default function StudentReportCardPage() {
                             key={s.subject}
                             className={i % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800/40 print:bg-slate-50'}
                           >
-                            <td className="border border-slate-300 dark:border-slate-700 px-1 sm:px-1.5 py-0.5 sm:py-1 font-medium text-slate-800 dark:text-slate-200 break-words print-text-black">
+                            <td className="border border-slate-300 dark:border-slate-700 px-1 sm:px-1.5 py-0.5 sm:py-1 font-medium text-slate-800 dark:text-slate-200 break-words">
                               {s.subject}
                             </td>
-                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-0.5 sm:py-1 text-slate-800 dark:text-slate-200 print-text-black">
+                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-0.5 sm:py-1 text-slate-800 dark:text-slate-200">
                               {s.ca}
                             </td>
-                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-0.5 sm:py-1 text-slate-800 dark:text-slate-200 print-text-black">
+                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-0.5 sm:py-1 text-slate-800 dark:text-slate-200">
                               {s.exam_obj + s.exam_theory}
                             </td>
-                            <td className="border border-slate-300 dark:border-slate-700 text-center font-bold font-mono py-0.5 sm:py-1 text-slate-900 dark:text-white print-text-black">
+                            <td className="border border-slate-300 dark:border-slate-700 text-center font-bold font-mono py-0.5 sm:py-1 text-slate-900 dark:text-white">
                               {s.total}
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 text-center py-0.5 sm:py-1">
                               <span className={getSubjectGradeBadge(s.grade)}>{s.grade}</span>
                             </td>
-                            <td className="border border-slate-300 dark:border-slate-700 px-1 sm:px-1.5 py-0.5 sm:py-1 text-[7.5px] sm:text-[9px] font-medium text-slate-700 dark:text-slate-300 print-text-black">
+                            <td className="border border-slate-300 dark:border-slate-700 px-1 sm:px-1.5 py-0.5 sm:py-1 text-[7.5px] sm:text-[9px] font-medium text-slate-700 dark:text-slate-300">
                               {s.remark}
                             </td>
                           </tr>
@@ -974,11 +993,11 @@ export default function StudentReportCardPage() {
                         <tr>
                           <td
                             colSpan={3}
-                            className="border border-slate-300 dark:border-slate-700 px-1.5 sm:px-2 py-1 text-right text-[8.5px] sm:text-[10px] text-slate-800 dark:text-slate-200 print-text-black"
+                            className="border border-slate-300 dark:border-slate-700 px-1.5 sm:px-2 py-1 text-right text-[8.5px] sm:text-[10px] text-slate-800 dark:text-slate-200 font-bold"
                           >
                             TOTAL / AVERAGE:
                           </td>
-                          <td className="border border-slate-300 dark:border-slate-700 text-center py-1 text-[8.5px] sm:text-[10px] font-mono text-slate-900 dark:text-white print-text-black">
+                          <td className="border border-slate-300 dark:border-slate-700 text-center py-1 text-[8.5px] sm:text-[10px] font-mono text-slate-900 dark:text-white font-bold">
                             {totalScore}
                           </td>
                           <td className="border border-slate-300 dark:border-slate-700 text-center py-1">
@@ -986,7 +1005,7 @@ export default function StudentReportCardPage() {
                               {overallGrade}
                             </span>
                           </td>
-                          <td className="border border-slate-300 dark:border-slate-700 text-center py-1 text-[8.5px] sm:text-[10px] font-bold font-mono text-slate-900 dark:text-white print-text-black">
+                          <td className="border border-slate-300 dark:border-slate-700 text-center py-1 text-[8.5px] sm:text-[10px] font-bold font-mono text-slate-900 dark:text-white">
                             {fmtAvg}%
                           </td>
                         </tr>
@@ -997,14 +1016,14 @@ export default function StudentReportCardPage() {
 
                 {/* Class Teacher Remark with Endorsement Verification */}
                 <div className="border border-purple-300 dark:border-purple-900/60 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-purple-300">
-                  <div className="bg-purple-700 text-white px-2 py-1 text-[8.5px] sm:text-[10px] font-bold flex items-center gap-1.5 print:bg-purple-700 print-text-black">
+                  <div className="bg-purple-700 text-white px-2 py-1 text-[8.5px] sm:text-[10px] font-bold flex items-center gap-1.5 print:bg-purple-700">
                     <Sparkles className="h-3 w-3 shrink-0" />
                     <span>CLASS TEACHER'S REMARK</span>
                   </div>
-                  <div className="p-2 sm:p-2.5 text-[8.5px] sm:text-[10px] italic leading-relaxed bg-purple-50/40 dark:bg-purple-950/20 text-slate-800 dark:text-slate-200 break-words print:bg-purple-50/40 print-text-black">
+                  <div className="p-2 sm:p-2.5 text-[8.5px] sm:text-[10px] italic leading-relaxed bg-purple-50/40 dark:bg-purple-950/20 text-slate-800 dark:text-slate-200 break-words print:bg-purple-50/40">
                     {teacherComment || 'Satisfactory academic performance this term.'}
                   </div>
-                  <div className="px-2 pb-1 pt-0.5 text-[7.5px] sm:text-[9px] text-slate-600 dark:text-slate-400 border-t border-purple-200 dark:border-purple-900/40 flex items-center justify-between print:border-purple-200 print-text-black">
+                  <div className="px-2 pb-1 pt-0.5 text-[7.5px] sm:text-[9px] text-slate-600 dark:text-slate-400 border-t border-purple-200 dark:border-purple-900/40 flex items-center justify-between print:border-purple-200">
                     <span>Signed: <strong className="text-slate-800 dark:text-slate-200">{classTeacher}</strong></span>
                     <span className="flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400 font-semibold text-[7px] sm:text-[8px]">
                       <CheckCircle2 className="h-2.5 w-2.5" /> Endorsed
@@ -1014,11 +1033,11 @@ export default function StudentReportCardPage() {
 
                 {/* Principal Remark with Concentric Official Stamped Seal */}
                 <div className="border border-blue-300 dark:border-blue-900/60 rounded-sm overflow-hidden bg-white dark:bg-slate-900 relative print:border-blue-300">
-                  <div className="bg-blue-800 text-white px-2 py-1 text-[8.5px] sm:text-[10px] font-bold flex items-center gap-1.5 print:bg-blue-800 print-text-black">
+                  <div className="bg-blue-800 text-white px-2 py-1 text-[8.5px] sm:text-[10px] font-bold flex items-center gap-1.5 print:bg-blue-800">
                     <Award className="h-3 w-3 shrink-0" />
                     <span>PRINCIPAL'S REMARK &amp; OFFICIAL ENDORSEMENT</span>
                   </div>
-                  <div className="p-2 sm:p-2.5 text-[8.5px] sm:text-[10px] italic leading-relaxed text-slate-800 dark:text-slate-200 break-words print-text-black min-h-[48px] pr-20 sm:pr-24">
+                  <div className="p-2 sm:p-2.5 text-[8.5px] sm:text-[10px] italic leading-relaxed text-slate-800 dark:text-slate-200 break-words min-h-[48px] pr-20 sm:pr-24">
                     {principalComment || 'Good results, encouraged to sustain focus and excellence.'}
                   </div>
 
@@ -1040,7 +1059,7 @@ export default function StudentReportCardPage() {
                     </div>
                   </div>
 
-                  <div className="px-2 pb-1 pt-0.5 text-[7.5px] sm:text-[9px] text-slate-500 dark:text-slate-400 border-t border-blue-100 dark:border-blue-900/40 flex items-center justify-between print:border-blue-100 print-text-black">
+                  <div className="px-2 pb-1 pt-0.5 text-[7.5px] sm:text-[9px] text-slate-500 dark:text-slate-400 border-t border-blue-100 dark:border-blue-900/40 flex items-center justify-between print:border-blue-100">
                     <span>Signed: <strong className="text-slate-800 dark:text-slate-200">School Administrator / Principal</strong></span>
                     <span className="text-[7px] sm:text-[8px] text-blue-700 dark:text-blue-300 font-semibold uppercase tracking-wider pr-16 sm:pr-20">
                       Approved Record
@@ -1059,27 +1078,27 @@ export default function StudentReportCardPage() {
 
                 {/* Performance Summary Box */}
                 <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                  <div className="bg-blue-800 text-white text-[8.5px] sm:text-[10px] font-bold px-2 py-1 uppercase tracking-wide print:bg-blue-800 print-text-black">
+                  <div className="bg-blue-800 text-white text-[8.5px] sm:text-[10px] font-bold px-2 py-1 uppercase tracking-wide print:bg-blue-800">
                     Performance Summary
                   </div>
                   <div className="p-2 sm:p-2.5 text-[8.5px] sm:text-[10px] space-y-1.5 text-slate-800 dark:text-slate-200">
                     <div className="flex justify-between items-center">
-                      <span className="text-slate-600 dark:text-slate-400 font-medium print-text-black">Total Score:</span>
-                      <span className="font-bold font-mono text-slate-900 dark:text-slate-100 print-text-black">{totalScore}</span>
+                      <span className="text-slate-600 dark:text-slate-400 font-medium">Total Score:</span>
+                      <span className="font-bold font-mono text-slate-900 dark:text-slate-100">{totalScore}</span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-slate-600 dark:text-slate-400 font-medium print-text-black">Average:</span>
-                      <span className="font-bold font-mono text-slate-900 dark:text-slate-100 print-text-black">{fmtAvg}%</span>
+                      <span className="text-slate-600 dark:text-slate-400 font-medium">Average:</span>
+                      <span className="font-bold font-mono text-slate-900 dark:text-slate-100">{fmtAvg}%</span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-slate-600 dark:text-slate-400 font-medium print-text-black">Grade:</span>
-                      <span className="font-bold text-blue-700 dark:text-blue-400 print-text-black">
+                      <span className="text-slate-600 dark:text-slate-400 font-medium">Grade:</span>
+                      <span className="font-bold text-blue-700 dark:text-blue-400">
                         {overallGrade} – {getOverallGradeRemark(overallGrade)}
                       </span>
                     </div>
 
                     {bestSubject && (
-                      <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 pt-1.5 border-t border-slate-200 dark:border-slate-800 print:border-slate-200 print-text-black">
+                      <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 pt-1.5 border-t border-slate-200 dark:border-slate-800 print:border-slate-200">
                         <span className="flex items-center gap-1 font-semibold text-[8px] sm:text-[9px]">
                           <TrendingUp className="h-3 w-3 shrink-0" /> Best:
                         </span>
@@ -1090,7 +1109,7 @@ export default function StudentReportCardPage() {
                     )}
 
                     {showImprove && worstSubject && (
-                      <div className="flex justify-between items-center text-rose-600 dark:text-rose-400 print-text-black">
+                      <div className="flex justify-between items-center text-rose-600 dark:text-rose-400">
                         <span className="flex items-center gap-1 font-semibold text-[8px] sm:text-[9px]">
                           <TrendingDown className="h-3 w-3 shrink-0" /> Needs Imp.:
                         </span>
@@ -1107,7 +1126,7 @@ export default function StudentReportCardPage() {
 
                   {/* Affective Domain */}
                   <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                    <div className="bg-blue-800 text-white text-[8px] sm:text-[9px] font-bold px-1.5 sm:px-2 py-1 uppercase tracking-wide print:bg-blue-800 print-text-black">
+                    <div className="bg-blue-800 text-white text-[8px] sm:text-[9px] font-bold px-1.5 sm:px-2 py-1 uppercase tracking-wide print:bg-blue-800">
                       Affective Domain
                     </div>
                     <div className="p-1 sm:p-1.5">
@@ -1115,8 +1134,8 @@ export default function StudentReportCardPage() {
                         <tbody>
                           {ratings.behavior.map(item => (
                             <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0 print:border-slate-100">
-                              <td className="py-0.5 pr-1 font-medium text-slate-700 dark:text-slate-300 print-text-black">{item.name}</td>
-                              <td className="py-0.5 text-right font-bold text-blue-700 dark:text-blue-400 w-4 sm:w-5 print-text-black">{item.rating}</td>
+                              <td className="py-0.5 pr-1 font-medium text-slate-700 dark:text-slate-300">{item.name}</td>
+                              <td className="py-0.5 text-right font-bold text-blue-700 dark:text-blue-400 w-4 sm:w-5">{item.rating}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1126,7 +1145,7 @@ export default function StudentReportCardPage() {
 
                   {/* Psychomotor Domain */}
                   <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                    <div className="bg-blue-800 text-white text-[8px] sm:text-[9px] font-bold px-1.5 sm:px-2 py-1 uppercase tracking-wide print:bg-blue-800 print-text-black">
+                    <div className="bg-blue-800 text-white text-[8px] sm:text-[9px] font-bold px-1.5 sm:px-2 py-1 uppercase tracking-wide print:bg-blue-800">
                       Psychomotor Domain
                     </div>
                     <div className="p-1 sm:p-1.5">
@@ -1134,8 +1153,8 @@ export default function StudentReportCardPage() {
                         <tbody>
                           {ratings.skills.map(item => (
                             <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0 print:border-slate-100">
-                              <td className="py-0.5 pr-1 font-medium text-slate-700 dark:text-slate-300 print-text-black">{item.name}</td>
-                              <td className="py-0.5 text-right font-bold text-emerald-700 dark:text-emerald-400 w-4 sm:w-5 print-text-black">{item.rating}</td>
+                              <td className="py-0.5 pr-1 font-medium text-slate-700 dark:text-slate-300">{item.name}</td>
+                              <td className="py-0.5 text-right font-bold text-emerald-700 dark:text-emerald-400 w-4 sm:w-5">{item.rating}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1146,10 +1165,10 @@ export default function StudentReportCardPage() {
 
                 {/* Key to Ratings */}
                 <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                  <div className="bg-blue-800 text-white text-[8px] sm:text-[9px] font-bold px-2 py-1 uppercase tracking-wide print:bg-blue-800 print-text-black">
+                  <div className="bg-blue-800 text-white text-[8px] sm:text-[9px] font-bold px-2 py-1 uppercase tracking-wide print:bg-blue-800">
                     Key To Ratings
                   </div>
-                  <div className="p-1.5 sm:p-2 text-[7.5px] sm:text-[9px] grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-0.5 sm:gap-1 text-slate-700 dark:text-slate-300 print:grid-cols-1 print:p-1.5 print-text-black">
+                  <div className="p-1.5 sm:p-2 text-[7.5px] sm:text-[9px] grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-0.5 sm:gap-1 text-slate-700 dark:text-slate-300 print:grid-cols-1 print:p-1.5">
                     {['5 – Excellent', '4 – Very Good', '3 – Good', '2 – Fair', '1 – Poor'].map(r => (
                       <div key={r} className="font-medium">{r}</div>
                     ))}
@@ -1169,16 +1188,14 @@ export default function StudentReportCardPage() {
               mt-3 sm:mt-4 pt-2
               flex flex-col items-center gap-1
               text-[7px] sm:text-[8.5px] text-slate-500 dark:text-slate-400 font-medium
-              print:border-[#0f2444] print:mt-2.5 print:pt-1 print-text-black
+              print:border-[#0f2444] print:mt-2.5 print:pt-1
             ">
-              {/* Official Student Record line */}
-              <p className="text-center font-semibold text-slate-600 dark:text-slate-300 tracking-wide print-text-black">
+              <p className="text-center font-semibold text-slate-600 dark:text-slate-300 tracking-wide">
                 Official Student Record • {school.name} • {school.motto}
               </p>
 
-              {/* Verified Security Bar */}
               <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-1">
-                <span className="flex items-center gap-1 font-semibold text-blue-900 dark:text-blue-300 print-text-black">
+                <span className="flex items-center gap-1 font-semibold text-blue-900 dark:text-blue-300">
                   <ShieldCheck className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>OFFICIAL VERIFIED RECORD • {verificationSerial}</span>
                 </span>
