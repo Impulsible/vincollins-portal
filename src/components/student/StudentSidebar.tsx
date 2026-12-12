@@ -1,16 +1,17 @@
 /* eslint-disable react/no-unescaped-entities */
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { supabase } from '@/lib/supabase'
+import { isAssignmentForStudent } from '@/lib/assignment-matching'
 import {
   LayoutDashboard, BookOpen, FileText, Award, Settings,
   LogOut, ChevronLeft, ChevronRight, GraduationCap,
   Sparkles, MonitorPlay, User,
   Bell, HelpCircle, Wifi, WifiOff, FileCheck, Users,
-  Megaphone, Globe2
+  Megaphone
 } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -142,6 +143,7 @@ export function StudentSidebar({
   const [lastSeen, setLastSeen] = useState<Date | null>(null)
   const [localProfile, setLocalProfile] = useState<StudentProfile | null>(null)
   const [profileLoading, setProfileLoading] = useState(true)
+  const [pendingAssignments, setPendingAssignments] = useState(0)
   
   const isMountedRef = useRef(true)
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
@@ -181,8 +183,6 @@ export function StudentSidebar({
           return
         }
 
-        console.log('🔍 Fetching student profile for sidebar...')
-        
         const { data: profileData, error: profileError } = await supabase
           .from('profiles')
           .select(`
@@ -252,7 +252,6 @@ export function StudentSidebar({
           (payload) => {
             if (!isMountedRef.current) return
             
-            console.log('🔄 Profile updated in real-time:', payload.new)
             const newData = payload.new as any
             
             setLocalProfile(prev => {
@@ -279,7 +278,6 @@ export function StudentSidebar({
         
         newChannel.subscribe((status) => {
           if (status === 'SUBSCRIBED') {
-            console.log('✅ Successfully subscribed to profile updates for channel:', channelId)
             subscriptionAttemptedRef.current = true
           }
         })
@@ -308,6 +306,90 @@ export function StudentSidebar({
       cleanup()
     }
   }, [])
+
+  // ============================================
+  // PENDING ASSIGNMENTS COUNT (red badge)
+  // Uses the SAME matcher as /student/assignments and the SQL RLS policy
+  // so the badge, the page, and RLS stay in sync.
+  //
+  // NOTE: only columns that actually exist on `assignments` are selected.
+  // The table has: id, title, class, classes, status, due_date (plus others).
+  // It does NOT have target_class / target_classes / target_audience —
+  // selecting those returns PostgREST 42703 and blanks the badge.
+  // ============================================
+  const fetchPendingAssignments = useCallback(async () => {
+    if (!localProfile?.id) return
+    try {
+      const { data: rows, error } = await supabase
+        .from('assignments')
+        .select('id, title, class, classes, status, due_date')
+        .eq('status', 'published')
+
+      if (error) throw error
+
+      // Identical rules to /student/assignments:
+      //   - grade token must match (SS1 vs SSS 1 already normalized)
+      //   - if assignment names a stream, student must match it
+      const targeted = (rows || []).filter((a: any) =>
+        isAssignmentForStudent(a, localProfile.class)
+      )
+
+      if (targeted.length === 0) {
+        if (isMountedRef.current) setPendingAssignments(0)
+        return
+      }
+
+      const { data: subs, error: subError } = await supabase
+        .from('assignment_submissions')
+        .select('assignment_id')
+        .eq('student_id', localProfile.id)
+        .in('assignment_id', targeted.map((a: any) => a.id))
+
+      if (subError) throw subError
+
+      const submittedIds = new Set((subs || []).map((s: any) => s.assignment_id))
+      const pending = targeted.filter((a: any) => !submittedIds.has(a.id)).length
+
+      if (isMountedRef.current) setPendingAssignments(pending)
+    } catch (error) {
+      console.error('Error fetching pending assignments:', error)
+    }
+  }, [localProfile?.id, localProfile?.class])
+
+  // Refresh on load, on every page change, and once a minute as a fallback
+  useEffect(() => {
+    fetchPendingAssignments()
+    const interval = setInterval(fetchPendingAssignments, 60000)
+    return () => clearInterval(interval)
+  }, [fetchPendingAssignments, pathname])
+
+  // Live updates: new assignment published, or this student turns work in
+  useEffect(() => {
+    if (!localProfile?.id) return
+
+    const channel = supabase
+      .channel(`assignment-badge-${localProfile.id}-${Date.now()}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'assignments' }, () => {
+        fetchPendingAssignments()
+      })
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'assignment_submissions',
+          filter: `student_id=eq.${localProfile.id}`,
+        },
+        () => {
+          fetchPendingAssignments()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [localProfile?.id, fetchPendingAssignments])
 
   // Track online/offline status
   useEffect(() => {
@@ -388,12 +470,19 @@ export function StudentSidebar({
   const renderNavItem = (item: NavigationItem) => {
     const isActive = activeTab === item.id
     const Icon = item.icon
+
+    // Red alert count (currently only for Assignments)
+    const alertCount = item.id === 'assignments' ? pendingAssignments : 0
+    const alertText = alertCount > 99 ? '99+' : String(alertCount)
+    const alertLabel =
+      alertCount === 1 ? '1 assignment to turn in' : `${alertCount} assignments to turn in`
     
     const buttonContent = (
       <button
         onClick={() => handleNavClick(item.id, item.route)}
+        aria-label={alertCount > 0 ? `${item.name}, ${alertLabel}` : item.name}
         className={cn(
-          "flex items-center gap-3 px-3 py-3 rounded-xl transition-all w-full group relative overflow-hidden my-0.5",
+          "flex items-center gap-3 px-3 py-3 rounded-xl transition-all w-full group relative my-0.5",
           isActive 
             ? "bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-500/10 font-semibold" 
             : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60",
@@ -406,7 +495,7 @@ export function StudentSidebar({
         )}
         
         {!isActive && (
-          <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/5 group-hover:to-teal-500/5 transition-all duration-500" />
+          <div className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/0 to-teal-500/0 group-hover:from-emerald-500/5 group-hover:to-teal-500/5 transition-all duration-500" />
         )}
         
         <Icon className={cn(
@@ -415,8 +504,8 @@ export function StudentSidebar({
         )} />
         
         {!collapsed && (
-          <div className="flex-1 text-left">
-            <div className="flex items-center justify-between">
+          <div className="flex-1 min-w-0 text-left">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium tracking-wide block">{item.name}</span>
               {item.badge && (
                 <Badge className="bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-[9px] px-1.5 py-0.5 border-amber-200 border">
@@ -428,9 +517,30 @@ export function StudentSidebar({
               "text-[10px] block truncate mt-0.5 tracking-tight", 
               isActive ? "text-emerald-50/80" : "text-slate-400 dark:text-slate-500"
             )}>
-              {item.description}
+              {alertCount > 0 ? `${alertCount} to turn in` : item.description}
             </span>
           </div>
+        )}
+
+        {/* 🔴 Red count badge */}
+        {alertCount > 0 && (
+          <span
+            className={cn(
+              "flex shrink-0 items-center justify-center",
+              collapsed ? "absolute right-1.5 top-1.5" : "relative"
+            )}
+            title={alertLabel}
+          >
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-60 motion-reduce:animate-none" />
+            <span
+              className={cn(
+                "relative inline-flex min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-5 text-white shadow-sm ring-2",
+                isActive ? "ring-emerald-500" : "ring-white dark:ring-slate-950"
+              )}
+            >
+              {alertText}
+            </span>
+          </span>
         )}
       </button>
     )
@@ -442,7 +552,9 @@ export function StudentSidebar({
           <TooltipContent side="right" className="ml-2 bg-slate-900 text-white border border-slate-800">
             <div>
               <p className="font-semibold text-xs">{item.name}</p>
-              <p className="text-[10px] text-slate-400">{item.description}</p>
+              <p className="text-[10px] text-slate-400">
+                {alertCount > 0 ? alertLabel : item.description}
+              </p>
             </div>
           </TooltipContent>
         </Tooltip>
@@ -492,7 +604,7 @@ export function StudentSidebar({
             <div className="relative shrink-0">
               <div className="absolute -inset-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-xl blur opacity-25" />
               <div className="relative h-10 w-10 rounded-xl bg-gradient-to-br from-emerald-600 via-emerald-500 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/10">
-                <GraduationCap className="h-5.5 w-5.5 text-white" />
+                <GraduationCap className="h-5 w-5 text-white" />
               </div>
             </div>
             {!collapsed && (
@@ -657,6 +769,7 @@ export function StudentSidebar({
           {/* Dynamic Floating Sidebar Toggle Button */}
           <button 
             onClick={onToggle} 
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             className="absolute -right-3.5 top-1/2 -translate-y-1/2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-full p-2 shadow-md hover:shadow-lg transition-all flex items-center justify-center hover:scale-105 group z-50 ring-2 ring-emerald-500/10"
           >
             <div className="absolute inset-0 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full opacity-0 group-hover:opacity-10 transition-opacity" />

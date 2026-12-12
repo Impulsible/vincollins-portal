@@ -8,9 +8,9 @@ import { supabase } from '@/lib/supabase'
 import {
   LayoutDashboard, BookOpen, FileText, Settings,
   LogOut, ChevronLeft, ChevronRight, GraduationCap,
-  Sparkles, User, CalendarDays,
+  Sparkles, User,
   Bell, HelpCircle, Notebook, Megaphone,
-  MonitorPlay, CalendarCheck, Globe2
+  CalendarCheck
 } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -66,7 +66,7 @@ interface NavigationItem {
 interface SidebarStats {
   studentCount: number
   examCount: number
-  pendingGradingCount: number
+  pendingGradingCount: number // submitted assignment work waiting to be graded
   attendanceCount: number
 }
 
@@ -95,13 +95,13 @@ const getFirstName = (profile?: StaffProfile | null): string => {
     const firstName = profile.first_name.trim()
     return firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase()
   }
-  
+
   if (profile?.full_name) {
     const formattedName = profile.full_name.replace(/[._]/g, ' ').replace(/\s+/g, ' ').trim()
     const firstName = formattedName.split(' ')[0]
     return firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase()
   }
-  
+
   return 'Teacher'
 }
 
@@ -131,12 +131,12 @@ const getRoleDisplay = (role?: string): string => {
   return 'Staff'
 }
 
-export function StaffSidebar({ 
-  profile, 
-  onLogout, 
-  collapsed, 
-  onToggle, 
-  activeTab, 
+export function StaffSidebar({
+  profile,
+  onLogout,
+  collapsed,
+  onToggle,
+  activeTab,
   setActiveTab,
   termCode,
   sessionYear,
@@ -144,7 +144,7 @@ export function StaffSidebar({
   const router = useRouter()
   const pathname = usePathname()
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false)
-  
+
   const firstName = getFirstName(profile)
   const displayName = getDisplayName(profile)
   const initials = getInitials(profile)
@@ -153,15 +153,15 @@ export function StaffSidebar({
   const userRole = profile?.role
   const department = profile?.department
 
-  const [stats, setStats] = useState<SidebarStats>({ 
-    studentCount: 0, 
+  const [stats, setStats] = useState<SidebarStats>({
+    studentCount: 0,
     examCount: 0,
     pendingGradingCount: 0,
     attendanceCount: 0
   })
   const [isLoading, setIsLoading] = useState(true)
 
-  // Fetch stats with TERM FILTERING
+  // Fetch stats (re-runs on route change so "To Grade" refreshes after grading)
   useEffect(() => {
     let mounted = true
     let retryTimeout: NodeJS.Timeout
@@ -170,12 +170,6 @@ export function StaffSidebar({
 
     const fetchStats = async () => {
       try {
-        console.log('📊 Fetching sidebar stats...', { 
-          userId: profile?.id,
-          termCode,
-          sessionYear 
-        })
-        
         let studentQuery = supabase
           .from('profiles')
           .select('*', { count: 'exact', head: true })
@@ -208,39 +202,24 @@ export function StaffSidebar({
         const { count: examsCount, error: examError } = await examQuery
         if (examError) console.error('Exam count error:', examError)
 
+        // TO GRADE: assignment submissions (status = 'submitted') on this teacher's assignments
         let pendingCount = 0
         if (profile?.id) {
-          let examIdQuery = supabase
-            .from('exams')
+          const { data: teacherAssignments, error: assignmentsError } = await supabase
+            .from('assignments')
             .select('id')
             .eq('created_by', profile.id)
 
-          if (termCode && sessionYear) {
-            examIdQuery = examIdQuery
-              .eq('term', termCode)
-              .eq('session_year', sessionYear)
-          }
-
-          const { data: teacherExams, error: examError2 } = await examIdQuery
-
-          if (!examError2 && teacherExams && teacherExams.length > 0) {
-            const examIds = teacherExams.map(e => e.id)
-
-            let submissionQuery = supabase
-              .from('exam_attempts')
+          if (!assignmentsError && teacherAssignments && teacherAssignments.length > 0) {
+            const { count, error: subError } = await supabase
+              .from('assignment_submissions')
               .select('*', { count: 'exact', head: true })
-              .in('exam_id', examIds)
-              .eq('status', 'pending_theory')
+              .in('assignment_id', teacherAssignments.map((a) => a.id))
+              .eq('status', 'submitted')
 
-            if (termCode && sessionYear) {
-              submissionQuery = submissionQuery
-                .eq('term', termCode)
-                .eq('session_year', sessionYear)
-            }
-
-            const { count, error: subError } = await submissionQuery
-            
-            if (!subError) {
+            if (subError) {
+              console.error('Pending assignment grading count error:', subError)
+            } else {
               pendingCount = count || 0
             }
           }
@@ -249,7 +228,7 @@ export function StaffSidebar({
         let attendanceCount = 0
         if (profile?.id) {
           const todayStr = new Date().toISOString().split('T')[0]
-          
+
           const { data: teacherClasses } = await supabase
             .from('teacher_classes')
             .select('class_name')
@@ -257,7 +236,7 @@ export function StaffSidebar({
 
           if (teacherClasses && teacherClasses.length > 0) {
             const classNames = teacherClasses.map(tc => tc.class_name)
-            
+
             const { count: attCount, error: attError } = await supabase
               .from('attendance_records')
               .select('*', { count: 'exact', head: true })
@@ -335,7 +314,7 @@ export function StaffSidebar({
       mounted = false
       clearTimeout(retryTimeout)
     }
-  }, [profile?.id, profile?.school_id, profile?.class, termCode, sessionYear])
+  }, [profile?.id, profile?.school_id, profile?.class, termCode, sessionYear, pathname])
 
   // Sync active tab with pathname
   useEffect(() => {
@@ -349,7 +328,7 @@ export function StaffSidebar({
       setActiveTab('exams')
     } else if (pathname?.startsWith('/staff/assignments')) {
       setActiveTab('assignments')
-    } else if (pathname?.startsWith('/staff/ca-scores')) {   
+    } else if (pathname?.startsWith('/staff/ca-scores')) {
       setActiveTab('ca-scores')
     } else if (pathname?.startsWith('/staff/notes')) {
       setActiveTab('notes')
@@ -383,15 +362,19 @@ export function StaffSidebar({
   const renderNavItem = (item: NavigationItem) => {
     const isActive = activeTab === item.id
     const Icon = item.icon
-    
+
+    // Show the to-grade count on the Assignments nav item
+    const showGradeBadge = item.id === 'assignments' && !isLoading && stats.pendingGradingCount > 0
+    const gradeBadgeText = stats.pendingGradingCount > 99 ? '99+' : String(stats.pendingGradingCount)
+
     const buttonContent = (
       <button
         key={item.id}
         onClick={() => handleNavClick(item.id, item.route)}
         className={cn(
           "flex items-center gap-3 px-3 py-3 rounded-xl transition-all w-full group relative overflow-hidden my-0.5",
-          isActive 
-            ? "bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500 text-white shadow-md shadow-blue-500/10 font-semibold" 
+          isActive
+            ? "bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500 text-white shadow-md shadow-blue-500/10 font-semibold"
             : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60",
           collapsed ? "justify-center" : ""
         )}
@@ -403,14 +386,14 @@ export function StaffSidebar({
         {!isActive && (
           <div className="absolute inset-0 bg-gradient-to-r from-blue-500/0 to-indigo-500/0 group-hover:from-blue-500/5 group-hover:to-indigo-500/5 transition-all duration-500" />
         )}
-        
+
         <Icon className={cn(
           "h-5 w-5 shrink-0 transition-transform duration-300",
           isActive ? "text-white" : "text-slate-500 dark:text-slate-400 group-hover:scale-110 group-hover:text-blue-600 dark:group-hover:text-blue-400"
         )} />
-        
+
         {!collapsed && (
-          <div className="flex-1 text-left">
+          <div className="flex-1 text-left min-w-0">
             <span className="text-sm font-medium tracking-wide block">{item.name}</span>
             <span className={cn(
               "text-[10px] block truncate mt-0.5 tracking-tight",
@@ -419,6 +402,22 @@ export function StaffSidebar({
               {item.description}
             </span>
           </div>
+        )}
+
+        {showGradeBadge && (
+          collapsed ? (
+            <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-purple-500 ring-2 ring-white dark:ring-slate-950" />
+          ) : (
+            <span
+              className={cn(
+                "shrink-0 min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold",
+                isActive ? "bg-white text-blue-700" : "bg-purple-600 text-white"
+              )}
+              title={`${stats.pendingGradingCount} submission(s) to grade`}
+            >
+              {gradeBadgeText}
+            </span>
+          )
         )}
       </button>
     )
@@ -432,7 +431,9 @@ export function StaffSidebar({
           <TooltipContent side="right" className="ml-2 bg-slate-900 text-white border border-slate-800">
             <div>
               <p className="font-semibold text-xs">{item.name}</p>
-              <p className="text-[10px] text-slate-400">{item.description}</p>
+              <p className="text-[10px] text-slate-400">
+                {showGradeBadge ? `${stats.pendingGradingCount} to grade` : item.description}
+              </p>
             </div>
           </TooltipContent>
         </Tooltip>
@@ -446,7 +447,7 @@ export function StaffSidebar({
     <div className="flex flex-col h-full justify-between">
       <div>
         <div className="pt-5" />
-        
+
         {/* Logo Section */}
         <div className={cn(
           "relative px-5 pb-5 border-b border-slate-100 dark:border-slate-800/80",
@@ -456,7 +457,7 @@ export function StaffSidebar({
             <div className="relative shrink-0">
               <div className="absolute -inset-1.5 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-xl blur opacity-25" />
               <div className="relative h-10 w-10 rounded-xl bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/10">
-                <GraduationCap className="h-5.5 w-5.5 text-white" />
+                <GraduationCap className="h-5 w-5 text-white" />
               </div>
             </div>
             {!collapsed && (
@@ -550,9 +551,24 @@ export function StaffSidebar({
                       {isLoading ? '...' : stats.examCount}
                     </p>
                   </div>
-                  <div className="bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800/60 rounded-xl p-2 text-center">
+                  <div
+                    className={cn(
+                      "border rounded-xl p-2 text-center",
+                      !isLoading && stats.pendingGradingCount > 0
+                        ? "bg-purple-50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-900/50"
+                        : "bg-slate-50 dark:bg-slate-900/60 border-slate-100 dark:border-slate-800/60"
+                    )}
+                    title="Submitted assignment work waiting to be graded"
+                  >
                     <p className="text-[8px] text-slate-400 uppercase font-semibold">To Grade</p>
-                    <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5">
+                    <p
+                      className={cn(
+                        "text-xs font-bold mt-0.5",
+                        !isLoading && stats.pendingGradingCount > 0
+                          ? "text-purple-700 dark:text-purple-300"
+                          : "text-slate-700 dark:text-slate-300"
+                      )}
+                    >
                       {isLoading ? '...' : stats.pendingGradingCount}
                     </p>
                   </div>
@@ -634,7 +650,7 @@ export function StaffSidebar({
 
   return (
     <>
-      <aside 
+      <aside
         className={cn(
           "hidden lg:flex flex-col h-screen fixed left-0 top-0 z-40 transition-all duration-300 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-r border-slate-200 dark:border-slate-800/80 shadow-sm",
           collapsed ? "w-20" : "w-72"
@@ -646,8 +662,9 @@ export function StaffSidebar({
           </ScrollArea>
 
           {/* Floating Sidebar Toggle Button */}
-          <button 
-            onClick={onToggle} 
+          <button
+            onClick={onToggle}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             className="absolute -right-3.5 top-1/2 -translate-y-1/2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-full p-2 shadow-md hover:shadow-lg transition-all flex items-center justify-center hover:scale-105 group z-50 ring-2 ring-blue-500/10"
           >
             <div className="absolute inset-0 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full opacity-0 group-hover:opacity-10 transition-opacity" />
@@ -678,7 +695,7 @@ export function StaffSidebar({
             <AlertDialogCancel className="rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900">
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction 
+            <AlertDialogAction
               onClick={confirmSignOut}
               className="rounded-xl bg-gradient-to-r from-red-600 to-red-500 hover:from-red-700 hover:to-red-600 text-white shadow-md shadow-red-500/10 font-medium"
             >

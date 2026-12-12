@@ -1,15 +1,34 @@
-// app/staff/assignments/create/page.tsx - COMPLETE WITH ENHANCED FILE PREVIEW + DARK MODE
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { toast } from 'sonner'
+import {
+  ArrowLeft,
+  Upload,
+  FileText,
+  Calendar,
+  Layers,
+  BookOpen,
+  Trash2,
+  Loader2,
+  Award,
+  Clock,
+  ClipboardPaste,
+  Sparkles,
+  Check,
+  GraduationCap,
+  Beaker,
+  Palette,
+  Briefcase,
+  Users
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Badge } from '@/components/ui/badge'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -17,831 +36,976 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import {
-  Loader2, ArrowLeft, Home, ChevronRight, Upload, FileText,
-  Users, BookOpen, CheckCircle,
-  FileIcon, ImageIcon, FileSpreadsheet, Eye, Send,
-  Trash2, Download, X, Volume2, Video, AlertCircle,
-  Paperclip
-} from 'lucide-react'
-import Link from 'next/link'
 
-const classes = [
-  'JSS1', 'JSS2', 'JSS3',
-  'SS1 Science', 'SS1 Arts', 'SS1 Commercial',
-  'SS2 Science', 'SS2 Arts', 'SS2 Commercial',
-  'SS3 Science', 'SS3 Arts', 'SS3 Commercial'
-]
-
-const departments = ['Science', 'Arts', 'Commercial', 'General']
-
-const acceptedFileTypes = [
-  '.pdf', '.doc', '.docx', '.txt', '.rtf',
-  '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp',
-  '.xlsx', '.xls', '.csv',
-  '.ppt', '.pptx',
-  '.mp4', '.webm', '.mov', '.mp3', '.wav'
-]
-
-const fileTypeLabels: Record<string, string> = {
-  'application/pdf': 'PDF',
-  'application/msword': 'DOC',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'DOCX',
-  'text/plain': 'TXT',
-  'application/rtf': 'RTF',
-  'image/jpeg': 'JPEG',
-  'image/png': 'PNG',
-  'image/gif': 'GIF',
-  'image/webp': 'WEBP',
-  'image/bmp': 'BMP',
-  'application/vnd.ms-excel': 'XLS',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'XLSX',
-  'text/csv': 'CSV',
-  'application/vnd.ms-powerpoint': 'PPT',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PPTX',
-  'video/mp4': 'MP4',
-  'video/webm': 'WEBM',
-  'video/quicktime': 'MOV',
-  'audio/mpeg': 'MP3',
-  'audio/wav': 'WAV',
-  'audio/ogg': 'OGG'
-}
-
-const getFileTypeIcon = (mimeType: string) => {
-  if (mimeType.includes('image')) return <ImageIcon className="h-4 w-4" />
-  if (mimeType.includes('spreadsheet') || mimeType.includes('excel') || mimeType.includes('csv')) return <FileSpreadsheet className="h-4 w-4" />
-  if (mimeType.includes('presentation') || mimeType.includes('powerpoint')) return <Eye className="h-4 w-4" />
-  if (mimeType.includes('video')) return <Video className="h-4 w-4" />
-  if (mimeType.includes('audio')) return <Volume2 className="h-4 w-4" />
-  return <FileIcon className="h-4 w-4" />
-}
-
-interface UploadedFile {
+interface ClassOption {
   id: string
-  file: File
   name: string
-  size: number
-  type: string
-  uploaded: boolean
-  previewUrl?: string
 }
 
-// Enhanced File Preview Modal for Create Page
-function FilePreviewModal({ file, onClose }: { file: UploadedFile | null; onClose: () => void }) {
-  const [isImage, setIsImage] = useState(false)
-  const [isPdf, setIsPdf] = useState(false)
-  const [isVideo, setIsVideo] = useState(false)
-  const [isAudio, setIsAudio] = useState(false)
-  const [isText, setIsText] = useState(false)
-  const [textContent, setTextContent] = useState<string>('')
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  
-  useEffect(() => {
-    if (!file) return
-    const ext = file.name.split('.').pop()?.toLowerCase()
-    setIsImage(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext || ''))
-    setIsPdf(ext === 'pdf')
-    setIsVideo(['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(ext || ''))
-    setIsAudio(['mp3', 'wav', 'ogg', 'm4a', 'flac'].includes(ext || ''))
-    setIsText(['txt', 'md', 'json', 'xml', 'html', 'css', 'js', 'ts', 'jsx', 'tsx', 'csv'].includes(ext || ''))
-    
-    if (['txt', 'md', 'json', 'xml', 'html', 'css', 'js', 'ts', 'jsx', 'tsx', 'csv'].includes(ext || '') && file.previewUrl) {
-      loadTextContent(file.previewUrl)
-    }
-  }, [file])
-  
-  const loadTextContent = async (url: string) => {
-    setLoading(true)
-    setError(null)
-    try {
-      const response = await fetch(url)
-      if (!response.ok) throw new Error('Failed to load file content')
-      const text = await response.text()
-      setTextContent(text.length > 50000 ? text.substring(0, 50000) + '\n\n... (file truncated, too large)' : text)
-    } catch (err) {
-      setError('Could not load file content')
-    } finally {
-      setLoading(false)
-    }
-  }
-  
-  if (!file) return null
-  
-  return (
-    <Dialog open={true} onOpenChange={onClose}>
-      <DialogContent className="max-w-[90vw] max-h-[90vh] overflow-hidden rounded-xl p-0 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
-        <DialogHeader className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 min-w-0">
-              {isImage && <ImageIcon className="h-5 w-5 text-green-500 dark:text-green-400" />}
-              {isPdf && <FileText className="h-5 w-5 text-red-500 dark:text-red-400" />}
-              {isVideo && <Video className="h-5 w-5 text-blue-500 dark:text-blue-400" />}
-              {isAudio && <Volume2 className="h-5 w-5 text-purple-500 dark:text-purple-400" />}
-              {isText && <FileText className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
-              {!isImage && !isPdf && !isVideo && !isAudio && !isText && <Paperclip className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
-              <DialogTitle className="text-sm font-medium truncate text-slate-900 dark:text-white">{file.name}</DialogTitle>
-              <Badge variant="secondary" className="text-xs bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                {file.name.split('.').pop()?.toUpperCase() || 'FILE'}
-              </Badge>
-            </div>
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              onClick={onClose} 
-              className="h-8 w-8 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        </DialogHeader>
-        
-        <div className="p-4 overflow-auto max-h-[calc(90vh-80px)] bg-white dark:bg-slate-950">
-          {isImage && file.previewUrl && (
-            <div className="flex items-center justify-center min-h-[400px]">
-              <img 
-                src={file.previewUrl} 
-                alt={file.name} 
-                className="max-w-full max-h-[70vh] object-contain rounded-lg shadow-sm"
-              />
-            </div>
-          )}
-          
-          {isPdf && file.previewUrl && (
-            <div className="w-full">
-              <iframe 
-                src={file.previewUrl} 
-                className="w-full h-[70vh] rounded-lg border border-slate-200 dark:border-slate-700"
-                title={file.name}
-              />
-            </div>
-          )}
-          
-          {isVideo && file.previewUrl && (
-            <div className="w-full">
-              <video 
-                controls 
-                className="w-full rounded-lg shadow-sm bg-black"
-                style={{ maxHeight: '70vh' }}
-              >
-                <source src={file.previewUrl} />
-                Your browser does not support the video tag.
-              </video>
-            </div>
-          )}
-          
-          {isAudio && file.previewUrl && (
-            <div className="flex flex-col items-center justify-center p-8">
-              <div className="w-full max-w-md">
-                <div className="bg-slate-100 dark:bg-slate-900 rounded-lg p-6 text-center mb-4 border border-slate-200 dark:border-slate-800">
-                  <Volume2 className="h-12 w-12 mx-auto text-purple-500 dark:text-purple-400 mb-2" />
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">{file.name}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Audio File</p>
-                </div>
-                <audio controls className="w-full">
-                  <source src={file.previewUrl} />
-                  Your browser does not support the audio tag.
-                </audio>
-              </div>
-            </div>
-          )}
-          
-          {isText && (
-            <div className="w-full">
-              {loading ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-8 w-8 animate-spin text-emerald-600 dark:text-emerald-400" />
-                  <p className="ml-2 text-slate-500 dark:text-slate-400">Loading file content...</p>
-                </div>
-              ) : error ? (
-                <div className="text-center py-12">
-                  <AlertCircle className="h-12 w-12 text-red-400 mx-auto mb-3" />
-                  <p className="text-red-600 dark:text-red-400">{error}</p>
-                </div>
-              ) : (
-                <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-                  <div className="bg-slate-100 dark:bg-slate-900 px-3 py-2 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
-                    <span>File Content</span>
-                    <span className="text-[10px]">{textContent.length.toLocaleString()} characters</span>
-                  </div>
-                  <pre className="p-4 text-xs font-mono bg-slate-50 dark:bg-slate-900/60 text-slate-800 dark:text-slate-200 overflow-auto max-h-[60vh] whitespace-pre-wrap">
-                    {textContent}
-                  </pre>
-                </div>
-              )}
-            </div>
-          )}
-          
-          {!isImage && !isPdf && !isVideo && !isAudio && !isText && (
-            <div className="text-center py-12">
-              <div className="w-20 h-20 bg-slate-100 dark:bg-slate-900 rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-200 dark:border-slate-800">
-                <FileText className="h-10 w-10 text-slate-400 dark:text-slate-500" />
-              </div>
-              <h4 className="font-medium text-slate-800 dark:text-slate-200 mb-2">{file.name}</h4>
-              <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
-                Preview not available for this file type
-              </p>
-              <Button 
-                onClick={() => {
-                  const url = URL.createObjectURL(file.file)
-                  window.open(url, '_blank')
-                  URL.revokeObjectURL(url)
-                }}
-                className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-              >
-                <Download className="h-4 w-4 mr-2" />
-                Download File
-              </Button>
-            </div>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
+interface SubjectOption {
+  id: string
+  name: string
+}
+
+const DEFAULT_CLASSES = [
+  'JSS 1', 'JSS 2', 'JSS 3',
+  'SSS 1', 'SSS 2', 'SSS 3',
+]
+
+const DEFAULT_SUBJECTS = [
+  // General / Core
+  'Mathematics', 'English Language', 'Civic Education', 'Computer Studies', 'Data Processing', 'Economics',
+  // Science
+  'Physics', 'Chemistry', 'Biology', 'Further Mathematics', 'Agricultural Science', 'Technical Drawing',
+  // Commercial
+  'Commerce', 'Financial Accounting', 'Book Keeping', 'Store Management', 'Office Practice',
+  // Arts / Humanities
+  'Literature in English', 'Government', 'Christian Religious Studies', 'Islamic Religious Studies', 'History', 'Visual Arts'
+]
+
+// Subject to Department heuristic mapping
+const SUBJECT_DEPARTMENT_MAP: Record<string, 'Science' | 'Commercial' | 'Art' | 'General'> = {
+  'Physics': 'Science',
+  'Chemistry': 'Science',
+  'Biology': 'Science',
+  'Further Mathematics': 'Science',
+  'Agricultural Science': 'Science',
+  'Technical Drawing': 'Science',
+  'Commerce': 'Commercial',
+  'Financial Accounting': 'Commercial',
+  'Book Keeping': 'Commercial',
+  'Store Management': 'Commercial',
+  'Office Practice': 'Commercial',
+  'Literature in English': 'Art',
+  'Government': 'Art',
+  'Christian Religious Studies': 'Art',
+  'Islamic Religious Studies': 'Art',
+  'History': 'Art',
+  'Visual Arts': 'Art',
+  'Mathematics': 'General',
+  'English Language': 'General',
+  'Civic Education': 'General',
+  'Economics': 'General',
+  'Computer Studies': 'General',
+  'Data Processing': 'General',
+}
+
+const DEPARTMENTS = [
+  { id: 'General', label: 'General / All Streams', icon: Users, desc: 'All students in class take this' },
+  { id: 'Science', label: 'Science', icon: Beaker, desc: 'Physics, Chemistry, Biology, etc.' },
+  { id: 'Art', label: 'Art / Humanities', icon: Palette, desc: 'Literature, Government, CRS/IRS, etc.' },
+  { id: 'Commercial', label: 'Commercial', icon: Briefcase, desc: 'Accounting, Commerce, Office Practice, etc.' },
+]
+
+function isValidUUID(str: string | null | undefined): boolean {
+  if (!str) return false
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str)
 }
 
 export default function CreateAssignmentPage() {
   const router = useRouter()
-  const [profile, setProfile] = useState<any>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [previewFile, setPreviewFile] = useState<UploadedFile | null>(null)
-  const [previewOpen, setPreviewOpen] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const [form, setForm] = useState({
-    title: '',
-    description: '',
-    subject: '',
-    department: '',
-    dueDate: '',
-    dueTime: '23:59',
-    totalMarks: 100,
-    instructions: ''
+  const [loading, setLoading] = useState(false)
+  const [classes, setClasses] = useState<ClassOption[]>([])
+  const [subjects, setSubjects] = useState<SubjectOption[]>([])
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [currentUserName, setCurrentUserName] = useState<string>('')
+
+  // Form State
+  const [title, setTitle] = useState('')
+  const [selectedClasses, setSelectedClasses] = useState<string[]>([])
+  const [department, setDepartment] = useState<'General' | 'Science' | 'Art' | 'Commercial'>('General')
+  const [subject, setSubject] = useState('')
+  const [dueDate, setDueDate] = useState('')
+  const [totalPoints, setTotalPoints] = useState('20')
+  const [term, setTerm] = useState('FIRST')
+  const [sessionYear, setSessionYear] = useState('2024/2025')
+
+  // Assignment Body & Pasted Content
+  const [instructions, setInstructions] = useState('')
+  const [assignmentContent, setAssignmentContent] = useState('')
+
+  // File Upload State
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const [isUploading, setIsUploading] = useState(false)
+
+  // Determines if any selected class is Senior Secondary (SSS)
+  const hasSeniorSecondary = selectedClasses.some((cls) => {
+    const upper = cls.toUpperCase()
+    return upper.includes('SSS') || upper.includes('SS ') || upper.startsWith('SS')
   })
 
-  const [files, setFiles] = useState<UploadedFile[]>([])
-  const [dragActive, setDragActive] = useState(false)
-  const [selectedClasses, setSelectedClasses] = useState<string[]>([])
-
   useEffect(() => {
-    loadProfile()
+    async function init() {
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          setCurrentUserId(user.id)
+          const metaName =
+            user.user_metadata?.full_name ||
+            user.user_metadata?.name ||
+            (user.user_metadata?.first_name
+              ? `${user.user_metadata.first_name} ${user.user_metadata.last_name || ''}`.trim()
+              : '') ||
+            user.email?.split('@')[0] ||
+            ''
+          setCurrentUserName(metaName)
+
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('full_name, name')
+            .eq('id', user.id)
+            .maybeSingle()
+
+          if (profile) {
+            const pName = profile.full_name || profile.name
+            if (pName) setCurrentUserName(pName)
+          }
+        }
+
+        // Fetch classes
+        const { data: classData } = await supabase
+          .from('classes')
+          .select('id, name')
+          .order('name')
+
+        if (classData && classData.length > 0) {
+          setClasses(classData)
+        } else {
+          setClasses(DEFAULT_CLASSES.map((name, i) => ({ id: `c-${i}`, name })))
+        }
+
+        // Fetch subjects
+        const { data: subjectData } = await supabase
+          .from('subjects')
+          .select('id, name')
+          .order('name')
+
+        if (subjectData && subjectData.length > 0) {
+          setSubjects(subjectData)
+        } else {
+          setSubjects(DEFAULT_SUBJECTS.map((name, i) => ({ id: `s-${i}`, name })))
+        }
+
+        // Fetch current term settings
+        const { data: settings } = await supabase
+          .from('school_settings')
+          .select('current_term, current_session')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        if (settings) {
+          if (settings.current_term) setTerm(settings.current_term)
+          if (settings.current_session) setSessionYear(settings.current_session)
+        }
+      } catch (err) {
+        console.error('Initialization error:', err)
+      }
+    }
+    init()
   }, [])
 
-  const loadProfile = async () => {
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) { 
-      router.push('/portal')
-      return 
+  // Auto-set department when subject changes
+  const handleSubjectChange = (val: string) => {
+    setSubject(val)
+    const suggestedDept = SUBJECT_DEPARTMENT_MAP[val]
+    if (suggestedDept) {
+      setDepartment(suggestedDept)
     }
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', session.user.id)
-      .single()
-    if (data) setProfile(data)
   }
 
-  const handleDrag = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setDragActive(e.type === 'dragenter' || e.type === 'dragover')
-  }
-
-  const validateFile = (file: File): string | null => {
-    const ext = '.' + file.name.split('.').pop()?.toLowerCase()
-    if (!acceptedFileTypes.includes(ext)) return `File type ${ext} not supported`
-    if (file.size > 50 * 1024 * 1024) return 'File must be under 50MB'
-    return null
-  }
-
-  const createPreviewUrl = (file: File): string => {
-    return URL.createObjectURL(file)
-  }
-
-  const handleFiles = (newFiles: FileList | File[]) => {
-    const fileArray = Array.from(newFiles)
-    const newUploadFiles: UploadedFile[] = []
-    fileArray.forEach(file => {
-      const error = validateFile(file)
-      if (error) { 
-        toast.error(`${file.name}: ${error}`)
-      } else {
-        newUploadFiles.push({
-          id: Math.random().toString(36).substring(7),
-          file, 
-          name: file.name, 
-          size: file.size, 
-          type: file.type, 
-          uploaded: false,
-          previewUrl: (file.type.startsWith('image/') || file.type === 'application/pdf' || 
-                      file.type.startsWith('video/') || file.type.startsWith('audio/')) 
-                      ? createPreviewUrl(file) : undefined
-        })
-      }
-    })
-    if (newUploadFiles.length > 0) setFiles(prev => [...prev, ...newUploadFiles])
-  }
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setDragActive(false)
-    if (e.dataTransfer.files?.length) handleFiles(e.dataTransfer.files)
-  }
-
-  const removeFile = (id: string) => {
-    const fileToRemove = files.find(f => f.id === id)
-    if (fileToRemove?.previewUrl) {
-      URL.revokeObjectURL(fileToRemove.previewUrl)
-    }
-    setFiles(prev => prev.filter(f => f.id !== id))
-  }
-
-  const formatFileSize = (bytes: number): string => {
-    if (bytes < 1024) return bytes + ' B'
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-  }
-
-  const handleClassToggle = (className: string) => {
-    setSelectedClasses(prev => 
-      prev.includes(className) 
-        ? prev.filter(c => c !== className) 
+  // Class Toggle Helper
+  const toggleClass = (className: string) => {
+    setSelectedClasses((prev) =>
+      prev.includes(className)
+        ? prev.filter((c) => c !== className)
         : [...prev, className]
     )
   }
 
-  const handlePreview = (file: UploadedFile) => {
-    setPreviewFile(file)
-    setPreviewOpen(true)
-  }
-
-  const downloadFile = (file: UploadedFile) => {
-    const url = URL.createObjectURL(file.file)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = file.name
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-    toast.success(`Downloading ${file.name}`)
-  }
-
-  const uploadFiles = async (assignmentId: string): Promise<{ url: string; name: string }[]> => {
-    const uploadedFiles: { url: string; name: string }[] = []
-    
-    for (const file of files) {
-      try {
-        const timestamp = Date.now()
-        const safeFileName = `${timestamp}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
-        const filePath = `assignments/${assignmentId}/${safeFileName}`
-        
-        console.log('📤 Uploading:', { originalName: file.name, storagePath: filePath })
-        
-        const { error: uploadError } = await supabase.storage
-          .from('assignment-files')
-          .upload(filePath, file.file, { 
-            cacheControl: '3600', 
-            upsert: true,
-            contentType: file.type
-          })
-        
-        if (uploadError) { 
-          console.error(`Failed to upload ${file.name}:`, uploadError)
-          toast.error(`Failed to upload ${file.name}: ${uploadError.message}`)
-          continue 
-        }
-        
-        const { data: { publicUrl } } = supabase.storage
-          .from('assignment-files')
-          .getPublicUrl(filePath)
-        
-        console.log('✅ Public URL:', publicUrl)
-        
-        uploadedFiles.push({ 
-          url: publicUrl, 
-          name: file.name 
-        })
-        
-        toast.success(`Uploaded: ${file.name}`)
-      } catch (err) {
-        console.error(`Error uploading ${file.name}:`, err)
-        toast.error(`Error uploading ${file.name}`)
-      }
+  // Quick Content Insertion Templates
+  const applyTemplate = (type: 'questions' | 'essay' | 'instructions') => {
+    if (type === 'questions') {
+      setAssignmentContent((prev) =>
+        (prev ? prev + '\n\n' : '') +
+        `INSTRUCTIONS: Answer all questions carefully.\n\n1. Explain the primary principles of ...\n2. Differentiate between ... and ...\n3. Calculate the following ...\n4. Briefly summarize your findings.`
+      )
+    } else if (type === 'essay') {
+      setAssignmentContent((prev) =>
+        (prev ? prev + '\n\n' : '') +
+        `ESSAY TOPIC:\nIn not more than 350 words, discuss the impact of ... on modern society.\n\nKey Grading Criteria:\n- Organization & Clarity (5 marks)\n- Depth of Argument (10 marks)\n- Proper Grammar & References (5 marks)`
+      )
+    } else if (type === 'instructions') {
+      setInstructions(
+        `Please submit your completed solutions before the stated deadline. You may write your answers directly or attach a clear handwritten snapshot or PDF document.`
+      )
     }
-    return uploadedFiles
+    toast.success('Template applied')
   }
 
-  const handleSubmit = async () => {
-    if (!form.title || !form.subject || selectedClasses.length === 0) {
-      toast.error('Please fill all required fields and select at least one class')
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    if (file.size > 50 * 1024 * 1024) {
+      toast.error('File size cannot exceed 50MB')
       return
     }
-    if (!form.dueDate) { 
-      toast.error('Please set a due date')
-      return 
-    }
 
-    setSubmitting(true)
-    try {
-      const assignmentData = {
-        title: form.title,
-        description: form.description || null,
-        subject: form.subject,
-        classes: selectedClasses,
-        department: form.department || null,
-        due_date: `${form.dueDate}T${form.dueTime}:00`,
-        total_points: form.totalMarks,
-        instructions: form.instructions || null,
-        created_by: profile?.id,
-        created_by_name: profile?.full_name,
-        status: 'published',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        attachment_urls: [],
-        attachment_names: [],
-        file_count: 0
-      }
+    setSelectedFile(file)
+  }
 
-      const { data: assignment, error: assignmentError } = await supabase
+  const removeFile = () => {
+    setSelectedFile(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  // Resilient Insert: Strips missing columns dynamically if PostgREST schema cache warns
+  const executeResilientInsert = async (initialPayload: Record<string, any>) => {
+    const payload = { ...initialPayload }
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const { data, error } = await supabase
         .from('assignments')
-        .insert(assignmentData)
+        .insert([payload])
         .select()
         .single()
 
-      if (assignmentError) throw assignmentError
+      if (!error) return { data, error: null }
 
-      let uploadedFiles: { url: string; name: string }[] = []
-      if (files.length > 0) {
-        uploadedFiles = await uploadFiles(assignment.id)
-        
-        if (uploadedFiles.length > 0) {
-          const { error: updateError } = await supabase
-            .from('assignments')
-            .update({ 
-              attachment_urls: uploadedFiles.map(f => f.url),
-              attachment_names: uploadedFiles.map(f => f.name),
-              file_count: uploadedFiles.length 
+      console.warn(`[Assignment Insert Attempt ${attempt + 1}] Error:`, error)
+      const errMsg = error.message || ''
+
+      // 1. PostgREST column missing
+      const postgrestMatch = errMsg.match(/Could not find the '([^']+)' column/)
+      if (postgrestMatch && postgrestMatch[1]) {
+        delete payload[postgrestMatch[1]]
+        continue
+      }
+
+      // 2. PostgreSQL column missing
+      const pgMatch =
+        errMsg.match(/column "([^"]+)" of relation/) ||
+        errMsg.match(/column "([^"]+)" does not exist/)
+      if (pgMatch && pgMatch[1]) {
+        delete payload[pgMatch[1]]
+        continue
+      }
+
+      // 3. Array type mismatch on 'classes' column
+      if (
+        errMsg.toLowerCase().includes('classes') &&
+        (errMsg.includes('array') || errMsg.includes('type') || errMsg.includes('malformed'))
+      ) {
+        if (Array.isArray(payload.classes)) {
+          payload.classes = payload.classes.join(', ')
+          continue
+        } else {
+          delete payload.classes
+          continue
+        }
+      }
+
+      // 4. Invalid UUID syntax (for class_id or subject_id)
+      if (errMsg.toLowerCase().includes('invalid input syntax for type uuid')) {
+        if (payload.class_id) {
+          delete payload.class_id
+          continue
+        }
+        if (payload.subject_id) {
+          delete payload.subject_id
+          continue
+        }
+      }
+
+      // 5. Array column error on attachment arrays
+      if (
+        errMsg.toLowerCase().includes('attachment_urls') ||
+        errMsg.toLowerCase().includes('attachment_names')
+      ) {
+        delete payload.attachment_urls
+        delete payload.attachment_names
+        continue
+      }
+
+      return { data: null, error }
+    }
+
+    return { data: null, error: new Error('Failed to insert assignment after retry attempts') }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+
+    if (!title.trim()) {
+      toast.error('Please enter an assignment title')
+      return
+    }
+    if (selectedClasses.length === 0) {
+      toast.error('Please select at least one target class')
+      return
+    }
+    if (!subject) {
+      toast.error('Please select a subject')
+      return
+    }
+    if (!dueDate) {
+      toast.error('Please specify a due date and time')
+      return
+    }
+    if (!assignmentContent.trim() && !selectedFile && !instructions.trim()) {
+      toast.error('Please paste assignment questions or attach a coursework file')
+      return
+    }
+
+    let isoDueDate: string
+    try {
+      isoDueDate = new Date(dueDate).toISOString()
+    } catch {
+      toast.error('Invalid due date provided')
+      return
+    }
+
+    setLoading(true)
+
+    try {
+      let userId = currentUserId
+      if (!userId) {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          userId = user.id
+          setCurrentUserId(user.id)
+        }
+      }
+
+      let uploadedFileUrl: string | null = null
+      let uploadedFileName: string | null = null
+
+      // Upload file to Supabase Storage if attached
+      if (selectedFile) {
+        setIsUploading(true)
+        setUploadProgress(25)
+
+        const safeFileName = selectedFile.name.replace(/[^a-zA-Z0-9.-]/g, '_')
+        const filePath = `assignments/${userId || 'staff'}/${Date.now()}_${safeFileName}`
+
+        let uploadError: any = null
+        let bucketName = 'assignment-files'
+
+        const { error: err1 } = await supabase.storage
+          .from(bucketName)
+          .upload(filePath, selectedFile, {
+            cacheControl: '3600',
+            upsert: false,
+          })
+
+        if (err1) {
+          console.warn(`Upload to ${bucketName} failed, falling back to 'assignments':`, err1)
+          bucketName = 'assignments'
+          const { error: err2 } = await supabase.storage
+            .from(bucketName)
+            .upload(filePath, selectedFile, {
+              cacheControl: '3600',
+              upsert: false,
             })
-            .eq('id', assignment.id)
-          
-          if (updateError) {
-            console.error('Error updating files:', updateError)
-            toast.warning('Assignment created but some files failed to attach')
-          }
+          uploadError = err2
         }
+
+        if (uploadError) {
+          console.error('File upload failed:', uploadError)
+          toast.error(`File upload failed: ${uploadError.message || 'Storage error'}`)
+          setLoading(false)
+          setIsUploading(false)
+          return
+        }
+
+        setUploadProgress(85)
+        const { data: publicUrlData } = supabase.storage
+          .from(bucketName)
+          .getPublicUrl(filePath)
+
+        uploadedFileUrl = publicUrlData.publicUrl
+        uploadedFileName = selectedFile.name
       }
 
-      try {
-        const dueDateFormatted = new Date(form.dueDate).toLocaleDateString()
-        for (const className of selectedClasses) {
-          const { data: students } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('class', className)
-            .eq('role', 'student')
-          
-          if (students && students.length > 0) {
-            const notifications = students.map(student => ({
-              user_id: student.id,
-              title: `📚 New Assignment: ${form.title}`,
-              message: `${form.subject} assignment - Due: ${dueDateFormatted} | ${form.totalMarks} marks${uploadedFiles.length > 0 ? ` | ${uploadedFiles.length} file(s) attached` : ''}`,
-              type: 'assignment',
-              link: '/student/assignments',
-              created_at: new Date().toISOString(),
-              read: false,
-              metadata: {
-                assignment_id: assignment.id,
-                subject: form.subject,
-                file_count: uploadedFiles.length
-              }
-            }))
-            
-            for (let i = 0; i < notifications.length; i += 50) {
-              const batch = notifications.slice(i, i + 50)
-              await supabase.from('notifications').insert(batch)
-            }
-          }
-        }
-      } catch (notifError) {
-        console.error('Notification error (non-critical):', notifError)
+      setUploadProgress(95)
+
+      // Merge questions into description
+      const descriptionParts: string[] = []
+      if (instructions.trim()) {
+        descriptionParts.push(instructions.trim())
+      }
+      if (assignmentContent.trim()) {
+        descriptionParts.push(
+          instructions.trim()
+            ? `--- ASSIGNMENT CONTENT / QUESTIONS ---\n${assignmentContent.trim()}`
+            : assignmentContent.trim()
+        )
+      }
+      const combinedDescription = descriptionParts.join('\n\n')
+
+      const primaryClass = selectedClasses[0] || ''
+      const matchedClass = classes.find((c) => c.name === primaryClass)
+      const matchedSubject = subjects.find((s) => s.name === subject)
+
+      // Final Department to save (Department applies to Senior Secondary, otherwise 'General')
+      const targetDepartment = hasSeniorSecondary ? department : 'General'
+
+      // STRICT PAYLOAD MATCHING YOUR DATABASE SCHEMA
+      const payload: Record<string, any> = {
+        title: title.trim(),
+        description: combinedDescription,
+        instructions: instructions.trim() || combinedDescription,
+        subject: subject,
+        class: primaryClass,
+        classes: selectedClasses,
+        department: targetDepartment, // <--- Bound directly to the database column
+        due_date: isoDueDate,
+        total_points: parseInt(totalPoints, 10) || 20,
+        term: term,
+        session_year: sessionYear,
+        status: 'published',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       }
 
-      toast.success(`Assignment published! ${uploadedFiles.length} file(s) attached.`)
+      if (userId) {
+        payload.created_by = userId
+      }
+
+      if (currentUserName) {
+        payload.created_by_name = currentUserName
+      }
+
+      if (matchedClass && isValidUUID(matchedClass.id)) {
+        payload.class_id = matchedClass.id
+      }
+
+      if (matchedSubject && isValidUUID(matchedSubject.id)) {
+        payload.subject_id = matchedSubject.id
+      }
+
+      if (uploadedFileUrl) {
+        payload.file_url = uploadedFileUrl
+        payload.file_count = 1
+        payload.attachment_urls = [uploadedFileUrl]
+        payload.attachment_names = uploadedFileName ? [uploadedFileName] : []
+      } else {
+        payload.file_count = 0
+        payload.attachment_urls = []
+        payload.attachment_names = []
+      }
+
+      const { error: insertErr } = await executeResilientInsert(payload)
+
+      if (insertErr) {
+        throw insertErr
+      }
+
+      const deptLabel = hasSeniorSecondary && department !== 'General' ? ` (${department} Dept)` : ''
+      toast.success(`Assignment published to ${selectedClasses.join(', ')}${deptLabel}!`)
       router.push('/staff/assignments')
-    } catch (error: any) {
-      console.error('Error:', error)
-      toast.error(error.message || 'Failed to create assignment')
+    } catch (err: any) {
+      console.error('Assignment creation failed:', err)
+      toast.error(err.message || 'Failed to publish assignment')
     } finally {
-      setSubmitting(false)
+      setLoading(false)
+      setIsUploading(false)
     }
   }
 
-  useEffect(() => {
-    return () => {
-      files.forEach(file => {
-        if (file.previewUrl) {
-          URL.revokeObjectURL(file.previewUrl)
-        }
-      })
-    }
-  }, [files])
+  // Split classes into Junior and Senior sets for cleaner selection
+  const juniorClasses = classes.filter(
+    (c) => c.name.toUpperCase().startsWith('JSS') || c.name.toUpperCase().startsWith('JS')
+  )
+  const seniorClasses = classes.filter(
+    (c) => c.name.toUpperCase().startsWith('SSS') || c.name.toUpperCase().startsWith('SS')
+  )
+  const otherClasses = classes.filter(
+    (c) => !juniorClasses.some((jc) => jc.id === c.id) && !seniorClasses.some((sc) => sc.id === c.id)
+  )
 
   return (
-    <div className="space-y-6 max-w-3xl pb-12 mx-auto transition-colors duration-300">
-      {/* Enhanced File Preview Dialog */}
-      <FilePreviewModal file={previewFile} onClose={() => setPreviewOpen(false)} />
-
-      {/* Breadcrumb */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-          <Link href="/staff" className="hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-1">
-            <Home className="h-3.5 w-3.5" /> Dashboard
-          </Link>
-          <ChevronRight className="h-3.5 w-3.5" />
-          <Link href="/staff/assignments" className="hover:text-emerald-600 dark:hover:text-emerald-400">Assignments</Link>
-          <ChevronRight className="h-3.5 w-3.5" />
-          <span className="text-slate-800 dark:text-slate-200 font-medium">Create</span>
+    <div className="max-w-4xl mx-auto space-y-6 pb-20">
+      {/* Top Navigation */}
+      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            asChild
+            className="rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <Link href="/staff/assignments">
+              <ArrowLeft className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+            </Link>
+          </Button>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+              Create & Publish Assignment
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Paste questions or attach documents to distribute coursework to target classes
+            </p>
+          </div>
         </div>
-        <Button 
-          variant="outline" 
-          size="sm" 
-          onClick={() => router.push('/staff/assignments')}
-          className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          <ArrowLeft className="mr-2 h-4 w-4" /> Back
-        </Button>
       </div>
 
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Create Assignment</h1>
-        <p className="text-slate-500 dark:text-slate-400 mt-1 text-xs sm:text-sm">Create and publish assignments to student classes</p>
-      </div>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Step 1: Assignment Overview & Subject */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-sm space-y-5">
+          <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <BookOpen className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
+              General Information
+            </h2>
+          </div>
 
-      {/* Assignment Details */}
-      <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2 text-slate-800 dark:text-white">
-            <FileText className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-            Assignment Details
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <Label className="text-sm text-slate-700 dark:text-slate-300">Title *</Label>
-            <Input 
-              value={form.title} 
-              onChange={e => setForm({ ...form, title: e.target.value })} 
-              placeholder="e.g., First Term Mathematics Assignment" 
-              className="mt-1 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500" 
+          <div className="space-y-2">
+            <Label htmlFor="title" className="text-sm font-medium text-slate-800 dark:text-slate-200">
+              Assignment Title <span className="text-red-500">*</span>
+            </Label>
+            <Input
+              id="title"
+              placeholder="e.g. Week 4: Quadratic Equations & Graph Plotting"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="dark:bg-slate-950 dark:border-slate-800 focus-visible:ring-emerald-500"
+              required
             />
           </div>
-          <div>
-            <Label className="text-sm text-slate-700 dark:text-slate-300">Description</Label>
-            <Textarea 
-              value={form.description} 
-              onChange={e => setForm({ ...form, description: e.target.value })} 
-              placeholder="Describe the assignment..." 
-              rows={3} 
-              className="mt-1 resize-none bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500" 
-            />
-          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <Label className="text-sm text-slate-700 dark:text-slate-300">Subject *</Label>
-              <Input 
-                value={form.subject} 
-                onChange={e => setForm({ ...form, subject: e.target.value })} 
-                placeholder="e.g., Mathematics" 
-                className="mt-1 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500" 
-              />
-            </div>
-            <div>
-              <Label className="text-sm text-slate-700 dark:text-slate-300">Department</Label>
-              <Select value={form.department} onValueChange={v => setForm({ ...form, department: v })}>
-                <SelectTrigger className="mt-1 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
-                  <SelectValue placeholder="Select department" />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                  Subject <span className="text-red-500">*</span>
+                </Label>
+                {subject && SUBJECT_DEPARTMENT_MAP[subject] && (
+                  <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded">
+                    {SUBJECT_DEPARTMENT_MAP[subject]} Subject
+                  </span>
+                )}
+              </div>
+              <Select value={subject} onValueChange={handleSubjectChange}>
+                <SelectTrigger className="dark:bg-slate-950 dark:border-slate-800">
+                  <SelectValue placeholder="Select subject..." />
                 </SelectTrigger>
-                <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
-                  {departments.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                <SelectContent className="dark:bg-slate-900 dark:border-slate-800 max-h-60">
+                  {subjects.map((sub) => (
+                    <SelectItem key={sub.id} value={sub.name}>
+                      {sub.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <Label className="text-sm text-slate-700 dark:text-slate-300">Due Date *</Label>
-              <Input 
-                type="date" 
-                value={form.dueDate} 
-                onChange={e => setForm({ ...form, dueDate: e.target.value })} 
-                className="mt-1 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" 
-                min={new Date().toISOString().split('T')[0]} 
-              />
+
+            <div className="space-y-2">
+              <Label className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                Academic Term & Session
+              </Label>
+              <div className="flex gap-2">
+                <Input
+                  value={term}
+                  onChange={(e) => setTerm(e.target.value)}
+                  placeholder="Term (e.g. FIRST)"
+                  className="dark:bg-slate-950 dark:border-slate-800 text-xs uppercase"
+                />
+                <Input
+                  value={sessionYear}
+                  onChange={(e) => setSessionYear(e.target.value)}
+                  placeholder="Session (e.g. 2024/2025)"
+                  className="dark:bg-slate-950 dark:border-slate-800 text-xs"
+                />
+              </div>
             </div>
-            <div>
-              <Label className="text-sm text-slate-700 dark:text-slate-300">Due Time</Label>
-              <Input 
-                type="time" 
-                value={form.dueTime} 
-                onChange={e => setForm({ ...form, dueTime: e.target.value })} 
-                className="mt-1 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" 
-              />
+          </div>
+        </div>
+
+        {/* Step 2: Target Classes & SS Department Mapping */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-sm space-y-5">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
+                Target Class(es) <span className="text-red-500">*</span>
+              </h2>
             </div>
-          </div>
-          <div>
-            <Label className="text-sm text-slate-700 dark:text-slate-300">Total Marks</Label>
-            <Input 
-              type="number" 
-              value={form.totalMarks} 
-              onChange={e => setForm({ ...form, totalMarks: parseInt(e.target.value) || 0 })} 
-              className="mt-1 w-32 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" 
-              min={1} 
-              max={1000} 
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Target Classes */}
-      <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2 text-slate-800 dark:text-white">
-            <Users className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-            Target Classes *
-          </CardTitle>
-          <CardDescription className="text-slate-500 dark:text-slate-400">Select which classes will receive this assignment</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-2">
-            {classes.map(cls => (
-              <Badge
-                key={cls}
-                variant={selectedClasses.includes(cls) ? 'default' : 'outline'}
-                className={cn(
-                  "cursor-pointer px-4 py-2 text-sm transition-all",
-                  selectedClasses.includes(cls) 
-                    ? "bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white border-emerald-600" 
-                    : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-300 dark:hover:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
-                )}
-                onClick={() => handleClassToggle(cls)}
-              >
-                {selectedClasses.includes(cls) && <CheckCircle className="h-3.5 w-3.5 mr-1.5" />}
-                {cls}
-              </Badge>
-            ))}
-          </div>
-          {selectedClasses.length > 0 && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
-              Sending to: <span className="font-medium text-slate-700 dark:text-slate-200">{selectedClasses.join(', ')}</span>
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Instructions */}
-      <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2 text-slate-800 dark:text-white">
-            <BookOpen className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-            Instructions
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Textarea 
-            value={form.instructions} 
-            onChange={e => setForm({ ...form, instructions: e.target.value })} 
-            placeholder="Special instructions for students..." 
-            rows={4} 
-            className="resize-none bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500" 
-          />
-        </CardContent>
-      </Card>
-
-      {/* File Upload */}
-      <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2 text-slate-800 dark:text-white">
-            <Upload className="h-5 w-5 text-orange-600 dark:text-orange-400" />
-            Attachments
-          </CardTitle>
-          <CardDescription className="text-slate-500 dark:text-slate-400">PDF, Word, Excel, Images, Videos, Audio (Max 50MB each)</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div
-            className={cn(
-              "border-2 border-dashed rounded-xl p-6 sm:p-8 text-center cursor-pointer transition-all",
-              dragActive 
-                ? "border-emerald-500 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30" 
-                : "border-slate-300 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-600 hover:bg-slate-50 dark:hover:bg-slate-800/40"
+            {selectedClasses.length > 0 && (
+              <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                {selectedClasses.length} class{selectedClasses.length > 1 ? 'es' : ''} chosen
+              </span>
             )}
-            onDragEnter={handleDrag} 
-            onDragLeave={handleDrag} 
-            onDragOver={handleDrag} 
-            onDrop={handleDrop}
-            onClick={() => document.getElementById('file-upload')?.click()}
-          >
-            <Upload className="h-10 w-10 text-slate-400 dark:text-slate-500 mx-auto mb-3" />
-            <p className="text-sm font-medium text-slate-600 dark:text-slate-300">Drag & drop files, or click to browse</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">PDF, DOC, DOCX, TXT, RTF, JPG, PNG, GIF, XLSX, CSV, PPT, PPTX, MP4, MP3</p>
-            <input 
-              id="file-upload" 
-              type="file" 
-              multiple 
-              className="hidden" 
-              onChange={e => e.target.files && handleFiles(e.target.files)} 
-              accept={acceptedFileTypes.join(',')} 
-            />
           </div>
-          
-          {files.length > 0 && (
-            <div className="mt-4 space-y-2 max-h-64 overflow-y-auto">
-              {files.map(file => (
-                <div 
-                  key={file.id} 
-                  className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg group border border-slate-100 dark:border-slate-800"
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="h-10 w-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 text-slate-600 dark:text-slate-400">
-                      {file.type.startsWith('image/') && file.previewUrl ? (
-                        <img src={file.previewUrl} alt={file.name} className="h-10 w-10 object-cover rounded-lg" />
-                      ) : (
-                        getFileTypeIcon(file.type)
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate text-slate-800 dark:text-slate-200">{file.name}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {formatFileSize(file.size)} • {fileTypeLabels[file.type] || file.type.split('/')[1]?.toUpperCase() || 'FILE'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {(file.type.startsWith('image/') || file.type === 'application/pdf' || 
-                      file.type.startsWith('video/') || file.type.startsWith('audio/') ||
-                      ['txt', 'md', 'json', 'xml', 'html', 'css', 'js', 'ts'].some(ext => file.name.endsWith(ext))) && (
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="text-blue-500 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40"
-                        onClick={() => handlePreview(file)}
-                        title="Preview"
+
+          <div className="space-y-4">
+            {/* Junior Classes */}
+            {juniorClasses.length > 0 && (
+              <div>
+                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                  Junior Secondary (General Curriculum)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {juniorClasses.map((cls) => {
+                    const isSelected = selectedClasses.includes(cls.name)
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() => toggleClass(cls.name)}
+                        className={cn(
+                          'px-3.5 py-2 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5',
+                          isSelected
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                            : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-emerald-500'
+                        )}
                       >
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                    )}
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      className="text-green-500 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300 hover:bg-green-50 dark:hover:bg-green-950/40"
-                      onClick={() => downloadFile(file)}
-                      title="Download"
-                    >
-                      <Download className="h-4 w-4" />
-                    </Button>
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40" 
-                      onClick={() => removeFile(file.id)}
-                      title="Remove"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
+                        {isSelected && <Check className="h-3.5 w-3.5" />}
+                        {cls.name}
+                      </button>
+                    )
+                  })}
                 </div>
-              ))}
+              </div>
+            )}
+
+            {/* Senior Classes */}
+            {seniorClasses.length > 0 && (
+              <div>
+                <div className="flex items-center gap-1.5 mb-2">
+                  <GraduationCap className="h-3.5 w-3.5 text-blue-500" />
+                  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                    Senior Secondary (Departmental / Stream Based)
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {seniorClasses.map((cls) => {
+                    const isSelected = selectedClasses.includes(cls.name)
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() => toggleClass(cls.name)}
+                        className={cn(
+                          'px-3.5 py-2 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5',
+                          isSelected
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                            : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-emerald-500'
+                        )}
+                      >
+                        {isSelected && <Check className="h-3.5 w-3.5" />}
+                        {cls.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Any uncategorized classes */}
+            {otherClasses.length > 0 && (
+              <div>
+                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                  Other Classes
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {otherClasses.map((cls) => {
+                    const isSelected = selectedClasses.includes(cls.name)
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() => toggleClass(cls.name)}
+                        className={cn(
+                          'px-3.5 py-2 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5',
+                          isSelected
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                            : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-emerald-500'
+                        )}
+                      >
+                        {isSelected && <Check className="h-3.5 w-3.5" />}
+                        {cls.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Departmental Filter: Visible whenever an SSS class is selected */}
+          {hasSeniorSecondary && (
+            <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3 bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-xl border">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <GraduationCap className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <Label className="text-xs font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                    Target Department for Senior Class
+                  </Label>
+                </div>
+                <span className="text-[11px] text-slate-400">
+                  Select which department receives this task
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {DEPARTMENTS.map((dept) => {
+                  const Icon = dept.icon
+                  const isSelected = department === dept.id
+                  return (
+                    <button
+                      key={dept.id}
+                      type="button"
+                      onClick={() => setDepartment(dept.id as any)}
+                      className={cn(
+                        'p-3 rounded-lg border text-left transition-all flex flex-col justify-between gap-2',
+                        isSelected
+                          ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 ring-1 ring-emerald-500 text-emerald-900 dark:text-emerald-200'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+                      )}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <Icon className={cn('h-4 w-4', isSelected ? 'text-emerald-600' : 'text-slate-400')} />
+                        {isSelected && <Check className="h-3.5 w-3.5 text-emerald-600" />}
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold leading-tight">{dept.label}</p>
+                        <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">{dept.desc}</p>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-3 pt-4">
-        <Button 
-          onClick={handleSubmit} 
-          disabled={submitting} 
-          className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 h-11 px-8"
-        >
-          {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-          Publish Assignment
-        </Button>
-        <Button 
-          variant="outline" 
-          onClick={() => router.push('/staff/assignments')}
-          className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          Cancel
-        </Button>
-      </div>
+        {/* Step 3: Paste Assignment Questions / Tasks */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <ClipboardPaste className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
+                Paste Assignment Content / Questions
+              </h2>
+            </div>
+
+            {/* Quick Templates */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                <Sparkles className="h-3 w-3 text-amber-500" /> Insert:
+              </span>
+              <button
+                type="button"
+                onClick={() => applyTemplate('questions')}
+                className="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-600"
+              >
+                + Numbered Qs
+              </button>
+              <button
+                type="button"
+                onClick={() => applyTemplate('essay')}
+                className="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-600"
+              >
+                + Essay Prompt
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="assignmentContent" className="text-xs text-slate-500 dark:text-slate-400">
+              Paste your homework tasks, numbered questions, or problem sets below:
+            </Label>
+            <Textarea
+              id="assignmentContent"
+              rows={8}
+              placeholder={`Paste questions directly from your notes, Word document, or syllabus...\n\nExample:\n1. State Newton's Second Law of Motion.\n2. Calculate the force exerted when a mass of 15kg accelerates at 4m/s².\n3. Outline two everyday applications of momentum conservation.`}
+              value={assignmentContent}
+              onChange={(e) => setAssignmentContent(e.target.value)}
+              className="dark:bg-slate-950 dark:border-slate-800 font-mono text-xs sm:text-sm focus-visible:ring-emerald-500"
+            />
+          </div>
+
+          <div className="space-y-1.5 pt-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="instructions" className="text-xs text-slate-500 dark:text-slate-400">
+                General Instructions or Reference Pages (Optional)
+              </Label>
+              <button
+                type="button"
+                onClick={() => applyTemplate('instructions')}
+                className="text-[11px] text-emerald-600 hover:underline"
+              >
+                Auto-fill guideline
+              </button>
+            </div>
+            <Textarea
+              id="instructions"
+              rows={2}
+              placeholder="e.g. Read Chapter 5 in Essential Mathematics before attempting. Hand in answers by Thursday morning."
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              className="dark:bg-slate-950 dark:border-slate-800 text-xs sm:text-sm resize-none focus-visible:ring-emerald-500"
+            />
+          </div>
+        </div>
+
+        {/* Step 4: Due Date & Grading Points */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <Clock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
+              Deadline & Marks
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="dueDate" className="text-sm font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                Due Date & Time <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="dueDate"
+                type="datetime-local"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="dark:bg-slate-950 dark:border-slate-800 focus-visible:ring-emerald-500"
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="points" className="text-sm font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                Total Marks / Points <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="points"
+                type="number"
+                min="1"
+                max="100"
+                value={totalPoints}
+                onChange={(e) => setTotalPoints(e.target.value)}
+                className="dark:bg-slate-950 dark:border-slate-800 focus-visible:ring-emerald-500"
+                required
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Step 5: File Attachment Upload */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <Upload className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
+              Upload Material / Worksheet (Optional)
+            </h2>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            onChange={handleFileChange}
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip,.png,.jpg,.jpeg"
+            className="hidden"
+          />
+
+          {!selectedFile ? (
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              className={cn(
+                'border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-6',
+                'flex flex-col items-center justify-center text-center cursor-pointer',
+                'hover:border-emerald-500 dark:hover:border-emerald-500 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/20',
+                'transition-all duration-200'
+              )}
+            >
+              <div className="h-10 w-10 rounded-full bg-emerald-100 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mb-2">
+                <Upload className="h-5 w-5" />
+              </div>
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                Click to attach PDF, Word, or image file
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Max file size: 50MB
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-9 w-9 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-medium text-slate-900 dark:text-white truncate">
+                    {selectedFile.name}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={removeFile}
+                className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30 h-8 w-8"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
+
+          {isUploading && (
+            <div className="space-y-1 pt-1">
+              <div className="flex justify-between text-xs text-slate-500">
+                <span>Uploading coursework file...</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                <div
+                  className="bg-emerald-600 h-full transition-all duration-300 rounded-full"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Action Controls */}
+        <div className="flex items-center justify-end gap-3 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            asChild
+            className="dark:border-slate-800 dark:text-slate-300"
+          >
+            <Link href="/staff/assignments">Cancel</Link>
+          </Button>
+
+          <Button
+            type="submit"
+            disabled={loading}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white min-w-[170px]"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Publishing to Class...
+              </>
+            ) : (
+              'Publish Assignment'
+            )}
+          </Button>
+        </div>
+      </form>
     </div>
   )
 }

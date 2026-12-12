@@ -1,10 +1,12 @@
-// app/staff/layout.tsx - COMPLETE FIXED VERSION WITH TERM FILTERING & DARK MODE
-
 'use client'
 
 import {
-  useState, useEffect, createContext,
-  useContext, useCallback, useRef,
+  useState,
+  useEffect,
+  createContext,
+  useContext,
+  useCallback,
+  useRef,
 } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
@@ -15,8 +17,14 @@ import { ErrorBoundary } from '@/components/error-boundary'
 import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Briefcase, LogOut, User, ChevronDown, GraduationCap,
-  Settings, Bell, Megaphone, RefreshCw,
+  Briefcase,
+  LogOut,
+  User,
+  ChevronDown,
+  GraduationCap,
+  Megaphone,
+  Bell,
+  RefreshCw,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -127,10 +135,8 @@ const MOBILE_TITLES: Record<string, string> = {
 
 function getTabFromPathname(pathname: string): string {
   if (pathname === '/staff') return 'overview'
-
-  if (pathname.startsWith('/staff/exams/')) {
-    return 'exams'
-  }
+  if (pathname.startsWith('/staff/exams')) return 'exams'
+  if (pathname.startsWith('/staff/assignments')) return 'assignments'
 
   const sortedEntries = Object.entries(STAFF_PATHS)
     .filter(([tab]) => tab !== 'overview')
@@ -145,10 +151,7 @@ function getTabFromPathname(pathname: string): string {
 
 // ── Context ────────────────────────────────────────────────────────────────────
 const StaffContext = createContext<StaffContextType | null>(null)
-
-export const useStaffContext = () => {
-  return useContext(StaffContext)
-}
+export const useStaffContext = () => useContext(StaffContext)
 
 // ── Loading State ──────────────────────────────────────────────────────────────
 function StaffLoadingState() {
@@ -211,11 +214,14 @@ function DesktopTopBar({
   }
 
   const getDisplayTitle = () => {
-    if (pathname?.startsWith('/staff/exams/')) {
-      return 'Exams Management'
-    }
-    return DESKTOP_TITLES[activeTab] ??
+    if (pathname?.startsWith('/staff/exams/create')) return 'Create Exam'
+    if (pathname?.startsWith('/staff/exams/')) return 'Exams Management'
+    if (pathname?.startsWith('/staff/assignments/create')) return 'Create Assignment'
+    if (pathname?.startsWith('/staff/assignments/')) return 'Assignment Details'
+    return (
+      DESKTOP_TITLES[activeTab] ??
       activeTab.charAt(0).toUpperCase() + activeTab.slice(1).replace('-', ' ')
+    )
   }
 
   return (
@@ -307,13 +313,12 @@ function DesktopTopBar({
                 <Bell className="mr-2 h-4 w-4" />
                 Notifications
               </DropdownMenuItem>
-              <DropdownMenuItem className="cursor-pointer dark:text-slate-300 dark:focus:bg-slate-800">
+              <DropdownMenuItem
+                onClick={() => router.push('/staff/students')}
+                className="cursor-pointer dark:text-slate-300 dark:focus:bg-slate-800"
+              >
                 <User className="mr-2 h-4 w-4" />
-                View Profile
-              </DropdownMenuItem>
-              <DropdownMenuItem className="cursor-pointer dark:text-slate-300 dark:focus:bg-slate-800">
-                <Settings className="mr-2 h-4 w-4" />
-                Settings
+                View Students
               </DropdownMenuItem>
               <DropdownMenuSeparator className="dark:bg-slate-800" />
               <DropdownMenuItem
@@ -344,13 +349,16 @@ function MobileTopBar({
   isRefreshing: boolean
 }) {
   const pathname = usePathname()
-  
+
   const getMobileTitle = () => {
-    if (pathname?.startsWith('/staff/exams/')) {
-      return 'Exams'
-    }
-    return MOBILE_TITLES[activeTab] ??
+    if (pathname?.startsWith('/staff/exams/create')) return 'New Exam'
+    if (pathname?.startsWith('/staff/exams/')) return 'Exams'
+    if (pathname?.startsWith('/staff/assignments/create')) return 'New Assignment'
+    if (pathname?.startsWith('/staff/assignments/')) return 'Assignment'
+    return (
+      MOBILE_TITLES[activeTab] ??
       activeTab.charAt(0).toUpperCase() + activeTab.slice(1)
+    )
   }
 
   return (
@@ -361,7 +369,7 @@ function MobileTopBar({
         </div>
 
         <div className="min-w-0 flex-1">
-          <h1 className="font-semibold text-sm text-slate-900 dark:text-white">
+          <h1 className="font-semibold text-sm text-slate-900 dark:text-white truncate">
             {getMobileTitle()}
           </h1>
           <p className="text-[11px] text-muted-foreground dark:text-slate-400 truncate">
@@ -388,10 +396,13 @@ function MobileTopBar({
   )
 }
 
-// ── Fetch stats helper WITH TERM FILTERING ────────────────────────────────────
-async function fetchStaffStats(userId: string, termCode?: string, sessionYear?: string): Promise<StaffStats> {
+// ── Fetch stats helper ─────────────────────────────────────────────────────────
+async function fetchStaffStats(
+  userId: string,
+  termCode?: string,
+  sessionYear?: string,
+): Promise<StaffStats> {
   try {
-    // ✅ Build exam query with term filter
     let examQuery = supabase
       .from('exams')
       .select('status, id')
@@ -412,41 +423,19 @@ async function fetchStaffStats(userId: string, termCode?: string, sessionYear?: 
       theoryRes,
     ] = await Promise.allSettled([
       examQuery,
-      supabase
-        .from('profiles')
-        .select('*', { count: 'exact', head: true })
-        .eq('role', 'student'),
-      supabase
-        .from('assignments')
-        .select('*', { count: 'exact', head: true })
-        .eq('created_by', userId),
-      supabase
-        .from('notes')
-        .select('*', { count: 'exact', head: true }),
-      supabase
-        .from('ca_scores')
-        .select('*', { count: 'exact', head: true })
-        .eq('teacher_id', userId),
-      supabase
-        .from('exam_attempts')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'pending_theory'),
+      supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'student'),
+      supabase.from('assignments').select('*', { count: 'exact', head: true }).eq('created_by', userId),
+      supabase.from('notes').select('*', { count: 'exact', head: true }),
+      supabase.from('ca_scores').select('*', { count: 'exact', head: true }).eq('teacher_id', userId),
+      supabase.from('exam_attempts').select('*', { count: 'exact', head: true }).eq('status', 'pending_theory'),
     ])
 
-    const exams =
-      examsRes.status === 'fulfilled' ? examsRes.value.data ?? [] : []
-    const studentsCount =
-      studentsRes.status === 'fulfilled' ? studentsRes.value.count ?? 0 : 0
-    const assignmentsCount =
-      assignmentsRes.status === 'fulfilled'
-        ? assignmentsRes.value.count ?? 0
-        : 0
-    const notesCount =
-      notesRes.status === 'fulfilled' ? notesRes.value.count ?? 0 : 0
-    const pendingGradingCount =
-      gradingRes.status === 'fulfilled' ? gradingRes.value.count ?? 0 : 0
-    const pendingTheoryCount =
-      theoryRes.status === 'fulfilled' ? theoryRes.value.count ?? 0 : 0
+    const exams = examsRes.status === 'fulfilled' ? examsRes.value.data ?? [] : []
+    const studentsCount = studentsRes.status === 'fulfilled' ? studentsRes.value.count ?? 0 : 0
+    const assignmentsCount = assignmentsRes.status === 'fulfilled' ? assignmentsRes.value.count ?? 0 : 0
+    const notesCount = notesRes.status === 'fulfilled' ? notesRes.value.count ?? 0 : 0
+    const pendingGradingCount = gradingRes.status === 'fulfilled' ? gradingRes.value.count ?? 0 : 0
+    const pendingTheoryCount = theoryRes.status === 'fulfilled' ? theoryRes.value.count ?? 0 : 0
 
     return {
       totalExams: exams.length,
@@ -476,83 +465,38 @@ export default function StaffLayout({
   const router = useRouter()
   const pathname = usePathname()
 
-  // 🔴 DEBUG
-  console.log('🔴 STAFF LAYOUT - pathname:', pathname)
-  console.log('🔴 STAFF LAYOUT - is exam sub-route:', pathname?.startsWith('/staff/exams/'))
+  const isExamSubRoute = pathname?.startsWith('/staff/exams/') || false
+  const isAssignmentSubRoute = pathname?.startsWith('/staff/assignments/') || false
+  const isSubRoute = isExamSubRoute || isAssignmentSubRoute
 
-  // ✅ EARLY RETURN: If on exam sub-route, render immediately without any auth checks
-  if (pathname?.startsWith('/staff/exams/')) {
-    console.log('✅ STAFF LAYOUT - Exam sub-route detected, rendering immediately')
-    return (
-      <StaffContext.Provider value={{
-        profile: null,
-        stats: defaultStats,
-        refreshData: async () => {},
-        sidebarCollapsed: false,
-        setSidebarCollapsed: () => {},
-        handleLogout: async () => {},
-        activeTab: 'exams',
-        setActiveTab: () => {},
-        termCode: '',
-        sessionYear: '',
-      }}>
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
-          <div className="hidden lg:block">
-            <StaffSidebar
-              profile={null}
-              onLogout={async () => {}}
-              collapsed={false}
-              onToggle={() => {}}
-              activeTab="exams"
-              setActiveTab={() => {}}
-              termCode=""
-              sessionYear=""
-            />
-            <div className="min-h-screen transition-all duration-300 ease-in-out" style={{ marginLeft: '280px' }}>
-              <DesktopTopBar
-                profile={null}
-                activeTab="exams"
-                onLogout={async () => {}}
-                onRefresh={async () => {}}
-                isRefreshing={false}
-              />
-              <main className="p-4 lg:p-6 xl:p-8">
-                <div className="max-w-[1600px] mx-auto">
-                  {children}
-                </div>
-              </main>
-            </div>
-          </div>
-          <div className="lg:hidden">
-            <MobileTopBar
-              profile={null}
-              activeTab="exams"
-              onRefresh={async () => {}}
-              isRefreshing={false}
-            />
-            <main className="pt-[60px] pb-24">
-              <div className="px-3 py-4">
-                {children}
-              </div>
-            </main>
-          </div>
-        </div>
-      </StaffContext.Provider>
-    )
-  }
+  const [profile, setProfile] = useState<StaffProfile | null>(() => {
+    if (typeof window === 'undefined') return null
+    try {
+      const saved = localStorage.getItem('user_profile') || localStorage.getItem('auth_user')
+      return saved ? JSON.parse(saved) : null
+    } catch {
+      return null
+    }
+  })
 
-  // ── State for non-exam routes ──────────────────────────────────────────────
-  const [profile, setProfile] = useState<StaffProfile | null>(null)
   const [stats, setStats] = useState<StaffStats>(defaultStats)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false
+    if (isSubRoute) return false
+    try {
+      const saved = localStorage.getItem('user_profile') || localStorage.getItem('auth_user')
+      return !saved
+    } catch {
+      return false
+    }
+  })
+
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [activeTab, setActiveTab] = useState(() =>
-    getTabFromPathname(pathname || '/staff'),
-  )
+  const [activeTab, setActiveTab] = useState(() => getTabFromPathname(pathname || '/staff'))
   const [isHydrated, setIsHydrated] = useState(false)
 
-  // ✅ Term filter state
+  // Term filter state
   const [termCode, setTermCode] = useState<string>('')
   const [sessionYear, setSessionYear] = useState<string>('')
 
@@ -570,10 +514,7 @@ export default function StaffLayout({
   useEffect(() => {
     if (!isHydrated) return
     try {
-      localStorage.setItem(
-        'staff-sidebar-collapsed',
-        String(sidebarCollapsed),
-      )
+      localStorage.setItem('staff-sidebar-collapsed', String(sidebarCollapsed))
     } catch {}
   }, [sidebarCollapsed, isHydrated])
 
@@ -593,18 +534,11 @@ export default function StaffLayout({
         .limit(1)
         .single()
 
-      if (error) {
-        console.error('Error fetching term settings:', error)
-        return
-      }
+      if (error) return
 
       if (settings?.current_term && settings?.current_session) {
         setTermCode(settings.current_term)
         setSessionYear(settings.current_session)
-        console.log('✅ Layout - Current term set:', { 
-          termCode: settings.current_term, 
-          sessionYear: settings.current_session 
-        })
       }
     } catch (error) {
       console.error('Error fetching term info:', error)
@@ -614,13 +548,6 @@ export default function StaffLayout({
   // ── Load staff data ───────────────────────────────────────────────────────
   const loadStaffData = useCallback(
     async (showToast = false) => {
-      // ✅ Skip auth check for exam sub-routes (already handled by early return)
-      if (pathname?.startsWith('/staff/exams/')) {
-        console.log('✅ STAFF LAYOUT - On exam sub-route, skipping auth check')
-        setLoading(false)
-        return
-      }
-
       try {
         const {
           data: { user },
@@ -628,7 +555,6 @@ export default function StaffLayout({
         } = await supabase.auth.getUser()
 
         if (userError || !user) {
-          console.warn('[StaffLayout] No authenticated user')
           setLoading(false)
           return
         }
@@ -640,39 +566,36 @@ export default function StaffLayout({
           .single()
 
         if (profileError || !profileData) {
-          console.error('[StaffLayout] Profile error:', profileError)
-          toast.error('Profile not found. Please contact your administrator.')
           setLoading(false)
           return
         }
 
         const allowedRoles = ['staff', 'admin', 'teacher']
         if (!allowedRoles.includes(profileData.role?.toLowerCase() ?? '')) {
-          toast.error('Access denied. This portal is for staff only.')
           setLoading(false)
           return
         }
 
         setProfile(profileData as StaffProfile)
+        try {
+          localStorage.setItem('user_profile', JSON.stringify(profileData))
+        } catch {}
 
-        // ✅ Fetch stats with term filter
         const newStats = await fetchStaffStats(user.id, termCode, sessionYear)
         setStats(newStats)
 
         if (showToast) toast.success('Dashboard refreshed')
       } catch (err) {
         console.error('[StaffLayout] Unexpected error:', err)
-        if (showToast) toast.error('Failed to refresh. Please try again.')
       } finally {
         setLoading(false)
         setIsRefreshing(false)
       }
     },
-    [router, pathname, termCode, sessionYear],
+    [termCode, sessionYear],
   )
 
   useEffect(() => {
-    // First fetch term info, then load data
     const init = async () => {
       await fetchTermInfo()
       if (!hasLoadedRef.current) {
@@ -725,23 +648,28 @@ export default function StaffLayout({
     }
   }, [router])
 
-  // ── Tab change with navigation ────────────────────────────────────────────
+  // ── Tab change with navigation & Sub-route protection ─────────────────────
   const handleTabChange = useCallback(
     (tab: string) => {
       setActiveTab(tab)
       const path = STAFF_PATHS[tab]
-      if (path) router.push(path)
+      if (path) {
+        // IMPORTANT GUARD: Do not push if we are already on this path or in a sub-route of it!
+        // This stops sidebar/tab-syncing from bouncing you out of create/edit pages.
+        if (pathname === path || pathname?.startsWith(`${path}/`)) {
+          return
+        }
+        router.push(path)
+      }
     },
-    [router],
+    [pathname, router],
   )
 
-  // ── Guards ────────────────────────────────────────────────────────────────
   if (!isHydrated || loading) {
     return <StaffLoadingState />
   }
 
   const desktopMarginLeft = sidebarCollapsed ? '80px' : '280px'
-  const isExamSubRoute = pathname?.startsWith('/staff/exams/') || false
 
   return (
     <StaffContext.Provider
@@ -759,7 +687,6 @@ export default function StaffLayout({
       }}
     >
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
-
         {/* ── DESKTOP ──────────────────────────────────────────────────────── */}
         <div className="hidden lg:block">
           <StaffSidebar
@@ -787,11 +714,7 @@ export default function StaffLayout({
 
             <main className="p-4 lg:p-6 xl:p-8">
               <div className="max-w-[1600px] mx-auto">
-                <ErrorBoundary 
-                  key={pathname} 
-                  variant="staff"
-                  suppressFullPage={isExamSubRoute}
-                >
+                <ErrorBoundary key={pathname} variant="staff" suppressFullPage={isSubRoute}>
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={pathname}
@@ -820,11 +743,7 @@ export default function StaffLayout({
 
           <main className="pt-[60px] pb-24">
             <div className="px-3 py-4">
-              <ErrorBoundary 
-                key={pathname} 
-                variant="staff"
-                suppressFullPage={isExamSubRoute}
-              >
+              <ErrorBoundary key={pathname} variant="staff" suppressFullPage={isSubRoute}>
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={pathname}
