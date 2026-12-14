@@ -14,13 +14,13 @@ import type {
   StatsState,
   SubjectStat 
 } from "../types"
-import { getSubjectCountForClass, getTermLabel } from "../utils"
+import { getTermLabel } from "../utils"
 import { TERM_NAMES } from "../constants"
 
 type LocalStatsState = StatsState & { pendingTheoryCount: number }
 
-// Flexible term matcher - handles 'third' vs 'Third Term' vs '3rd Term'
-const isTermMatch = (term1?: string, term2?: string) => {
+// Flexible term matcher - handles 'third' vs 'Third Term' vs '3rd Term' vs '3'
+const isTermMatch = (term1?: string, term2?: string): boolean => {
   if (!term1 || !term2) return false
   const t1 = term1.toLowerCase().trim()
   const t2 = term2.toLowerCase().trim()
@@ -31,41 +31,47 @@ const isTermMatch = (term1?: string, term2?: string) => {
   return false
 }
 
-// Extract year from class name
+// Resilient class grade extractor (handles 'JSS 1', 'J.S.S. 1A', 'JS1', 'SSS 2', etc.)
 const extractYear = (className: string): string => {
   if (!className) return ''
-  const normalized = className.trim().toUpperCase().replace(/\s/g, '')
-  
-  if (['JSS1', 'JSS2', 'JSS3', 'SS1', 'SS2', 'SS3'].includes(normalized)) {
-    return normalized
-  }
-  
-  if (normalized.includes('JSS1')) return 'JSS1'
-  if (normalized.includes('JSS2')) return 'JSS2'
-  if (normalized.includes('JSS3')) return 'JSS3'
-  if (normalized.includes('SS1')) return 'SS1'
-  if (normalized.includes('SS2')) return 'SS2'
-  if (normalized.includes('SS3')) return 'SS3'
-  
-  return className
+  const clean = className.trim().toUpperCase().replace(/[\s.]/g, '')
+
+  if (clean.includes('JSS1') || clean.includes('JS1')) return 'JSS1'
+  if (clean.includes('JSS2') || clean.includes('JS2')) return 'JSS2'
+  if (clean.includes('JSS3') || clean.includes('JS3')) return 'JSS3'
+  if (clean.includes('SS1') || clean.includes('SSS1')) return 'SS1'
+  if (clean.includes('SS2') || clean.includes('SSS2')) return 'SS2'
+  if (clean.includes('SS3') || clean.includes('SSS3')) return 'SS3'
+
+  return className.trim()
 }
 
-// Get subject count based on class level (JSS = 17, SS = 10)
+// Canonical subject name normalizer to prevent duplicate phantom exams from report cards
+const normalizeSubjectName = (name: string): string => {
+  if (!name) return ''
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/\s*(language|studies|education|knowledge|general)\s*/gi, '')
+    .replace(/[^a-z0-9]/g, '')
+}
+
+// Default subject count based on standard Nigerian curriculum (JSS = 17, SS = 10)
 const getSubjectCountByClassLevel = (className: string): number => {
   if (!className) return 0
-  const normalizedClass = className.trim().toUpperCase().replace(/\s/g, '')
-  if (normalizedClass.includes('JSS1') || normalizedClass.includes('JSS2') || normalizedClass.includes('JSS3')) return 17
-  if (normalizedClass.includes('SS1') || normalizedClass.includes('SS2') || normalizedClass.includes('SS3')) return 10
+  const normalizedClass = className.trim().toUpperCase().replace(/[\s.]/g, '')
+  if (normalizedClass.includes('JSS') || normalizedClass.includes('JS')) return 17
+  if (normalizedClass.includes('SS') || normalizedClass.includes('SSS')) return 10
   return 0
 }
 
 /**
  * Standard 5-Point School Grade Scale:
- * 80 - 100 => A
- * 70 - 79  => B
- * 60 - 69  => C
- * 50 - 59  => P
- * 0  - 49  => F
+ * 80 - 100 => A (Excellent)
+ * 70 - 79  => B (Very Good)
+ * 60 - 69  => C (Credit)
+ * 50 - 59  => P (Pass)
+ * 0  - 49  => F (Fail)
  */
 export const getSchoolGrade = (p: number): string => {
   const percentage = Math.round(Number(p) || 0)
@@ -76,7 +82,6 @@ export const getSchoolGrade = (p: number): string => {
   return 'F'
 }
 
-// Grade color mapping
 export const getGradeColor = (grade: string): string => {
   switch (grade) {
     case 'A': return 'text-emerald-600'
@@ -88,7 +93,7 @@ export const getGradeColor = (grade: string): string => {
   }
 }
 
-// Get current term from database
+// Fetch current term from database
 async function fetchCurrentTermFromDB(): Promise<{ term: string; session: string } | null> {
   try {
     const { data: termData, error: termError } = await supabase
@@ -139,7 +144,7 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
     subjectStats: []
   })
   
-  const hasLoaded = useRef(false)
+  const hasLoadedTerms = useRef(false)
   const isFetching = useRef(false)
   const [currentTerm, setCurrentTerm] = useState({ term: "", session: "" })
 
@@ -208,6 +213,7 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
         return 
       }
 
+      // Fetch user profile from profiles table
       const { data: profileData, error: profileError } = await supabase
         .from("profiles")
         .select("*")
@@ -221,30 +227,46 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
         return 
       }
 
-      const profileSubjectCount = profileData.subject_count || 0
-      const classLevelCount = getSubjectCountByClassLevel(profileData.class || "")
-      const totalSubjects = profileSubjectCount || classLevelCount || 0
+      // Supplementary check: If class is missing from profiles, query students table
+      let studentClass = profileData.class || ""
+      let studentDepartment = profileData.department || profileData.category || "General"
+      let studentSubjectCount = profileData.subject_count || 0
+
+      if (!studentClass) {
+        const { data: studentRow } = await supabase
+          .from("students")
+          .select("class, category, subject_count")
+          .or(`id.eq.${user.id},email.eq.${user.email}`)
+          .maybeSingle()
+
+        if (studentRow) {
+          studentClass = studentRow.class || studentClass
+          studentDepartment = studentRow.category || studentDepartment
+          studentSubjectCount = studentRow.subject_count || studentSubjectCount
+        }
+      }
+
+      const classLevelCount = getSubjectCountByClassLevel(studentClass)
+      const baseSubjectCount = studentSubjectCount || classLevelCount || 0
 
       const sp: StudentProfile = {
         id: profileData.id,
         full_name: profileData.full_name || user.email?.split("@")[0] || "Student",
         email: user.email || profileData.email || "",
-        class: profileData.class || "Not Assigned",
-        department: profileData.department || "General",
-        photo_url: profileData.photo_url,
-        subject_count: totalSubjects,
+        class: studentClass || "Not Assigned",
+        department: studentDepartment,
+        photo_url: profileData.photo_url || profileData.avatar_url,
+        subject_count: baseSubjectCount,
         display_name: profileData.display_name || profileData.full_name,
       }
       
-      if (!profile || profile.id !== sp.id) {
-        setProfile(sp)
-      }
+      setProfile(sp)
 
       const isCurrentTerm = isTermMatch(targetTerm, currentTerm.term) && targetSession === currentTerm.session
 
-      // Load available terms (only once)
-      if (!hasLoaded.current && sp.id) {
-        hasLoaded.current = true
+      // Load available terms once
+      if (!hasLoadedTerms.current && sp.id) {
+        hasLoadedTerms.current = true
         try {
           const termsMap = new Map<string, TermOption>()
           
@@ -413,22 +435,29 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
           if (ca.exam_id) caMap[ca.exam_id] = ca 
         })
 
-      // Process Online CBT Attempts
+      // Process Online CBT Attempts with robust deduplication
       const am: Record<string, ExamAttempt> = {}
       const attemptsForTerm = attemptsData?.filter((a: any) => 
         isTermMatch(a.term, targetTerm) && 
         (a.session_year === targetSession || a.academic_year === targetSession)
       ) || []
 
+      // Sort attempts so that completed/graded attempts take precedence over in-progress/abandoned attempts
+      attemptsForTerm.sort((a: any, b: any) => {
+        const isACompleted = ['completed', 'graded', 'pending_theory'].includes(a.status) ? 1 : 0
+        const isBCompleted = ['completed', 'graded', 'pending_theory'].includes(b.status) ? 1 : 0
+        if (isACompleted !== isBCompleted) return isACompleted - isBCompleted
+        return new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
+      })
+
       attemptsForTerm.forEach((a: any) => {
         const examDef = examDefMap[a.exam_id]
         
-        // Match CA by exam_id or by subject
         const ca = caMap[a.exam_id] || caScoresData?.find((c: any) => 
           isTermMatch(c.term, targetTerm) &&
           (c.academic_year === targetSession || c.session_year === targetSession) &&
           ((c.subject_id && examDef?.subject_id && c.subject_id === examDef.subject_id) ||
-           (c.subject && examDef?.subject && c.subject.toLowerCase() === examDef.subject.toLowerCase()))
+           (c.subject && examDef?.subject && normalizeSubjectName(c.subject) === normalizeSubjectName(examDef.subject)))
         )
 
         let objectiveMax = Number(examDef?.objective_max) || Number(a.objective_total) || 0
@@ -466,25 +495,20 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
         const caTotal = ca?.ca_total != null ? Number(ca.ca_total) : (ca1 + ca2)
         const hasCA = !!(ca && (ca.ca1_score != null || ca.ca2_score != null || ca.ca_total != null || caTotal > 0))
 
-        // Check if theory is pending
         const isTheoryPending =
           a.status === 'pending_theory' ||
           (theoryMax > 0 && theoryScore === null && !teacherFeedback)
 
-        // Standardized 3-tier progressive score calculation
         let percentage: number
         let totalScore: number
 
         if (isTheoryPending) {
-          // Tier 1: Objective only
           totalScore = objectiveScore
           percentage = objectiveMax > 0 ? Math.round((objectiveScore / objectiveMax) * 100) : 0
         } else if (hasCA && caTotal > 0) {
-          // Tier 3: Full Composite (CA 40 + Exam 60 = 100)
           totalScore = caTotal + objectiveScore + (theoryScore || 0)
           percentage = Math.round((totalScore / 100) * 100)
         } else if ((theoryScore || 0) > 0 || !isTheoryPending) {
-          // Tier 2: Combined Exam (Objective + Theory = 60)
           const examTotal = objectiveScore + (theoryScore || 0)
           const examMax = objectiveMax + theoryMax || 60
           totalScore = examTotal
@@ -530,7 +554,7 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
         am[a.exam_id] = attemptObj as ExamAttempt
       })
 
-      // Fallback: Fetch Report Cards for offline/uploaded subjects
+      // Fallback: Fetch Report Cards with Normalized Subject Deduplication
       const { data: reportCards } = await supabase
         .from('report_cards')
         .select('*')
@@ -549,8 +573,10 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
           
           subjects.forEach((subj: any, index: number) => {
             const subjectName = subj.name || subj.subject || 'Subject'
+            const normalizedSubjName = normalizeSubjectName(subjectName)
             
-            if (filteredExams.some((e: any) => e.subject?.toLowerCase() === subjectName.toLowerCase())) return
+            // Deduplicate: Don't add if already in filteredExams or normalized match exists
+            if (filteredExams.some((e: any) => normalizeSubjectName(e.subject) === normalizedSubjName)) return
             
             const total = Number(subj.total || subj.score || 0)
             const caScore = Number(subj.ca || subj.ca_score || 0)
@@ -617,7 +643,7 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
       setExams(filteredExams)
       setExamAttempts(am)
 
-      // Calculate stats directly from actual CBT attempts
+      // Calculate stats directly from distinct completed exams
       const pendingTheoryAttempts = Object.values(am).filter(a => a.status === 'pending_theory' || (a as any).is_theory_pending)
       const pendingTheoryCount = pendingTheoryAttempts.length
       const subjectStats = buildSubjectStats(filteredExams, am)
@@ -644,6 +670,14 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
         e.starts_at && new Date(e.starts_at) > new Date()
       ).length
 
+      // BUG FIX: Total subjects is clamped so completedCount never exceeds totalSubjects
+      const effectiveTotalSubjects = Math.max(
+        baseSubjectCount,
+        filteredExams.length,
+        completedCount,
+        1
+      )
+
       const newStats: LocalStatsState = {
         available: availableCount,
         completed: completedCount,
@@ -651,7 +685,7 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
         averageScore: dbAverageScore,
         currentGrade: dbGrade,
         gradeColor: getGradeColor(dbGrade),
-        totalSubjects: totalSubjects,
+        totalSubjects: effectiveTotalSubjects,
         termName: TERM_NAMES[targetTerm as keyof typeof TERM_NAMES] || targetTerm,
         sessionYear: targetSession,
         pendingTheoryCount: pendingTheoryCount,
@@ -667,7 +701,7 @@ export function useExamsData(router: ReturnType<typeof useRouter>) {
       setLoading(false)
       isFetching.current = false
     }
-  }, [router, selectedTermSession, currentTerm, buildSubjectStats, profile])
+  }, [router, selectedTermSession, currentTerm, buildSubjectStats]) // Removed 'profile' to prevent infinite re-render loop
 
   useEffect(() => {
     if (currentTerm.term && currentTerm.session && !isFetching.current) {

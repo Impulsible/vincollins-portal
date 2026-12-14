@@ -3,7 +3,6 @@
 'use client'
 
 import React from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { Card, CardContent } from '@/components/ui/card'
@@ -118,8 +117,8 @@ function StatusBadge({ status, attempt, isPending }: { status: ExamStatus; attem
     : 'available'
   const { icon: Icon, label, cls } = STATUS_MAP[key]
   return (
-    <span className={cn('inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border', cls)}>
-      <Icon className="h-2.5 w-2.5" />{label}
+    <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border', cls)}>
+      <Icon className="h-3 w-3" />{label}
     </span>
   )
 }
@@ -147,11 +146,11 @@ function ScoreBreakdown({ attempt, hasCA }: { attempt: ExamAttempt; hasCA: boole
   if (parts.length === 0) return null
 
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1.5 pt-1">
       {parts.map((p, i) => (
         <span key={p.label} className="flex items-center gap-1">
-          {i > 0 && <span className="text-slate-300 dark:text-slate-600 text-[9px]">+</span>}
-          <span className="text-[9px] bg-white/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded-md font-medium">
+          {i > 0 && <span className="text-slate-400 dark:text-slate-600 text-[11px]">+</span>}
+          <span className="text-[11px] bg-white/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md font-medium shadow-xs">
             {p.label}: {p.value}
           </span>
         </span>
@@ -164,16 +163,16 @@ function ScoreRing({ pct, gradeInfo, size = 64 }: { pct: number; gradeInfo: Grad
   const r = (size / 2) - 6
   const circ = 2 * Math.PI * r
   const dashOff = circ - (circ * pct) / 100
-  const fontSize = size < 64 ? 'text-sm' : 'text-base'
+  const fontSize = size < 64 ? 'text-xs' : 'text-sm'
   return (
-    <div className="relative" style={{ width: size, height: size }}>
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} className="fill-none stroke-slate-100 dark:stroke-slate-800" strokeWidth={5} />
         <motion.circle cx={size / 2} cy={size / 2} r={r} className={cn('fill-none', gradeInfo.ring)} stroke="currentColor" strokeWidth={5} strokeLinecap="round" strokeDasharray={circ} initial={{ strokeDashoffset: circ }} animate={{ strokeDashoffset: dashOff }} transition={{ duration: 1, ease: 'easeOut', delay: 0.2 }} />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className={cn('font-black leading-none', fontSize, gradeInfo.color)}>{pct}%</span>
-        <span className={cn('text-[8px] font-bold mt-0.5', gradeInfo.color)}>{gradeInfo.grade}</span>
+        <span className={cn('text-[11px] font-bold mt-0.5', gradeInfo.color)}>{gradeInfo.grade}</span>
       </div>
     </div>
   )
@@ -185,33 +184,30 @@ function ActionButton({ status, attempt, examId, onTakeExam, onViewResult, fullW
 }) {
   const router = useRouter()
   const base = cn(
-    'h-8 text-xs font-semibold gap-1.5 rounded-xl transition-all duration-150 cursor-pointer inline-flex items-center justify-center px-3',
+    'h-8 text-xs font-semibold gap-1.5 rounded-xl transition-all duration-150 cursor-pointer inline-flex items-center justify-center px-3.5',
     fullWidth && 'w-full'
   )
   
-  // Guarantee target is strictly the EXAM ID
   const targetExamId = examId || attempt?.exam_id || ''
 
   if (isCompleted || status === 'completed') {
     return (
-      <Link
-        href={`/student/exams/${targetExamId}`}
+      <Button
+        size="sm"
         onClick={() => {
           if (onViewResult && targetExamId) {
-            try {
-              onViewResult(targetExamId)
-            } catch (err) {
-              console.error('onViewResult error:', err)
-            }
+            onViewResult(targetExamId)
+          } else {
+            router.push('/student/results')
           }
         }}
         className={cn(
           base,
-          'bg-slate-900 dark:bg-slate-100 hover:bg-slate-700 dark:hover:bg-white text-white dark:text-slate-900 shadow-sm'
+          'bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 shadow-sm'
         )}
       >
         <Eye className="h-3.5 w-3.5" /> View Result <ArrowRight className="h-3 w-3 ml-0.5 opacity-60" />
-      </Link>
+      </Button>
     )
   }
 
@@ -288,7 +284,7 @@ export function ExamCard({ exam, attempt: propAttempt, status: propStatus, confi
                     <div className="flex items-start justify-between gap-2 mb-1">
                       <div className="min-w-0">
                         <h3 className="font-semibold text-sm text-slate-900 dark:text-white truncate leading-tight">{exam.title}</h3>
-                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                           {exam.subject}{exam.class ? ` · ${exam.class}` : ''}{exam.term && exam.session_year ? ` · ${exam.term} ${exam.session_year}` : ''}
                         </p>
                       </div>
@@ -348,12 +344,12 @@ export function ExamCard({ exam, attempt: propAttempt, status: propStatus, confi
               <StatusBadge status={status} attempt={attempt} isPending={isPending} />
             </div>
             <h3 className="font-bold text-sm text-slate-900 dark:text-white line-clamp-2 leading-snug">{exam.title}</h3>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 mb-3">{exam.subject}</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 mb-3">{exam.subject}</p>
             <div className="flex flex-wrap items-center gap-1.5 mb-4">
               {exam.duration > 0 && <MetaPill icon={Timer} label={`${exam.duration}m`} />}
               {exam.total_questions > 0 && <MetaPill icon={FileQuestion} label={`${exam.total_questions} Qs`} />}
               {exam.has_theory && <TagPill label="+Theory" cls="bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800" />}
-              {exam.term && exam.session_year && <TagPill label={`${exam.term} ${exam.session_year}`} cls="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700" />}
+              {exam.term && exam.session_year && <TagPill label={`${exam.term} ${exam.session_year}`} cls="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700" />}
             </div>
             {isCompleted && (
               <div className={cn('rounded-2xl border p-3 mb-4 space-y-2.5', gradeInfo.bg, gradeInfo.border)}>
@@ -361,7 +357,7 @@ export function ExamCard({ exam, attempt: propAttempt, status: propStatus, confi
                   <ScoreRing pct={displayPct} gradeInfo={gradeInfo} size={64} />
                   <div className="flex-1 space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Your Score</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Your Score</span>
                       <span className={cn('text-xs font-bold', gradeInfo.color)}>{gradeInfo.label}</span>
                     </div>
                     <p className={cn('text-[11px] font-semibold', gradeInfo.color)}>{displayScore}/{displayTotal} pts</p>
@@ -369,21 +365,21 @@ export function ExamCard({ exam, attempt: propAttempt, status: propStatus, confi
                   </div>
                 </div>
                 {isPending && (
-                  <div className="flex items-center gap-1.5 text-[10px] text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/50 rounded-lg px-2 py-1.5 border border-amber-200 dark:border-amber-800">
-                    <AlertCircle className="h-3 w-3 shrink-0" /> Theory marking in progress — final grade pending
+                  <div className="flex items-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/50 rounded-lg px-2.5 py-1.5 border border-amber-200 dark:border-amber-800">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" /> Theory marking in progress — final grade pending
                   </div>
                 )}
                 <ScoreBreakdown attempt={attempt!} hasCA={hasCA} />
               </div>
             )}
             {inProgress && (
-              <div className="flex items-center gap-1.5 text-[10px] text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded-xl px-2.5 py-1.5 mb-3 border border-blue-200 dark:border-blue-800">
-                <Sparkles className="h-3 w-3 shrink-0" /> You have an attempt in progress
+              <div className="flex items-center gap-1.5 text-[11px] text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded-xl px-2.5 py-1.5 mb-3 border border-blue-200 dark:border-blue-800">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" /> You have an attempt in progress
               </div>
             )}
             <div className="flex-1" />
             {exam.passing_percentage && status !== 'completed' && (
-              <p className="text-[10px] text-slate-400 dark:text-slate-500 mb-2 flex items-center gap-1">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1">
                 <TrendingUp className="h-3 w-3" /> Pass mark: {exam.passing_percentage}%
               </p>
             )}
@@ -399,14 +395,14 @@ export function ExamCard({ exam, attempt: propAttempt, status: propStatus, confi
 
 function MetaPill({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-1.5 py-0.5 rounded-lg">
+    <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-lg">
       <Icon className="h-3 w-3 text-slate-400 dark:text-slate-500" />{label}
     </span>
   )
 }
 
 function TagPill({ label, cls }: { label: string; cls: string }) {
-  return <span className={cn('text-[10px] font-semibold px-1.5 py-0.5 rounded-lg border', cls)}>{label}</span>
+  return <span className={cn('text-[11px] font-semibold px-2 py-0.5 rounded-lg border', cls)}>{label}</span>
 }
 
 function ProgressBar({ pct, gradeInfo }: { pct: number; gradeInfo: GradeInfo }) {

@@ -1,4 +1,3 @@
-// src/app/student/page.tsx
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -82,9 +81,6 @@ function parseClassDetails(rawClass: string | null | undefined): {
     return { grade: "ALL", stream: "ALL" };
   }
 
-  // Extract Grade Level (JSS1-3, SS1-3)
-  // Handles "JSS 1", "JSS1", "JS 1", "JS1" -> "JSS1"
-  // Handles "SSS 1", "SSS1", "SS 1", "SS1", "SS1 Science" -> "SS1"
   let grade = "";
   const norm = clean.replace(/[^A-Z0-9]/g, "");
 
@@ -96,7 +92,6 @@ function parseClassDetails(rawClass: string | null | undefined): {
   else if (norm.includes("SSS3") || norm.includes("SS3")) grade = "SS3";
   else grade = norm;
 
-  // Extract Stream
   let stream: "SCIENCE" | "ART" | "COMMERCIAL" | "ALL" = "ALL";
   if (clean.includes("SCIENCE") || clean.includes("SCI")) stream = "SCIENCE";
   else if (clean.includes("COMMERCIAL") || clean.includes("COMM"))
@@ -104,6 +99,32 @@ function parseClassDetails(rawClass: string | null | undefined): {
   else if (clean.includes("ART")) stream = "ART";
 
   return { grade, stream };
+}
+
+/**
+ * Builds a flexible SQL OR filter string that matches with or without spaces/dots:
+ * e.g. "JSS 1", "JSS1", "JS 1", "J.S.S 1", "JSS 1A", etc.
+ */
+function buildClassSqlFilter(rawClass: string | null | undefined): string {
+  if (!rawClass) return "class.not.is.null";
+  const { grade } = parseClassDetails(rawClass);
+
+  switch (grade) {
+    case "JSS1":
+      return "class.ilike.%JSS%1%,class.ilike.%JS%1%,class.ilike.%J.S.S%1%,class.ilike.%JSS1%";
+    case "JSS2":
+      return "class.ilike.%JSS%2%,class.ilike.%JS%2%,class.ilike.%J.S.S%2%,class.ilike.%JSS2%";
+    case "JSS3":
+      return "class.ilike.%JSS%3%,class.ilike.%JS%3%,class.ilike.%J.S.S%3%,class.ilike.%JSS3%";
+    case "SS1":
+      return "class.ilike.%SS%1%,class.ilike.%SSS%1%,class.ilike.%S.S.S%1%,class.ilike.%SS1%";
+    case "SS2":
+      return "class.ilike.%SS%2%,class.ilike.%SSS%2%,class.ilike.%S.S.S%2%,class.ilike.%SS2%";
+    case "SS3":
+      return "class.ilike.%SS%3%,class.ilike.%SSS%3%,class.ilike.%S.S.S%3%,class.ilike.%SS3%";
+    default:
+      return `class.ilike.%${rawClass.trim()}%`;
+  }
 }
 
 function extractTargetClasses(a: any): string[] {
@@ -175,16 +196,10 @@ function isAssignmentForStudent(
   return targetStrings.some((targetStr) => {
     const target = parseClassDetails(targetStr);
 
-    // Target is for all classes
     if (!target.grade || target.grade === "ALL") return true;
-
-    // Grade level must match (e.g., SS1 === SS1 or JSS1 === JSS1)
     if (target.grade !== student.grade) return false;
-
-    // If target stream is ALL (e.g. SSS 1), all streams (Science, Art, Commercial) match!
     if (target.stream === "ALL") return true;
 
-    // If target stream is specific (e.g. SS1 Science), must match student's stream
     return target.stream === student.stream;
   });
 }
@@ -316,17 +331,23 @@ async function buildDashboardData(params: {
   term: string;
   session: string;
 }): Promise<{ data: DashboardData | null; isActive: boolean }> {
-  const { userId, userClass, department, term, session } = params;
-  const userYear = normYear(userClass);
+  const { userId, userClass: propClass, department: propDept, term, session } = params;
 
+  // Retrieve user's actual profile status and current class
   const { data: myProfile } = await supabase
     .from("profiles")
-    .select("is_active")
+    .select("is_active, class, department")
     .eq("id", userId)
     .maybeSingle();
 
   const isUserActive = myProfile?.is_active !== false;
+  const userClass = myProfile?.class || propClass || "";
+  const department = myProfile?.department || propDept || "";
+
   if (!userClass) return { data: null, isActive: isUserActive };
+
+  // Build resilient SQL filter that handles spaces, dots, and stream suffixes
+  const classFilter = buildClassSqlFilter(userClass);
 
   let classmates: any[] = [];
   let exams: any[] = [];
@@ -342,7 +363,8 @@ async function buildDashboardData(params: {
           .eq("role", "student")
           .eq("is_active", true)
           .neq("id", userId)
-          .ilike("class", `%${userYear}%`)
+          .or(classFilter) // ✅ FIX: Correctly finds JSS & SS classmates with any spacing
+          .order("full_name", { ascending: true })
           .limit(40),
         supabase
           .from("assignments")
@@ -352,7 +374,7 @@ async function buildDashboardData(params: {
         supabase
           .from("notes")
           .select("id, title, subject, class, created_at")
-          .or(`class.eq.${userClass},class.ilike.%${userYear}%`)
+          .or(classFilter) // ✅ FIX: Correctly finds JSS & SS notes
           .order("created_at", { ascending: false })
           .limit(10),
         fetchPublishedExams(userClass, department, term, session),
@@ -569,9 +591,7 @@ function StudentDashboardContent() {
 
   const [currentTerm, setCurrentTerm] = useState("");
   const [currentSession, setCurrentSession] = useState("");
-  const [dashboardData, setDashboardData] = useState<DashboardData | null>(
-    null,
-  );
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadingTimeout, setLoadingTimeout] = useState(false);
