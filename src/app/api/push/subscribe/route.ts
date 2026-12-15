@@ -1,6 +1,6 @@
 // app/api/push/subscribe/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { createClient } from '@supabase/supabase-js'
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,24 +14,19 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const supabase = await createClient()
-
-    // Determine current user ID if not explicitly passed
-    let finalUserId = userId
-    if (!finalUserId) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser()
-      finalUserId = user?.id || null
-    }
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    const supabase = createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false },
+    })
 
     const { endpoint, keys } = subscription
     const userAgent = req.headers.get('user-agent') || 'Unknown'
 
-    // Upsert subscription (replace existing if endpoint already registered)
+    // Upsert subscription
     const { error } = await supabase.from('push_subscriptions').upsert(
       {
-        user_id: finalUserId,
+        user_id: userId || null,
         endpoint,
         p256dh: keys.p256dh,
         auth: keys.auth,
