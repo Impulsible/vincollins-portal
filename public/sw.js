@@ -1,6 +1,6 @@
-// public/sw.js — Vincollins PWA Service Worker v4 (With Web Push & Badging)
+// public/sw.js — Vincollins PWA Service Worker v5 (Instant Push & Badging)
 
-const CACHE_VERSION = 'v4'
+const CACHE_VERSION = 'v5'
 const STATIC_CACHE  = `vincollins-static-${CACHE_VERSION}`
 const DYNAMIC_CACHE = `vincollins-dynamic-${CACHE_VERSION}`
 const IMAGE_CACHE   = `vincollins-images-${CACHE_VERSION}`
@@ -189,37 +189,37 @@ async function networkFirstWithOfflineFallback(request) {
   }
 }
 
-// ── PUSH NOTIFICATIONS ────────────────────────────────────────────────────────
+// ── PUSH NOTIFICATIONS (Server-Triggered) ──────────────────────────────────────
 self.addEventListener('push', (event) => {
-  if (!event.data) return
-
   let payload = {
     title: 'Vincollins College',
     body: 'You have a new update.',
-    url: '/',
+    url: '/student/assignments',
     tag: 'vincollins-notification',
     badgeCount: 1,
   }
 
-  try {
-    payload = { ...payload, ...event.data.json() }
-  } catch {
-    payload.body = event.data.text()
+  if (event.data) {
+    try {
+      payload = { ...payload, ...event.data.json() }
+    } catch {
+      payload.body = event.data.text()
+    }
   }
 
   const options = {
     body: payload.body,
-    icon: payload.icon || '/favicon.png',
-    badge: payload.badge || '/favicon.png',
-    vibrate: [120, 80, 120, 80, 240],
-    tag: payload.tag || 'vincollins-update',
+    icon: '/favicon.png',
+    badge: '/favicon.png',
+    vibrate: [200, 100, 200, 100, 200],
+    tag: payload.tag || 'vincollins-alert',
     renotify: true,
     data: {
       url: payload.url || '/',
       timestamp: Date.now(),
     },
     actions: [
-      { action: 'open', title: 'View Now' },
+      { action: 'open', title: 'Open Portal' },
       { action: 'dismiss', title: 'Dismiss' },
     ],
   }
@@ -227,7 +227,6 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(payload.title, options),
-      // Update Native App Icon Badge (Phone & Laptop Taskbar)
       'setAppBadge' in navigator
         ? navigator.setAppBadge(payload.badgeCount ?? 1).catch(() => {})
         : Promise.resolve(),
@@ -245,12 +244,10 @@ self.addEventListener('notificationclick', (event) => {
 
   event.waitUntil(
     (async () => {
-      // Clear app badge when notification is opened
       if ('clearAppBadge' in navigator) {
         navigator.clearAppBadge().catch(() => {})
       }
 
-      // If an existing window/tab is open, focus it and navigate
       const windowClients = await clients.matchAll({
         type: 'window',
         includeUncontrolled: true,
@@ -265,7 +262,6 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
 
-      // Otherwise open a new window
       if (clients.openWindow) {
         return clients.openWindow(targetUrl)
       }
@@ -289,7 +285,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
   )
 })
 
-// ── Messages ──────────────────────────────────────────────────────────────────
+// ── MESSAGES (Direct from App UI) ─────────────────────────────────────────────
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') {
     self.skipWaiting()
@@ -298,6 +294,28 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'CLEAR_BADGE') {
     if ('clearAppBadge' in navigator) {
       navigator.clearAppBadge().catch(() => {})
+    }
+  }
+
+  // Instant notification feedback when turning on notifications or testing
+  if (event.data?.type === 'SHOW_TEST_NOTIFICATION') {
+    const title = event.data.title || '🎓 Vincollins College'
+    const body =
+      event.data.body ||
+      'Notifications are active! You will get pop alerts for assignments, exams, and report cards.'
+
+    self.registration.showNotification(title, {
+      body,
+      icon: '/favicon.png',
+      badge: '/favicon.png',
+      vibrate: [200, 100, 200],
+      tag: 'vincollins-welcome',
+      renotify: true,
+      data: { url: '/student/assignments' },
+    })
+
+    if ('setAppBadge' in navigator) {
+      navigator.setAppBadge(1).catch(() => {})
     }
   }
 

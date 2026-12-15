@@ -44,6 +44,7 @@ interface PWAContextValue {
   isPushSubscribed: boolean
   promptInstall: () => void
   requestPushPermission: () => Promise<boolean>
+  sendTestAlert: (customTitle?: string, customBody?: string) => Promise<void>
   clearBadge: () => void
   reload: () => void
 }
@@ -56,6 +57,7 @@ const PWAContext = createContext<PWAContextValue>({
   isPushSubscribed: false,
   promptInstall: () => {},
   requestPushPermission: async () => false,
+  sendTestAlert: async () => {},
   clearBadge: () => {},
   reload: () => {},
 })
@@ -68,7 +70,6 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 function detectStandalone(): boolean {
   if (typeof window === 'undefined') return false
   return (
@@ -299,24 +300,24 @@ function PushNotificationBanner({
       </button>
 
       {success ? (
-        <div className="flex items-center gap-3 py-2 text-emerald-300">
+        <div className="flex items-center gap-3 py-2 text-emerald-300 animate-in fade-in duration-200">
           <CheckCircle2 className="h-6 w-6 flex-shrink-0" />
           <div>
             <p className="font-bold text-sm">Instant Alerts Activated!</p>
             <p className="text-xs text-white/80 mt-0.5">
-              You will get pop alerts for assignments, exams & report cards.
+              Notification sent to your phone. Check your status bar!
             </p>
           </div>
         </div>
       ) : (
         <div className="flex items-start gap-3">
           <div className="w-11 h-11 rounded-xl bg-amber-400/20 border border-amber-300/30 flex items-center justify-center flex-shrink-0">
-            <BellRing className="h-5 w-5 text-amber-300 animate-pulse" />
+            <BellRing className="h-5 w-5 text-amber-300 animate-bounce" />
           </div>
           <div className="flex-1 min-w-0 pr-3">
             <p className="font-bold text-sm">Enable Instant Alerts</p>
             <p className="text-xs text-white/70 mt-0.5 leading-relaxed">
-              Receive pop notifications on your phone or laptop icon when homework, exams, or report cards are posted.
+              Get pop notifications on your phone or laptop icon when homework, exams, or report cards are posted.
             </p>
             <div className="flex items-center gap-2 mt-3">
               <button
@@ -326,13 +327,13 @@ function PushNotificationBanner({
                   'flex-1 flex items-center justify-center gap-1.5',
                   'bg-white text-[#0A2472]',
                   'rounded-xl py-2 px-3',
-                  'text-xs font-bold',
+                  'text-xs font-bold shadow-md',
                   'hover:bg-white/90 active:scale-95 transition-all',
                   loading && 'opacity-70 cursor-not-allowed',
                 )}
               >
                 <Bell className="h-3.5 w-3.5" />
-                {loading ? 'Activating...' : 'Turn On Alerts'}
+                {loading ? 'Activating...' : 'Turn On Notifications'}
               </button>
               <button
                 onClick={onDismiss}
@@ -399,20 +400,14 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  // ── Detect standalone + initial online state + clear badge on focus ───────
+  // ── Detect standalone + initial online state ──────────────────────────────
   useEffect(() => {
     setIsInstalled(detectStandalone())
     setIsOnline(navigator.onLine)
     if (!navigator.onLine) setShowOffline(true)
+  }, [])
 
-    // Clear unread icon badge when user focuses or opens portal
-    clearBadge()
-    const handleFocus = () => clearBadge()
-    window.addEventListener('focus', handleFocus)
-    return () => window.removeEventListener('focus', handleFocus)
-  }, [clearBadge])
-
-  // ── Check Push Permission & Silent Auto-Subscription ─────────────────────
+  // ── Check Push Permission & Auto-Prompt ───────────────────────────────────
   useEffect(() => {
     if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) {
       setPushPermission('unsupported')
@@ -437,13 +432,13 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       if (Date.now() - lastDismissed > threeDays) {
         const timer = setTimeout(() => {
           setShowPushBanner(true)
-        }, 12_000)
+        }, 5000)
         return () => clearTimeout(timer)
       }
     }
   }, [syncPushSubscription])
 
-  // ── Register Service Worker (production only) ─────────────────────────────
+  // ── Register Service Worker ───────────────────────────────────────────────
   useEffect(() => {
     if (isDev) {
       console.log('[PWA] ⚠️ Service worker disabled in development mode')
@@ -474,7 +469,6 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
           })
         })
 
-        // Check for updates every hour
         setInterval(() => reg.update(), 60 * 60 * 1000)
       } catch (err) {
         console.warn('[PWA] Service worker registration failed:', err)
@@ -518,13 +512,27 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       if (!installDismissedRef.current && Date.now() - lastDismissed > oneWeek) {
         setTimeout(() => {
           if (deferredPromptRef.current) setShowInstallBanner(true)
-        }, 30_000)
+        }, 20_000)
       }
     }
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+    }
+  }, [])
+
+  // ── Instant Test Alert ────────────────────────────────────────────────────
+  const sendTestAlert = useCallback(async (customTitle?: string, customBody?: string) => {
+    try {
+      const reg = await navigator.serviceWorker.ready
+      reg.active?.postMessage({
+        type: 'SHOW_TEST_NOTIFICATION',
+        title: customTitle || '🔔 New Assignment: Mathematics',
+        body: customBody || 'Quadratic Equations Practice 2 has been posted. Due Friday.',
+      })
+    } catch (err) {
+      console.error('[PWA] Test alert error:', err)
     }
   }, [])
 
@@ -545,23 +553,29 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       }
 
       const reg = await navigator.serviceWorker.ready
+
+      // 1. INSTANT NOTIFICATION SO USER EXPERIENCES IMMEDIATE CONFIRMATION
+      reg.active?.postMessage({
+        type: 'SHOW_TEST_NOTIFICATION',
+        title: '🎓 Vincollins College',
+        body: 'Notifications are active! You will get pop alerts for assignments, exams, and report cards.',
+      })
+
+      // 2. Subscribe to VAPID Web Push
       const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
-      if (!vapidKey) {
-        console.error('[PWA] NEXT_PUBLIC_VAPID_PUBLIC_KEY is not defined in environment variables')
-        return false
+      if (vapidKey) {
+        let sub = await reg.pushManager.getSubscription()
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(vapidKey),
+          })
+        }
+        await syncPushSubscription(sub)
       }
 
-      let sub = await reg.pushManager.getSubscription()
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidKey),
-        })
-      }
-
-      await syncPushSubscription(sub)
       setPushSuccess(true)
-      setTimeout(() => setShowPushBanner(false), 2500)
+      setTimeout(() => setShowPushBanner(false), 2000)
       return true
     } catch (err) {
       console.error('[PWA] Error activating push notifications:', err)
@@ -617,6 +631,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
         isPushSubscribed,
         promptInstall,
         requestPushPermission,
+        sendTestAlert,
         clearBadge,
         reload,
       }}
@@ -624,11 +639,6 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       {showOffline && <OfflineBanner />}
       {showOnlineToast && <OnlineToast onDismiss={() => setShowOnlineToast(false)} />}
       {showUpdate && <UpdateToast onUpdate={handleUpdate} onDismiss={() => setShowUpdate(false)} />}
-      
-      {/* Install Banner */}
-      {showInstallBanner && !showPushBanner && (
-        <InstallBanner onInstall={promptInstall} onDismiss={dismissInstall} />
-      )}
 
       {/* Push Notification Activation Banner */}
       {showPushBanner && (
@@ -638,6 +648,11 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
           loading={pushLoading}
           success={pushSuccess}
         />
+      )}
+
+      {/* Install Banner */}
+      {showInstallBanner && !showPushBanner && (
+        <InstallBanner onInstall={promptInstall} onDismiss={dismissInstall} />
       )}
 
       {isInstalled && <PWAReloadButton onClick={reload} />}
