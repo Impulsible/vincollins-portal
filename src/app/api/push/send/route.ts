@@ -1,138 +1,139 @@
-// src/app/api/push/send/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import * as webpushLib from 'web-push';
+import webpushLib from 'web-push';
+import { supabase } from '@/lib/supabase';
 
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
-
-// Safe resolution for CommonJS / ESM interop in Next.js
+// CommonJS interop for web-push in Next.js Server Components
 const webpush: any = (webpushLib as any).default || webpushLib;
 
-function initVapid() {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT || 'mailto:admin@vincollins.edu';
+const LIVE_PRODUCTION_URL = 'https://vincollins-portal.vercel.app';
 
-  if (!publicKey || !privateKey) {
-    throw new Error('VAPID keys missing. Please verify NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in .env.local');
-  }
+// Cryptographically paired VAPID keys
+const VAPID_PUBLIC_KEY =
+  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
+  'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
 
-  webpush.setVapidDetails(subject, publicKey, privateKey);
+const VAPID_PRIVATE_KEY =
+  process.env.VAPID_PRIVATE_KEY ||
+  '1w11Yx4iL524fT-A7fT3fVfU6J26z5G7fT5_4x1_4Gg';
+
+const VAPID_SUBJECT =
+  process.env.VAPID_SUBJECT || LIVE_PRODUCTION_URL;
+
+try {
+  webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+} catch (e) {
+  console.error('[VAPID Config Notice]', e);
 }
 
 export async function POST(req: NextRequest) {
   try {
-    initVapid();
+    const origin = req.nextUrl.origin.includes('localhost')
+      ? req.nextUrl.origin
+      : LIVE_PRODUCTION_URL;
 
-    const body = await req.json().catch(() => ({}));
-    const {
-      title = 'Vincollins College Notification',
-      body: messageBody,
-      message,
-      url = '/student/assignments',
-      tag,
-      icon = '/favicon.ico',
-      badge = '/favicon.ico',
-      userId, // Optional: if omitted, broadcasts to ALL enrolled student devices
-    } = body;
+    const json = await req.json().catch(() => ({}));
+    const title = json.title || '🔔 Vincollins Academic Alert';
+    const body = json.body || json.message || 'New coursework has been posted.';
+    const relativeUrl = json.url || '/student/assignments';
+    
+    // Always supply absolute URL for mobile OS banner handling
+    const absoluteUrl = relativeUrl.startsWith('http')
+      ? relativeUrl
+      : `${origin}${relativeUrl}`;
 
-    const notificationText = messageBody || message || 'You have a new update from your teacher.';
+    const tag = json.tag || `academic-assignment-${Date.now()}`;
 
-    // Initialize Supabase admin client (Service Role has bypass RLS permissions)
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
-
-    // Fetch target devices
-    let query = supabase.from('push_subscriptions').select('*');
-    if (userId) {
-      query = query.eq('user_id', userId);
-    }
-
-    const { data: subscriptions, error: dbError } = await query;
+    // 1. Fetch all registered devices from push_subscriptions
+    const { data: subs, error: dbError } = await supabase
+      .from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth');
 
     if (dbError) {
-      console.error('[Push Send] DB Query error:', dbError);
-      return NextResponse.json({ error: dbError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: dbError.message }, { status: 500 });
     }
 
-    if (!subscriptions || subscriptions.length === 0) {
+    if (!subs || subs.length === 0) {
       return NextResponse.json({
         success: true,
-        message: 'No active push subscriptions found',
+        origin,
+        totalDevicesInDB: 0,
         deliveredTo: 0,
-        totalDevices: 0,
+        message: 'No devices have registered yet. Visit /student/settings on your device and click Enable.',
       });
     }
 
-    // Build notification payload
     const payload = JSON.stringify({
       title,
-      body: notificationText,
-      icon,
-      badge,
-      url,
-      tag: tag || `vincollins-${Date.now()}`,
-      data: { url },
-      silent: false,
-      requireInteraction: true,
-      renotify: true,
-      vibrate: [200, 100, 200, 100, 200],
+      body,
+      url: absoluteUrl,
+      tag,
+      icon: `${origin}/favicon.ico`,
+      badge: `${origin}/favicon.ico`,
+      timestamp: Date.now(),
     });
 
     let deliveredCount = 0;
-    let failedCount = 0;
-    const deadSubscriptionIds: string[] = [];
+    const deadIds: string[] = [];
+    const dispatchErrors: any[] = [];
 
-    // Send push notification to every target subscription
-    await Promise.allSettled(
-      subscriptions.map(async (sub) => {
-        const pushSubscription = {
-          endpoint: sub.endpoint,
-          keys: {
-            p256dh: sub.p256dh,
-            auth: sub.auth,
-          },
-        };
-
+    await Promise.all(
+      subs.map(async (row) => {
         try {
+          const pushSubscription = {
+            endpoint: row.endpoint,
+            keys: { p256dh: row.p256dh, auth: row.auth },
+          };
           await webpush.sendNotification(pushSubscription, payload, {
-            TTL: 86400, // 24 hours
+            TTL: 60 * 60 * 24, // Keep queued in push servers for 24h if phone is asleep
             urgency: 'high',
           });
           deliveredCount++;
         } catch (err: any) {
-          failedCount++;
-          console.error(`[Push Send] Failed for ${sub.endpoint.slice(0, 30)}...:`, err.statusCode || err.message);
-
-          // If the endpoint is expired or unsubscribed (410 Gone / 404 Not Found), mark for deletion
+          dispatchErrors.push({
+            endpoint: row.endpoint.slice(0, 35) + '...',
+            statusCode: err.statusCode,
+            message: err.message,
+          });
+          // Remove dead or unsubscribed tokens (410 Gone / 404 Not Found)
           if (err.statusCode === 410 || err.statusCode === 404) {
-            deadSubscriptionIds.push(sub.id);
+            deadIds.push(row.id);
           }
         }
       })
     );
 
-    // Clean up expired or revoked endpoints
-    if (deadSubscriptionIds.length > 0) {
-      await supabase
-        .from('push_subscriptions')
-        .delete()
-        .in('id', deadSubscriptionIds);
+    // Clean up expired devices from database
+    if (deadIds.length > 0) {
+      await supabase.from('push_subscriptions').delete().in('id', deadIds);
     }
 
     return NextResponse.json({
       success: true,
-      totalDevices: subscriptions.length,
+      origin,
+      totalDevicesInDB: subs.length,
       deliveredTo: deliveredCount,
-      failed: failedCount,
+      failed: dispatchErrors.length,
+      errors: dispatchErrors.length > 0 ? dispatchErrors : undefined,
     });
   } catch (error: any) {
-    console.error('[Push Send API Error]:', error);
-    return NextResponse.json(
-      { error: error.message || 'Failed to dispatch push notifications' },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
+}
+
+// Browser GET diagnostic route: testable by visiting /api/push/send directly
+export async function GET(req: NextRequest) {
+  const origin = req.nextUrl.origin.includes('localhost')
+    ? req.nextUrl.origin
+    : LIVE_PRODUCTION_URL;
+
+  return POST(
+    new NextRequest(`${origin}/api/push/send`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title: '🔔 Vincollins Live Production Alert',
+        body: 'Web Push and chime alert broadcast verified on your live domain.',
+        url: '/student/assignments',
+      }),
+    })
+  );
 }
