@@ -303,16 +303,16 @@ export default function CreateAssignmentPage() {
       setAssignmentContent((prev) =>
         (prev ? prev + '\n\n' : '') +
         `INSTRUCTIONS: Answer all questions carefully.\n\n1. Explain the primary principles of ...\n2. Differentiate between ... and ...\n3. Calculate the following ...\n4. Briefly summarize your findings.`
-      );
+      )
     } else if (type === 'essay') {
       setAssignmentContent((prev) =>
         (prev ? prev + '\n\n' : '') +
         `ESSAY TOPIC:\nIn not more than 350 words, discuss the impact of ... on modern society.\n\nKey Grading Criteria:\n- Organization & Clarity (5 marks)\n- Depth of Argument (10 marks)\n- Proper Grammar & References (5 marks)`
-      );
+      )
     } else if (type === 'instructions') {
       setInstructions(
         `Please submit your completed solutions before the stated deadline. You may write your answers directly or attach a clear handwritten snapshot or PDF document.`
-      );
+      )
     }
     toast.success('Template applied')
   }
@@ -525,7 +525,7 @@ export default function CreateAssignmentPage() {
       // Final Department to save (Department applies to Senior Secondary, otherwise 'General')
       const targetDepartment = hasSeniorSecondary ? department : 'General'
 
-      // STRICT PAYLOAD MATCHING YOUR DATABASE SCHEMA
+      // STRICT PAYLOAD MATCHING DATABASE SCHEMA
       const payload: Record<string, any> = {
         title: title.trim(),
         description: combinedDescription,
@@ -579,6 +579,7 @@ export default function CreateAssignmentPage() {
       // ==============================================================
       // 🚀 DISPATCH REAL LIVE PUSH NOTIFICATION TO ALL SUBSCRIBED DEVICES
       // ==============================================================
+      let pushDevicesCount = 0
       try {
         const formattedDue = new Date(dueDate).toLocaleDateString('en-US', {
           month: 'short',
@@ -588,7 +589,7 @@ export default function CreateAssignmentPage() {
         })
         const deptText = hasSeniorSecondary && department !== 'General' ? ` (${department} Dept)` : ''
 
-        await fetch('/api/push/send', {
+        const pushRes = await fetch('/api/push/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -596,15 +597,23 @@ export default function CreateAssignmentPage() {
             body: `${subject ? `[${subject}] ` : ''}${selectedClasses.join(', ')}${deptText} • Due: ${formattedDue}`,
             url: '/student/assignments',
             tag: `assignment-${Date.now()}`,
+            icon: '/favicon.ico',
+            badge: '/favicon.ico',
             data: { url: '/student/assignments' }
           }),
         })
+
+        if (pushRes.ok) {
+          const pushData = await pushRes.json().catch(() => ({}))
+          pushDevicesCount = pushData.deliveredTo || 0
+        }
       } catch (pushErr) {
         console.warn('[Push Notification] Failed to broadcast to students:', pushErr)
       }
 
       const deptLabel = hasSeniorSecondary && department !== 'General' ? ` (${department} Dept)` : ''
-      toast.success(`Assignment published to ${selectedClasses.join(', ')}${deptLabel} & students notified!`)
+      const deviceMsg = pushDevicesCount > 0 ? ` & sent to ${pushDevicesCount} device(s)!` : '!'
+      toast.success(`Assignment published to ${selectedClasses.join(', ')}${deptLabel}${deviceMsg}`)
       router.push('/staff/assignments')
     } catch (err: any) {
       console.error('Assignment creation failed:', err)

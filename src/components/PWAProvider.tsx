@@ -1,4 +1,3 @@
-// src/components/PWAProvider.tsx
 "use client";
 
 import {
@@ -21,7 +20,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { createClient } from "@/lib/supabase/client";
+import { supabase } from "@/lib/supabase";
 
 // ── VAPID Key Conversion Helper ───────────────────────────────────────────────
 function urlBase64ToUint8Array(base64String: string) {
@@ -74,38 +73,40 @@ function detectStandalone(): boolean {
   if (typeof window === "undefined") return false;
   return (
     window.matchMedia("(display-mode: standalone)").matches ||
-    (window.navigator as Navigator & { standalone?: boolean }).standalone ===
-      true
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true
   );
 }
 
-// ── Reload Button ─────────────────────────────────────────────────────────────
+// ── Floating Reload Button ────────────────────────────────────────────────────
 function PWAReloadButton({ onClick }: { onClick: () => void }) {
   const [spinning, setSpinning] = useState(false);
 
   const handleClick = () => {
     setSpinning(true);
-    setTimeout(() => onClick(), 300);
+    setTimeout(() => {
+      onClick();
+    }, 250);
   };
 
   return (
     <button
       onClick={handleClick}
-      aria-label="Reload app"
+      aria-label="Reload portal application"
+      title="Refresh portal data"
       className={cn(
         "fixed bottom-[5.5rem] right-4 z-40",
         "lg:bottom-6 lg:right-6",
-        "w-12 h-12 rounded-full",
+        "w-11 h-11 sm:w-12 sm:h-12 rounded-full",
         "bg-[#0A2472] text-white",
         "shadow-lg shadow-[#0A2472]/30",
         "flex items-center justify-center",
         "transition-all duration-200",
-        "hover:bg-[#1e3a8a] hover:scale-110 hover:shadow-xl",
+        "hover:bg-[#1e3a8a] hover:scale-105 hover:shadow-xl",
         "active:scale-95",
-        "border-2 border-white/20",
+        "border-2 border-white/20"
       )}
     >
-      <RefreshCw className={cn("h-5 w-5", spinning && "animate-spin")} />
+      <RefreshCw className={cn("h-4 w-4 sm:h-5 sm:w-5 transition-transform", spinning && "animate-spin")} />
     </button>
   );
 }
@@ -128,7 +129,7 @@ function UpdateToast({
         "border border-white/20",
         "p-4",
         "flex items-center gap-3",
-        "animate-in slide-in-from-top-4 duration-300",
+        "animate-in slide-in-from-top-4 duration-300"
       )}
     >
       <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center flex-shrink-0">
@@ -169,7 +170,7 @@ function OfflineBanner() {
         "px-4 py-2",
         "flex items-center justify-center gap-2",
         "text-sm font-medium",
-        "animate-in slide-in-from-top-2 duration-300",
+        "animate-in slide-in-from-top-2 duration-300"
       )}
     >
       <WifiOff className="h-4 w-4 flex-shrink-0" />
@@ -194,7 +195,7 @@ function OnlineToast({ onDismiss }: { onDismiss: () => void }) {
         "px-4 py-2",
         "flex items-center gap-2",
         "text-sm font-medium",
-        "animate-in slide-in-from-top-2 duration-300",
+        "animate-in slide-in-from-top-2 duration-300"
       )}
     >
       <Wifi className="h-4 w-4" />
@@ -221,7 +222,7 @@ function InstallBanner({
         "rounded-2xl shadow-2xl shadow-[#0A2472]/40",
         "border border-white/20",
         "p-4",
-        "animate-in slide-in-from-bottom-4 duration-300",
+        "animate-in slide-in-from-bottom-4 duration-300"
       )}
     >
       <button
@@ -250,7 +251,7 @@ function InstallBanner({
                 "bg-white text-[#0A2472]",
                 "rounded-xl py-2 px-3",
                 "text-xs font-semibold",
-                "hover:bg-white/90 active:scale-95 transition-all",
+                "hover:bg-white/90 active:scale-95 transition-all"
               )}
             >
               <Download className="h-3.5 w-3.5" />
@@ -290,7 +291,7 @@ function PushNotificationBanner({
         "rounded-2xl shadow-2xl shadow-[#0A2472]/50",
         "border border-white/20",
         "p-4",
-        "animate-in slide-in-from-bottom-4 duration-300",
+        "animate-in slide-in-from-bottom-4 duration-300"
       )}
     >
       <button
@@ -332,7 +333,7 @@ function PushNotificationBanner({
                   "rounded-xl py-2 px-3",
                   "text-xs font-bold shadow-md",
                   "hover:bg-white/90 active:scale-95 transition-all",
-                  loading && "opacity-70 cursor-not-allowed",
+                  loading && "opacity-70 cursor-not-allowed"
                 )}
               >
                 <Bell className="h-3.5 w-3.5" />
@@ -360,13 +361,10 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   const [showOnlineToast, setShowOnlineToast] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
-  const [swRegistration, setSwRegistration] =
-    useState<ServiceWorkerRegistration | null>(null);
+  const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null);
 
   // Push Notification States
-  const [pushPermission, setPushPermission] = useState<
-    NotificationPermission | "unsupported"
-  >("unsupported");
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | "unsupported">("unsupported");
   const [isPushSubscribed, setIsPushSubscribed] = useState(false);
   const [showPushBanner, setShowPushBanner] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
@@ -378,7 +376,6 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   // ── Sync Subscription with Backend ───────────────────────────────────────
   const syncPushSubscription = useCallback(async (sub: PushSubscription) => {
     try {
-      const supabase = createClient();
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -442,10 +439,9 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     }
   }, [syncPushSubscription]);
 
-  // ── Register Service Worker (Active in Dev & Prod) ──────────────────────────
+  // ── Register Service Worker ───────────────────────────────────────────────
   useEffect(() => {
-    if (typeof window === "undefined" || !("serviceWorker" in navigator))
-      return;
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
     const register = async () => {
       try {
@@ -455,16 +451,12 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
         });
 
         setSwRegistration(reg);
-        console.log("[PWA] Service worker registered successfully");
 
         reg.addEventListener("updatefound", () => {
           const newWorker = reg.installing;
           if (!newWorker) return;
           newWorker.addEventListener("statechange", () => {
-            if (
-              newWorker.state === "installed" &&
-              navigator.serviceWorker.controller
-            ) {
+            if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
               setShowUpdate(true);
             }
           });
@@ -479,7 +471,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     register();
   }, []);
 
-  // ── Online / Offline ──────────────────────────────────────────────────────
+  // ── Online / Offline Handlers ─────────────────────────────────────────────
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
@@ -510,10 +502,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       const lastDismissed = dismissed ? parseInt(dismissed, 10) : 0;
       const oneWeek = 7 * 24 * 60 * 60 * 1000;
 
-      if (
-        !installDismissedRef.current &&
-        Date.now() - lastDismissed > oneWeek
-      ) {
+      if (!installDismissedRef.current && Date.now() - lastDismissed > oneWeek) {
         setTimeout(() => {
           if (deferredPromptRef.current) setShowInstallBanner(true);
         }, 12_000);
@@ -522,64 +511,44 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     return () => {
-      window.removeEventListener(
-        "beforeinstallprompt",
-        handleBeforeInstallPrompt,
-      );
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     };
   }, []);
 
-  // ── Instant Direct Test Alert (Desktop & Mobile Compatible) ───────────────
-  const sendTestAlert = useCallback(
-    async (customTitle?: string, customBody?: string) => {
-      const title = customTitle || "🎓 Vincollins College Alert";
-      const body =
-        customBody ||
-        "Quadratic Equations Practice 2 has been posted. Due Friday.";
+  // ── Instant Direct Test Alert ─────────────────────────────────────────────
+  const sendTestAlert = useCallback(async (customTitle?: string, customBody?: string) => {
+    const title = customTitle || "🎓 Vincollins College Alert";
+    const body = customBody || "Quadratic Equations Practice 2 has been posted. Due Friday.";
 
-      const options: NotificationOptions = {
-        body,
-        icon: "/favicon.png",
-        badge: "/favicon.png",
-        tag: "vincollins-alert",
-        requireInteraction: true, // Key: Keeps banner on screen on Windows & Mac
-        data: { url: "/student/assignments" },
-      };
+    const options: NotificationOptions = {
+      body,
+      icon: "/favicon.ico",
+      badge: "/favicon.ico",
+      tag: "vincollins-alert",
+      requireInteraction: true,
+      data: { url: "/student/assignments" },
+    };
 
-      console.log(
-        "[PWA] Triggering notification. Current permission:",
-        Notification.permission,
-      );
-
-      // Method 1: Trigger via Service Worker Registration directly
-      if ("serviceWorker" in navigator) {
-        try {
-          const reg = await navigator.serviceWorker.ready;
-          await reg.showNotification(title, options);
-          console.log("[PWA] Alert displayed via ServiceWorkerRegistration");
-          if ("setAppBadge" in navigator) {
-            navigator.setAppBadge(1).catch(() => {});
-          }
-          return;
-        } catch (err) {
-          console.warn(
-            "[PWA] SW showNotification failed, using fallback:",
-            err,
-          );
-        }
-      }
-
-      // Method 2: Direct Window Notification (Instant Desktop Fallback)
-      if ("Notification" in window && Notification.permission === "granted") {
-        new Notification(title, options);
-        console.log("[PWA] Alert displayed via direct Window Notification");
+    if ("serviceWorker" in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        await reg.showNotification(title, options);
         if ("setAppBadge" in navigator) {
           navigator.setAppBadge(1).catch(() => {});
         }
+        return;
+      } catch (err) {
+        console.warn("[PWA] SW showNotification fallback:", err);
       }
-    },
-    [],
-  );
+    }
+
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(title, options);
+      if ("setAppBadge" in navigator) {
+        navigator.setAppBadge(1).catch(() => {});
+      }
+    }
+  }, []);
 
   // ── Request Push Permission Action ────────────────────────────────────────
   const requestPushPermission = useCallback(async (): Promise<boolean> => {
@@ -597,13 +566,11 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
-      // Fire confirmation alert immediately
       await sendTestAlert(
         "🎓 Vincollins College",
-        "Notifications are active! You will get pop alerts for assignments, exams, and report cards.",
+        "Notifications are active! You will get pop alerts for assignments, exams, and report cards."
       );
 
-      // Subscribe to VAPID Web Push if available
       const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
       if (vapidKey && "serviceWorker" in navigator) {
         try {
@@ -665,8 +632,11 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   }, [swRegistration]);
 
   const reload = useCallback(() => {
+    if (swRegistration?.waiting) {
+      swRegistration.waiting.postMessage({ type: "SKIP_WAITING" });
+    }
     window.location.reload();
-  }, []);
+  }, [swRegistration]);
 
   return (
     <PWAContext.Provider
@@ -684,15 +654,8 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {showOffline && <OfflineBanner />}
-      {showOnlineToast && (
-        <OnlineToast onDismiss={() => setShowOnlineToast(false)} />
-      )}
-      {showUpdate && (
-        <UpdateToast
-          onUpdate={handleUpdate}
-          onDismiss={() => setShowUpdate(false)}
-        />
-      )}
+      {showOnlineToast && <OnlineToast onDismiss={() => setShowOnlineToast(false)} />}
+      {showUpdate && <UpdateToast onUpdate={handleUpdate} onDismiss={() => setShowUpdate(false)} />}
 
       {/* Push Notification Activation Banner */}
       {showPushBanner && (
@@ -709,6 +672,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
         <InstallBanner onInstall={promptInstall} onDismiss={dismissInstall} />
       )}
 
+      {/* Standalone Reload Floating Action Button */}
       {isInstalled && <PWAReloadButton onClick={reload} />}
 
       {children}

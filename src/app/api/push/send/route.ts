@@ -1,97 +1,92 @@
-// app/api/push/send/route.ts
-import { NextRequest, NextResponse } from 'next/server'
-import webpush from 'web-push'
-import { createClient } from '@supabase/supabase-js'
+// src/app/api/push/send/route.ts
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import * as webpushLib from 'web-push';
 
-// Configure Web Push with VAPID
-if (
-  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY &&
-  process.env.VAPID_PRIVATE_KEY
-) {
-  webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || 'mailto:admin@vincollins.edu',
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY
-  )
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+// Safe resolution for CommonJS / ESM interop in Next.js
+const webpush: any = (webpushLib as any).default || webpushLib;
+
+function initVapid() {
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  const subject = process.env.VAPID_SUBJECT || 'mailto:admin@vincollins.edu';
+
+  if (!publicKey || !privateKey) {
+    throw new Error('VAPID keys missing. Please verify NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in .env.local');
+  }
+
+  webpush.setVapidDetails(subject, publicKey, privateKey);
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json()
+    initVapid();
+
+    const body = await req.json().catch(() => ({}));
     const {
-      userId,
-      userIds,
-      classes, // Optional: e.g. ['JSS 1', 'SSS 2']
-      title = '🎓 Vincollins College',
-      message,
+      title = 'Vincollins College Notification',
       body: messageBody,
+      message,
       url = '/student/assignments',
       tag,
-    } = body
+      icon = '/favicon.ico',
+      badge = '/favicon.ico',
+      userId, // Optional: if omitted, broadcasts to ALL enrolled student devices
+    } = body;
 
-    const contentText = messageBody || message || 'New coursework update posted in your portal.'
+    const notificationText = messageBody || message || 'You have a new update from your teacher.';
 
-    // 1. Initialize Supabase Admin (bypasses RLS so teachers can notify students)
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    const supabase = createClient(supabaseUrl, supabaseKey, {
-      auth: { persistSession: false },
-    })
+    // Initialize Supabase admin client (Service Role has bypass RLS permissions)
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // 2. Build the query to find target device subscriptions
-    let query = supabase.from('push_subscriptions').select('*')
-
+    // Fetch target devices
+    let query = supabase.from('push_subscriptions').select('*');
     if (userId) {
-      // Send to one specific user
-      query = query.eq('user_id', userId)
-    } else if (userIds && Array.isArray(userIds) && userIds.length > 0) {
-      // Send to list of specific users
-      query = query.in('user_id', userIds)
-    } else if (classes && Array.isArray(classes) && classes.length > 0) {
-      // If target classes are specified, find student user_ids in those classes
-      const { data: studentProfiles } = await supabase
-        .from('profiles')
-        .select('id')
-        .in('class_name', classes)
-
-      if (studentProfiles && studentProfiles.length > 0) {
-        const studentIds = studentProfiles.map((s) => s.id)
-        query = query.in('user_id', studentIds)
-      }
+      query = query.eq('user_id', userId);
     }
 
-    const { data: subscriptions, error } = await query
+    const { data: subscriptions, error: dbError } = await query;
 
-    if (error) {
-      console.error('[API Push Send] Supabase error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+    if (dbError) {
+      console.error('[Push Send] DB Query error:', dbError);
+      return NextResponse.json({ error: dbError.message }, { status: 500 });
     }
 
     if (!subscriptions || subscriptions.length === 0) {
-      console.warn('[API Push Send] No devices found for query')
       return NextResponse.json({
-        success: false,
-        message: 'No subscribed devices found in the database. Enable push notifications in Student Settings first.',
+        success: true,
+        message: 'No active push subscriptions found',
         deliveredTo: 0,
-      })
+        totalDevices: 0,
+      });
     }
 
-    // 3. Prepare Notification Payload with sound, renotify, and unique tag
+    // Build notification payload
     const payload = JSON.stringify({
       title,
-      body: contentText,
+      body: notificationText,
+      icon,
+      badge,
       url,
-      tag: tag || `vincollins-alert-${Date.now()}`,
-      icon: '/icons/icon-192x192.png',
-      badge: '/icons/icon-72x72.png',
+      tag: tag || `vincollins-${Date.now()}`,
       data: { url },
       silent: false,
       requireInteraction: true,
       renotify: true,
-    })
+      vibrate: [200, 100, 200, 100, 200],
+    });
 
-    // 4. Dispatch Web Push to all matched devices in parallel
-    const results = await Promise.allSettled(
+    let deliveredCount = 0;
+    let failedCount = 0;
+    const deadSubscriptionIds: string[] = [];
+
+    // Send push notification to every target subscription
+    await Promise.allSettled(
       subscriptions.map(async (sub) => {
         const pushSubscription = {
           endpoint: sub.endpoint,
@@ -99,39 +94,45 @@ export async function POST(req: NextRequest) {
             p256dh: sub.p256dh,
             auth: sub.auth,
           },
-        }
+        };
 
         try {
-          return await webpush.sendNotification(pushSubscription, payload, {
-            TTL: 86400,
+          await webpush.sendNotification(pushSubscription, payload, {
+            TTL: 86400, // 24 hours
             urgency: 'high',
-          })
-        } catch (sendErr: unknown) {
-          // If subscription has expired or user revoked permission (HTTP 404/410), delete it
-          const errObj = sendErr as { statusCode?: number }
-          if (errObj.statusCode === 410 || errObj.statusCode === 404) {
-            await supabase
-              .from('push_subscriptions')
-              .delete()
-              .eq('endpoint', sub.endpoint)
+          });
+          deliveredCount++;
+        } catch (err: any) {
+          failedCount++;
+          console.error(`[Push Send] Failed for ${sub.endpoint.slice(0, 30)}...:`, err.statusCode || err.message);
+
+          // If the endpoint is expired or unsubscribed (410 Gone / 404 Not Found), mark for deletion
+          if (err.statusCode === 410 || err.statusCode === 404) {
+            deadSubscriptionIds.push(sub.id);
           }
-          throw sendErr
         }
       })
-    )
+    );
 
-    const successful = results.filter((r) => r.status === 'fulfilled').length
-    const failed = results.filter((r) => r.status === 'rejected').length
+    // Clean up expired or revoked endpoints
+    if (deadSubscriptionIds.length > 0) {
+      await supabase
+        .from('push_subscriptions')
+        .delete()
+        .in('id', deadSubscriptionIds);
+    }
 
     return NextResponse.json({
       success: true,
       totalDevices: subscriptions.length,
-      deliveredTo: successful,
-      failed,
-    })
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : 'Internal error'
-    console.error('[API Push Send] Fatal Error:', errorMsg)
-    return NextResponse.json({ error: errorMsg }, { status: 500 })
+      deliveredTo: deliveredCount,
+      failed: failedCount,
+    });
+  } catch (error: any) {
+    console.error('[Push Send API Error]:', error);
+    return NextResponse.json(
+      { error: error.message || 'Failed to dispatch push notifications' },
+      { status: 500 }
+    );
   }
 }

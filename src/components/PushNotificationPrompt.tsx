@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Bell, X, CheckCircle2 } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { supabase } from '@/lib/supabase'
 
 function urlBase64ToUint8Array(base64String: string) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
@@ -20,31 +20,7 @@ export function PushNotificationPrompt() {
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) {
-      return
-    }
-
-    // Don't show if already granted, denied, or dismissed this week
-    if (Notification.permission === 'granted' || Notification.permission === 'denied') {
-      // Auto-refresh subscription in background if already granted
-      if (Notification.permission === 'granted') {
-        registerSubscriptionSilently()
-      }
-      return
-    }
-
-    const dismissed = localStorage.getItem('vincollins-push-dismissed')
-    const lastDismissed = dismissed ? parseInt(dismissed) : 0
-    const threeDays = 3 * 24 * 60 * 60 * 1000
-
-    if (Date.now() - lastDismissed > threeDays) {
-      const timer = setTimeout(() => setShowPrompt(true), 8000)
-      return () => clearTimeout(timer)
-    }
-  }, [])
-
-  async function registerSubscriptionSilently() {
+  const registerSubscriptionSilently = useCallback(async () => {
     try {
       const reg = await navigator.serviceWorker.ready
       const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
@@ -58,18 +34,41 @@ export function PushNotificationPrompt() {
         })
       }
 
-      const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
 
       await fetch('/api/push/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subscription: sub, userId: user?.id }),
+        body: JSON.stringify({ subscription: sub, userId: user?.id || null }),
       })
     } catch {
       // Silent fail
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) {
+      return
+    }
+
+    if (Notification.permission === 'granted') {
+      registerSubscriptionSilently()
+      return
+    }
+
+    if (Notification.permission === 'denied') {
+      return
+    }
+
+    const dismissed = localStorage.getItem('vincollins-push-dismissed')
+    const lastDismissed = dismissed ? parseInt(dismissed, 10) : 0
+    const threeDays = 3 * 24 * 60 * 60 * 1000
+
+    if (Date.now() - lastDismissed > threeDays) {
+      const timer = setTimeout(() => setShowPrompt(true), 6000)
+      return () => clearTimeout(timer)
+    }
+  }, [registerSubscriptionSilently])
 
   const handleEnable = async () => {
     setLoading(true)
@@ -84,19 +83,31 @@ export function PushNotificationPrompt() {
       const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
       if (!vapidKey) throw new Error('VAPID key not configured')
 
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey),
-      })
+      let sub = await reg.pushManager.getSubscription()
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+        })
+      }
 
-      const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
 
       await fetch('/api/push/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subscription: sub, userId: user?.id }),
+        body: JSON.stringify({ subscription: sub, userId: user?.id || null }),
       })
+
+      // Immediate visual confirmation on device
+      reg.showNotification('🎓 Vincollins College', {
+        body: 'Instant alerts activated! You will receive pop notifications for new assignments.',
+        icon: '/favicon.ico',
+        badge: '/favicon.ico',
+        tag: `vincollins-welcome-${Date.now()}`,
+        requireInteraction: true,
+        data: { url: '/student/assignments' },
+      }).catch(() => {})
 
       setSuccess(true)
       setTimeout(() => setShowPrompt(false), 2500)
