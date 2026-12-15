@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import webpushLib from 'web-push';
+import * as webpush from 'web-push';
 import { supabase } from '@/lib/supabase';
-
-// CommonJS interop for web-push in Next.js Server Components
-const webpush: any = (webpushLib as any).default || webpushLib;
 
 const LIVE_PRODUCTION_URL = 'https://vincollins-portal.vercel.app';
 
@@ -35,7 +32,7 @@ export async function POST(req: NextRequest) {
     const title = json.title || '🔔 Vincollins Academic Alert';
     const body = json.body || json.message || 'New coursework has been posted.';
     const relativeUrl = json.url || '/student/assignments';
-    
+
     // Always supply absolute URL for mobile OS banner handling
     const absoluteUrl = relativeUrl.startsWith('http')
       ? relativeUrl
