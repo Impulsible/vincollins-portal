@@ -1,18 +1,16 @@
-// public/sw.js — Vincollins PWA Service Worker v5 (Instant Push & Badging)
+// public/sw.js — Vincollins PWA Service Worker v6 (Cross-Platform Push & Badging)
 
-const CACHE_VERSION = 'v5'
+const CACHE_VERSION = 'v6'
 const STATIC_CACHE  = `vincollins-static-${CACHE_VERSION}`
 const DYNAMIC_CACHE = `vincollins-dynamic-${CACHE_VERSION}`
 const IMAGE_CACHE   = `vincollins-images-${CACHE_VERSION}`
 
-// Assets that MUST be cached for offline use
 const STATIC_ASSETS = [
   '/manifest.json',
   '/favicon.png',
   '/offline.html',
 ]
 
-// Routes that should ALWAYS go to network (auth, API, realtime)
 const NETWORK_ONLY_PATTERNS = [
   /\/api\//,
   /supabase\.co/,
@@ -20,7 +18,6 @@ const NETWORK_ONLY_PATTERNS = [
   /\/auth\//,
 ]
 
-// Routes that are fine to serve stale while revalidating
 const STALE_WHILE_REVALIDATE_PATTERNS = [
   /\/_next\/static\//,
   /\/images\//,
@@ -30,11 +27,10 @@ const STALE_WHILE_REVALIDATE_PATTERNS = [
 
 // ── Install ───────────────────────────────────────────────────────────────────
 self.addEventListener('install', (event) => {
-  console.log('[SW] Installing version', CACHE_VERSION)
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) =>
       cache.addAll(STATIC_ASSETS).catch((err) => {
-        console.warn('[SW] Failed to cache some static assets:', err)
+        console.warn('[SW] Failed to cache static assets:', err)
       })
     )
   )
@@ -43,7 +39,6 @@ self.addEventListener('install', (event) => {
 
 // ── Activate ──────────────────────────────────────────────────────────────────
 self.addEventListener('activate', (event) => {
-  console.log('[SW] Activating version', CACHE_VERSION)
   event.waitUntil(
     Promise.all([
       caches.keys().then((keys) =>
@@ -54,10 +49,7 @@ self.addEventListener('activate', (event) => {
                 key.startsWith('vincollins-') &&
                 ![STATIC_CACHE, DYNAMIC_CACHE, IMAGE_CACHE].includes(key)
             )
-            .map((key) => {
-              console.log('[SW] Deleting old cache:', key)
-              return caches.delete(key)
-            })
+            .map((key) => caches.delete(key))
         )
       ),
       self.clients.claim(),
@@ -158,16 +150,12 @@ async function networkFirstWithOfflineFallback(request) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Offline — Vincollins</title>
     <style>
-      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
       body {
-        font-family: system-ui, -apple-system, sans-serif;
+        font-family: system-ui, sans-serif;
         display: flex; align-items: center; justify-content: center;
         min-height: 100vh; background: #060D1F; color: white;
       }
       .box { text-align: center; padding: 2rem; max-width: 360px; }
-      .icon { font-size: 3rem; margin-bottom: 1.5rem; }
-      h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem; }
-      p  { opacity: 0.7; line-height: 1.6; margin-bottom: 2rem; font-size: 0.9rem; }
       button {
         background: white; color: #0A2472; border: none;
         padding: 0.75rem 2rem; border-radius: 9999px;
@@ -177,9 +165,8 @@ async function networkFirstWithOfflineFallback(request) {
   </head>
   <body>
     <div class="box">
-      <div class="icon">📡</div>
       <h1>No Connection</h1>
-      <p>Vincollins Portal needs an internet connection.<br />Please check your network and try again.</p>
+      <p>Please check your internet connection and try again.</p>
       <button onclick="window.location.reload()">Try Again</button>
     </div>
   </body>
@@ -189,7 +176,7 @@ async function networkFirstWithOfflineFallback(request) {
   }
 }
 
-// ── PUSH NOTIFICATIONS (Server-Triggered) ──────────────────────────────────────
+// ── PUSH NOTIFICATIONS ────────────────────────────────────────────────────────
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'Vincollins College',
@@ -214,6 +201,7 @@ self.addEventListener('push', (event) => {
     vibrate: [200, 100, 200, 100, 200],
     tag: payload.tag || 'vincollins-alert',
     renotify: true,
+    requireInteraction: true,
     data: {
       url: payload.url || '/',
       timestamp: Date.now(),
@@ -285,7 +273,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
   )
 })
 
-// ── MESSAGES (Direct from App UI) ─────────────────────────────────────────────
+// ── MESSAGES ──────────────────────────────────────────────────────────────────
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') {
     self.skipWaiting()
@@ -297,7 +285,6 @@ self.addEventListener('message', (event) => {
     }
   }
 
-  // Instant notification feedback when turning on notifications or testing
   if (event.data?.type === 'SHOW_TEST_NOTIFICATION') {
     const title = event.data.title || '🎓 Vincollins College'
     const body =
@@ -311,15 +298,12 @@ self.addEventListener('message', (event) => {
       vibrate: [200, 100, 200],
       tag: 'vincollins-welcome',
       renotify: true,
+      requireInteraction: true,
       data: { url: '/student/assignments' },
     })
 
     if ('setAppBadge' in navigator) {
       navigator.setAppBadge(1).catch(() => {})
     }
-  }
-
-  if (event.data?.type === 'GET_VERSION') {
-    event.ports[0]?.postMessage({ version: CACHE_VERSION })
   }
 })

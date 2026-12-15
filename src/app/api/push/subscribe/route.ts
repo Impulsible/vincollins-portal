@@ -1,35 +1,40 @@
+// app/api/push/subscribe/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+import { createClient } from '@/lib/supabase/server'
 
 export async function POST(req: NextRequest) {
   try {
-    const { subscription, userId } = await req.json()
+    const body = await req.json()
+    const { subscription, userId } = body
 
-    if (!subscription || !subscription.endpoint) {
-      return NextResponse.json({ error: 'Invalid subscription payload' }, { status: 400 })
+    if (!subscription || !subscription.endpoint || !subscription.keys) {
+      return NextResponse.json(
+        { error: 'Invalid subscription object' },
+        { status: 400 }
+      )
     }
 
-    const supabase = createClient(supabaseUrl, supabaseServiceKey)
+    const supabase = await createClient()
 
-    const endpoint = subscription.endpoint
-    const p256dh = subscription.keys?.p256dh
-    const auth = subscription.keys?.auth
-    const userAgent = req.headers.get('user-agent') || ''
-
-    if (!p256dh || !auth) {
-      return NextResponse.json({ error: 'Missing encryption keys' }, { status: 400 })
+    // Determine current user ID if not explicitly passed
+    let finalUserId = userId
+    if (!finalUserId) {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+      finalUserId = user?.id || null
     }
 
-    // Upsert subscription into Supabase
+    const { endpoint, keys } = subscription
+    const userAgent = req.headers.get('user-agent') || 'Unknown'
+
+    // Upsert subscription (replace existing if endpoint already registered)
     const { error } = await supabase.from('push_subscriptions').upsert(
       {
-        user_id: userId || null,
+        user_id: finalUserId,
         endpoint,
-        p256dh,
-        auth,
+        p256dh: keys.p256dh,
+        auth: keys.auth,
         user_agent: userAgent,
         updated_at: new Date().toISOString(),
       },
@@ -37,13 +42,14 @@ export async function POST(req: NextRequest) {
     )
 
     if (error) {
-      console.error('[Push API] Upsert error:', error)
+      console.error('[API Subscribe] Supabase error:', error)
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    return NextResponse.json({ success: true, message: 'Subscribed successfully' })
-  } catch (err: any) {
-    console.error('[Push API] Server error:', err)
-    return NextResponse.json({ error: err.message || 'Internal error' }, { status: 500 })
+    return NextResponse.json({ success: true })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Internal error'
+    console.error('[API Subscribe] Error:', message)
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

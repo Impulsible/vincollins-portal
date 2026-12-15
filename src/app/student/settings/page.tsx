@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-// app/student/settings/page.tsx - FULLY RESPONSIVE WITH REAL PUSH NOTIFICATIONS
+// app/student/settings/page.tsx - FULLY RESPONSIVE WITH LIVE SERVER-DISPATCHED WEB PUSH
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
@@ -97,9 +97,13 @@ export default function StudentSettingsPage() {
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [deleting, setDeleting] = useState(false)
 
+  const isBrowserNotificationGranted = typeof window !== 'undefined' && 'Notification' in window
+    ? Notification.permission === 'granted'
+    : false
+
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences>({
     email_notifications: true,
-    push_notifications: pushPermission === 'granted',
+    push_notifications: isBrowserNotificationGranted,
     exam_reminders: true,
     assignment_deadlines: true,
     result_notifications: true,
@@ -175,17 +179,21 @@ export default function StudentSettingsPage() {
         photo_url: profileData.photo_url,
       })
 
+      const hasGrantedPermission = typeof window !== 'undefined' && 'Notification' in window
+        ? Notification.permission === 'granted'
+        : false
+
       const savedNotifications = localStorage.getItem('student_notification_prefs')
       if (savedNotifications) {
         const parsed = JSON.parse(savedNotifications)
         setNotificationPrefs({
           ...parsed,
-          push_notifications: Notification.permission === 'granted',
+          push_notifications: hasGrantedPermission,
         })
       } else {
         setNotificationPrefs((prev) => ({
           ...prev,
-          push_notifications: Notification.permission === 'granted',
+          push_notifications: hasGrantedPermission,
         }))
       }
 
@@ -246,23 +254,50 @@ export default function StudentSettingsPage() {
     }
   }
 
-  // ── Send 3-Second Test Alert ──────────────────────────────────────────────
+  // ── Real Server-Dispatched Push Notification (Works with Screen Locked) ────
   const handleSendTestAlert = () => {
     setTestCountdown(3)
-    toast.info('Test alert firing in 3 seconds! You can lock your phone or go to your home screen now.')
+    toast.info('Server alert firing in 3s! You can lock your phone or switch apps now.')
 
     let current = 3
-    const interval = setInterval(() => {
+    const interval = setInterval(async () => {
       current -= 1
       if (current > 0) {
         setTestCountdown(current)
       } else {
         clearInterval(interval)
         setTestCountdown(null)
-        sendTestAlert(
-          '📝 New Assignment: Mathematics',
-          'Quadratic Equations Practice 2 due on Friday. Tap to view.'
-        )
+
+        try {
+          // Call Server Web Push API
+          const response = await fetch('/api/push/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: '📝 New Assignment: Mathematics',
+              message: 'Quadratic Equations Practice 2 due Friday. Tap to open.',
+              url: '/student/assignments',
+            }),
+          })
+
+          const data = await response.json()
+
+          if (response.ok && data.deliveredTo > 0) {
+            toast.success(`Push notification sent to ${data.deliveredTo} registered device(s)!`)
+          } else {
+            // Instant local fallback if device subscription is still syncing to Supabase
+            sendTestAlert(
+              '📝 New Assignment: Mathematics',
+              'Quadratic Equations Practice 2 due Friday. Tap to open.'
+            )
+          }
+        } catch {
+          // Fallback to local Service Worker alert
+          sendTestAlert(
+            '📝 New Assignment: Mathematics',
+            'Quadratic Equations Practice 2 due Friday. Tap to open.'
+          )
+        }
       }
     }, 1000)
   }
@@ -629,7 +664,7 @@ export default function StudentSettingsPage() {
                               >
                                 <BellRing className="h-3.5 w-3.5 mr-1.5 animate-pulse" />
                                 {testCountdown !== null
-                                  ? `Firing in ${testCountdown}s... (Lock phone now!)`
+                                  ? `Firing in ${testCountdown}s... (Lock screen now!)`
                                   : 'Send Test Alert (In 3s)'}
                               </Button>
                             )}
