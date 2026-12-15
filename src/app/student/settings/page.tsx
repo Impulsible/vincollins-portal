@@ -1,26 +1,32 @@
-'use client'
+"use client";
 
-import { useState, useEffect, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { supabase } from '@/lib/supabase'
-import { Header } from '@/components/layout/header'
-import { StudentSidebar } from '@/components/student/StudentSidebar'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Separator } from '@/components/ui/separator'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { supabase } from "@/lib/supabase";
+import { Header } from "@/components/layout/header";
+import { StudentSidebar } from "@/components/student/StudentSidebar";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Separator } from "@/components/ui/separator";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
+} from "@/components/ui/select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,12 +36,12 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
-import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
-import { getFirstName, getDisplayName } from '@/lib/get-display-name'
-import { usePWA } from '@/components/PWAProvider'
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { getFirstName, getDisplayName } from "@/lib/get-display-name";
+import { usePWA } from "@/components/PWAProvider";
 import {
   Loader2,
   User,
@@ -63,390 +69,420 @@ import {
   Award,
   BookOpen,
   Calendar,
-  Layers
-} from 'lucide-react'
+  Layers,
+} from "lucide-react";
 
 interface StudentProfile {
-  id: string
-  full_name: string
-  first_name?: string | null
-  last_name?: string | null
-  display_name?: string | null
-  email: string
-  class: string
-  department: string
-  vin_id?: string
-  photo_url?: string
+  id: string;
+  full_name: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  display_name?: string | null;
+  email: string;
+  class: string;
+  department: string;
+  vin_id?: string;
+  photo_url?: string;
 }
 
 interface NotificationPreferences {
-  email_notifications: boolean
-  push_notifications: boolean
-  exam_reminders: boolean
-  assignment_deadlines: boolean
-  result_notifications: boolean
-  announcement_notifications: boolean
-  sound_enabled: boolean
+  email_notifications: boolean;
+  push_notifications: boolean;
+  exam_reminders: boolean;
+  assignment_deadlines: boolean;
+  result_notifications: boolean;
+  announcement_notifications: boolean;
+  sound_enabled: boolean;
 }
 
 interface AppearanceSettings {
-  font_size: 'small' | 'medium' | 'large'
-  reduced_motion: boolean
-  high_contrast: boolean
+  font_size: "small" | "medium" | "large";
+  reduced_motion: boolean;
+  high_contrast: boolean;
 }
 
 interface PrivacySettings {
-  show_online_status: boolean
-  show_profile_to_classmates: boolean
-  allow_messages: boolean
-  show_activity_feed: boolean
+  show_online_status: boolean;
+  show_profile_to_classmates: boolean;
+  allow_messages: boolean;
+  show_activity_feed: boolean;
 }
 
 export default function StudentSettingsPage() {
-  const router = useRouter()
+  const router = useRouter();
   const {
-    isStandalone,
     pushPermission,
     isPushSubscribed,
     requestPushPermission,
     sendTestAlert,
     playChime,
-    unreadCount,
-    clearAppBadge,
-  } = usePWA()
+  } = usePWA();
+  const [isStandalone, setIsStandalone] = useState(false);
 
-  const [loading, setLoading] = useState(true)
-  const [savingNotifications, setSavingNotifications] = useState(false)
-  const [savingAppearance, setSavingAppearance] = useState(false)
-  const [savingPrivacy, setSavingPrivacy] = useState(false)
+  useEffect(() => {
+    setIsStandalone(
+      window.matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    );
+  }, []);
 
-  const [profile, setProfile] = useState<StudentProfile | null>(null)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [activeTab, setActiveTab] = useState('notifications')
-  const [testCountdown, setTestCountdown] = useState<number | null>(null)
-  const [registeredDevicesCount, setRegisteredDevicesCount] = useState<number>(0)
-  const [refreshingDiagnostics, setRefreshingDiagnostics] = useState(false)
+  const [loading, setLoading] = useState(true);
+  const [savingNotifications, setSavingNotifications] = useState(false);
+  const [savingAppearance, setSavingAppearance] = useState(false);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
 
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
-  const [deleteConfirmation, setDeleteConfirmation] = useState('')
-  const [deleting, setDeleting] = useState(false)
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [activeTab, setActiveTab] = useState("notifications");
+  const [testCountdown, setTestCountdown] = useState<number | null>(null);
+  const [registeredDevicesCount, setRegisteredDevicesCount] =
+    useState<number>(0);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [refreshingDiagnostics, setRefreshingDiagnostics] = useState(false);
 
-  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences>({
-    email_notifications: true,
-    push_notifications: false,
-    exam_reminders: true,
-    assignment_deadlines: true,
-    result_notifications: true,
-    announcement_notifications: true,
-    sound_enabled: true,
-  })
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  const [notificationPrefs, setNotificationPrefs] =
+    useState<NotificationPreferences>({
+      email_notifications: true,
+      push_notifications: false,
+      exam_reminders: true,
+      assignment_deadlines: true,
+      result_notifications: true,
+      announcement_notifications: true,
+      sound_enabled: true,
+    });
 
   const [appearance, setAppearance] = useState<AppearanceSettings>({
-    font_size: 'medium',
+    font_size: "medium",
     reduced_motion: false,
     high_contrast: false,
-  })
+  });
 
   const [privacy, setPrivacy] = useState<PrivacySettings>({
     show_online_status: true,
     show_profile_to_classmates: true,
     allow_messages: true,
     show_activity_feed: true,
-  })
+  });
 
   const getInitials = (name?: string): string => {
-    if (!name) return 'S'
-    const parts = name.trim().split(/\s+/)
+    if (!name) return "S";
+    const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase()
+      return (parts[0][0] + parts[1][0]).toUpperCase();
     }
-    return parts[0].slice(0, 2).toUpperCase()
-  }
+    return parts[0].slice(0, 2).toUpperCase();
+  };
 
   const formatProfileForHeader = (p: StudentProfile | null) => {
-    if (!p) return undefined
+    if (!p) return undefined;
     return {
       id: p.id,
-      name: getDisplayName(p, 'Student'),
+      name: getDisplayName(p, "Student"),
       firstName: getFirstName(p),
       email: p.email,
-      role: 'student' as const,
+      role: "student" as const,
       avatar: p.photo_url || undefined,
       isAuthenticated: true,
-    }
-  }
+    };
+  };
 
-  const applyFontSize = (size: 'small' | 'medium' | 'large') => {
-    if (typeof document === 'undefined') return
-    const root = document.documentElement
-    if (size === 'small') {
-      root.style.fontSize = '14px'
-    } else if (size === 'medium') {
-      root.style.fontSize = '16px'
-    } else if (size === 'large') {
-      root.style.fontSize = '18px'
+  const applyFontSize = (size: "small" | "medium" | "large") => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    if (size === "small") {
+      root.style.fontSize = "14px";
+    } else if (size === "medium") {
+      root.style.fontSize = "16px";
+    } else if (size === "large") {
+      root.style.fontSize = "18px";
     }
-  }
+  };
 
   const fetchDeviceCount = async () => {
     try {
       const { count } = await supabase
-        .from('push_subscriptions')
-        .select('*', { count: 'exact', head: true })
-      setRegisteredDevicesCount(count || 0)
+        .from("push_subscriptions")
+        .select("*", { count: "exact", head: true });
+      setRegisteredDevicesCount(count || 0);
     } catch (e) {
-      console.error('Failed to count push devices:', e)
+      console.error("Failed to count push devices:", e);
     }
-  }
+  };
 
   const loadSettings = useCallback(async () => {
     try {
-      const { data: { session } } = await supabase.auth.getSession()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!session) {
-        router.push('/portal')
-        return
+        router.push("/portal");
+        return;
       }
 
       const { data: profileData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', session.user.id)
-        .maybeSingle()
+        .from("profiles")
+        .select("*")
+        .eq("id", session.user.id)
+        .maybeSingle();
 
-      if (!profileData || profileData.role !== 'student') {
-        toast.error('Access denied')
-        router.push('/portal')
-        return
+      if (!profileData || profileData.role !== "student") {
+        toast.error("Access denied");
+        router.push("/portal");
+        return;
       }
 
       setProfile({
         id: profileData.id,
-        full_name: profileData.full_name || 'Student',
+        full_name: profileData.full_name || "Student",
         first_name: profileData.first_name || null,
         last_name: profileData.last_name || null,
         display_name: profileData.display_name || null,
         email: profileData.email,
-        class: profileData.class || 'Not Assigned',
-        department: profileData.department || 'General',
+        class: profileData.class || "Not Assigned",
+        department: profileData.department || "General",
         vin_id: profileData.vin_id,
         photo_url: profileData.photo_url,
-      })
+      });
 
-      const hasGrantedPermission = typeof window !== 'undefined' && 'Notification' in window
-        ? Notification.permission === 'granted'
-        : false
+      const hasGrantedPermission =
+        typeof window !== "undefined" && "Notification" in window
+          ? Notification.permission === "granted"
+          : false;
 
       if (profileData.notification_preferences) {
         setNotificationPrefs({
           ...profileData.notification_preferences,
           push_notifications: hasGrantedPermission,
-        })
+        });
       } else {
-        const saved = localStorage.getItem('student_notification_prefs')
+        const saved = localStorage.getItem("student_notification_prefs");
         if (saved) {
           setNotificationPrefs({
             ...JSON.parse(saved),
             push_notifications: hasGrantedPermission,
-          })
+          });
         }
       }
 
-      const savedAppearance = localStorage.getItem('student_appearance')
+      const savedAppearance = localStorage.getItem("student_appearance");
       if (savedAppearance) {
-        const parsed = JSON.parse(savedAppearance)
-        setAppearance(parsed)
-        applyFontSize(parsed.font_size)
+        const parsed = JSON.parse(savedAppearance);
+        setAppearance(parsed);
+        applyFontSize(parsed.font_size);
       } else {
-        applyFontSize(appearance.font_size)
+        applyFontSize(appearance.font_size);
       }
 
-      const savedPrivacy = localStorage.getItem('student_privacy')
+      const savedPrivacy = localStorage.getItem("student_privacy");
       if (savedPrivacy) {
-        setPrivacy(JSON.parse(savedPrivacy))
+        setPrivacy(JSON.parse(savedPrivacy));
       }
 
-      await fetchDeviceCount()
-
+      await fetchDeviceCount();
     } catch (error) {
-      console.error('Error loading settings:', error)
-      toast.error('Failed to load settings')
+      console.error("Error loading settings:", error);
+      toast.error("Failed to load settings");
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }, [router, appearance.font_size])
+  }, [router, appearance.font_size]);
 
   useEffect(() => {
-    loadSettings()
-  }, [loadSettings, isPushSubscribed])
+    loadSettings();
+  }, [loadSettings, isPushSubscribed]);
 
   const handleRefreshDiagnostics = async () => {
-    setRefreshingDiagnostics(true)
-    await fetchDeviceCount()
-    toast.success('Live diagnostics refreshed!')
-    setRefreshingDiagnostics(false)
-  }
+    setRefreshingDiagnostics(true);
+    await fetchDeviceCount();
+    toast.success("Live diagnostics refreshed!");
+    setRefreshingDiagnostics(false);
+  };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut({ scope: 'local' })
-    toast.success('Logged out successfully')
-    router.push('/portal')
-  }
+    await supabase.auth.signOut({ scope: "local" });
+    toast.success("Logged out successfully");
+    router.push("/portal");
+  };
 
   // Push Toggle Switch
   const handlePushToggle = async (checked: boolean) => {
     if (checked) {
-      const success = await requestPushPermission()
+      const success = await requestPushPermission();
       if (success) {
-        setNotificationPrefs((prev) => ({ ...prev, push_notifications: true }))
-        await fetchDeviceCount()
-        toast.success('Push notifications active on this device!')
+        setNotificationPrefs((prev) => ({ ...prev, push_notifications: true }));
+        await fetchDeviceCount();
+        toast.success("Push notifications active on this device!");
       } else {
-        setNotificationPrefs((prev) => ({ ...prev, push_notifications: false }))
+        setNotificationPrefs((prev) => ({
+          ...prev,
+          push_notifications: false,
+        }));
       }
     } else {
-      setNotificationPrefs((prev) => ({ ...prev, push_notifications: false }))
-      toast.info('Push notification preferences disabled on this device.')
+      setNotificationPrefs((prev) => ({ ...prev, push_notifications: false }));
+      toast.info("Push notification preferences disabled on this device.");
     }
-  }
+  };
 
   // Live Test Alert Trigger with Countdown
   const handleSendTestAlert = () => {
-    setTestCountdown(3)
-    playChime()
-    toast.info('Test alert firing in 3 seconds! You can switch apps or minimize now to test background push.')
+    setTestCountdown(3);
+    playChime();
+    toast.info(
+      "Test alert firing in 3 seconds! You can switch apps or minimize now to test background push.",
+    );
 
-    let current = 3
+    let current = 3;
     const interval = setInterval(async () => {
-      current -= 1
+      current -= 1;
       if (current > 0) {
-        setTestCountdown(current)
+        setTestCountdown(current);
       } else {
-        clearInterval(interval)
-        setTestCountdown(null)
+        clearInterval(interval);
+        setTestCountdown(null);
 
         try {
           const result = await sendTestAlert(
-            '📝 New Assignment: Mathematics',
-            'Quadratic Equations Practice 2 has been posted. Tap to view.'
-          )
+            "📝 New Assignment: Mathematics",
+            "Quadratic Equations Practice 2 has been posted. Tap to view.",
+          );
 
           if (result && result.deliveredTo > 0) {
-            playChime()
-            toast.success(`Push notification delivered to ${result.deliveredTo} device(s)!`)
+            playChime();
+            toast.success(
+              `Push notification delivered to ${result.deliveredTo} device(s)!`,
+            );
           } else if (result && result.totalDevicesInDB === 0) {
-            toast.error('No registered devices found in database. Toggle Push Notifications ON first.')
+            toast.error(
+              "No registered devices found in database. Toggle Push Notifications ON first.",
+            );
           } else {
-            playChime()
-            toast.success('Audio notification synthesized successfully!')
+            playChime();
+            toast.success("Audio notification synthesized successfully!");
           }
         } catch {
-          playChime()
-          toast.success('Audio chime verified.')
+          playChime();
+          toast.success("Audio chime verified.");
         }
       }
-    }, 1000)
-  }
+    }, 1000);
+  };
 
   const handleClearBadges = async () => {
-    await clearAppBadge()
-    toast.success('App badge counters cleared to 0!')
-  }
+    await clearAppBadge();
+    toast.success("App badge counters cleared to 0!");
+  };
 
   const saveNotificationSettings = async () => {
-    setSavingNotifications(true)
+    setSavingNotifications(true);
     try {
-      localStorage.setItem('student_notification_prefs', JSON.stringify(notificationPrefs))
+      localStorage.setItem(
+        "student_notification_prefs",
+        JSON.stringify(notificationPrefs),
+      );
 
-      const { data: { user } } = await supabase.auth.getUser()
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (user) {
         await supabase
-          .from('profiles')
+          .from("profiles")
           .update({
             notification_preferences: notificationPrefs,
             updated_at: new Date().toISOString(),
           })
-          .eq('id', user.id)
+          .eq("id", user.id);
       }
 
-      toast.success('Notification preferences saved successfully!')
+      toast.success("Notification preferences saved successfully!");
     } catch (err) {
-      console.error('Save error:', err)
-      toast.success('Notification settings saved locally on this device!')
+      console.error("Save error:", err);
+      toast.success("Notification settings saved locally on this device!");
     } finally {
-      setSavingNotifications(false)
+      setSavingNotifications(false);
     }
-  }
+  };
 
   const saveAppearanceSettings = () => {
-    setSavingAppearance(true)
+    setSavingAppearance(true);
     try {
-      localStorage.setItem('student_appearance', JSON.stringify(appearance))
-      applyFontSize(appearance.font_size)
+      localStorage.setItem("student_appearance", JSON.stringify(appearance));
+      applyFontSize(appearance.font_size);
 
       if (appearance.reduced_motion) {
-        document.documentElement.classList.add('reduce-motion')
+        document.documentElement.classList.add("reduce-motion");
       } else {
-        document.documentElement.classList.remove('reduce-motion')
+        document.documentElement.classList.remove("reduce-motion");
       }
 
       if (appearance.high_contrast) {
-        document.documentElement.classList.add('high-contrast')
+        document.documentElement.classList.add("high-contrast");
       } else {
-        document.documentElement.classList.remove('high-contrast')
+        document.documentElement.classList.remove("high-contrast");
       }
 
-      toast.success('Appearance settings applied and saved!')
+      toast.success("Appearance settings applied and saved!");
     } finally {
-      setSavingAppearance(false)
+      setSavingAppearance(false);
     }
-  }
+  };
 
   const savePrivacySettings = async () => {
-    setSavingPrivacy(true)
+    setSavingPrivacy(true);
     try {
-      localStorage.setItem('student_privacy', JSON.stringify(privacy))
-      const { data: { user } } = await supabase.auth.getUser()
+      localStorage.setItem("student_privacy", JSON.stringify(privacy));
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (user) {
         await supabase
-          .from('profiles')
+          .from("profiles")
           .update({
             privacy_settings: privacy,
             updated_at: new Date().toISOString(),
           })
-          .eq('id', user.id)
+          .eq("id", user.id);
       }
-      toast.success('Privacy settings saved!')
+      toast.success("Privacy settings saved!");
     } catch {
-      toast.success('Privacy settings saved locally!')
+      toast.success("Privacy settings saved locally!");
     } finally {
-      setSavingPrivacy(false)
+      setSavingPrivacy(false);
     }
-  }
+  };
 
   const handleDeleteAccount = async () => {
-    if (deleteConfirmation !== 'DELETE') {
-      toast.error('Please type DELETE in capital letters to confirm')
-      return
+    if (deleteConfirmation !== "DELETE") {
+      toast.error("Please type DELETE in capital letters to confirm");
+      return;
     }
 
-    setDeleting(true)
+    setDeleting(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) throw new Error('No active session found')
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) throw new Error("No active session found");
 
-      await supabase.from('profiles').delete().eq('id', session.user.id)
-      await supabase.auth.signOut()
+      await supabase.from("profiles").delete().eq("id", session.user.id);
+      await supabase.auth.signOut();
 
-      toast.success('Account deleted successfully')
-      router.push('/portal')
+      toast.success("Account deleted successfully");
+      router.push("/portal");
     } catch (error) {
-      console.error('Error deleting account:', error)
-      toast.error('Failed to delete account. Please contact administrative support.')
+      console.error("Error deleting account:", error);
+      toast.error(
+        "Failed to delete account. Please contact administrative support.",
+      );
     } finally {
-      setDeleting(false)
-      setShowDeleteDialog(false)
+      setDeleting(false);
+      setShowDeleteDialog(false);
     }
-  }
+  };
 
   if (loading) {
     return (
@@ -454,10 +490,12 @@ export default function StudentSettingsPage() {
         <Header onLogout={handleLogout} />
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-10 w-10 animate-spin text-emerald-400" />
-          <p className="text-slate-400 text-sm font-medium">Loading settings & device status...</p>
+          <p className="text-slate-400 text-sm font-medium">
+            Loading settings & device status...
+          </p>
         </div>
       </div>
-    )
+    );
   }
 
   return (
@@ -476,12 +514,11 @@ export default function StudentSettingsPage() {
 
         <div
           className={cn(
-            'flex-1 transition-all duration-300 w-full overflow-x-hidden',
-            sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-72'
+            "flex-1 transition-all duration-300 w-full overflow-x-hidden",
+            sidebarCollapsed ? "lg:ml-20" : "lg:ml-72",
           )}
         >
           <main className="pt-16 lg:pt-20 pb-28 lg:pb-14 px-3.5 sm:px-5 lg:px-8 w-full max-w-5xl mx-auto overflow-x-hidden">
-            
             {/* Top Navigation & Breadcrumbs */}
             <div className="mb-4 sm:mb-6 flex flex-col xs:flex-row xs:items-center justify-between gap-2.5 sm:gap-4">
               <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-400 flex-wrap">
@@ -493,13 +530,15 @@ export default function StudentSettingsPage() {
                   <span>Dashboard</span>
                 </Link>
                 <ChevronRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-slate-600" />
-                <span className="text-slate-200 font-semibold">Settings & Notifications</span>
+                <span className="text-slate-200 font-semibold">
+                  Settings & Notifications
+                </span>
               </div>
 
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => router.push('/student')}
+                onClick={() => router.push("/student")}
                 className="w-full xs:w-auto text-xs sm:text-sm h-8 sm:h-9 border-slate-800 bg-slate-900/80 text-slate-300 hover:bg-slate-800 hover:text-white rounded-xl shadow-sm cursor-pointer"
               >
                 <ArrowLeft className="mr-1.5 h-3.5 w-3.5 text-emerald-400" />
@@ -513,7 +552,11 @@ export default function StudentSettingsPage() {
                 <CardContent className="p-4 sm:p-5 lg:p-6">
                   <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5 text-center sm:text-left">
                     <Avatar className="h-16 w-16 sm:h-20 sm:w-20 ring-4 ring-emerald-500/20 shrink-0 shadow-lg">
-                      <AvatarImage src={profile?.photo_url} alt={profile?.full_name} className="object-cover" />
+                      <AvatarImage
+                        src={profile?.photo_url}
+                        alt={profile?.full_name}
+                        className="object-cover"
+                      />
                       <AvatarFallback className="bg-gradient-to-br from-emerald-600 to-teal-800 text-white font-bold text-xl sm:text-2xl">
                         {getInitials(profile?.full_name)}
                       </AvatarFallback>
@@ -550,16 +593,19 @@ export default function StudentSettingsPage() {
                           className="bg-slate-950/80 text-[11px] sm:text-xs border-slate-800 text-slate-300 py-0.5 px-2.5 rounded-lg font-mono"
                         >
                           <Award className="h-3 w-3 mr-1 text-teal-400" />
-                          {profile?.vin_id || 'Student ID'}
+                          {profile?.vin_id || "Student ID"}
                         </Badge>
 
-                        {pushPermission === 'granted' && isPushSubscribed ? (
+                        {pushPermission === "granted" && isPushSubscribed ? (
                           <Badge className="bg-emerald-600/90 hover:bg-emerald-600 text-white text-[11px] sm:text-xs gap-1 py-0.5 px-2.5 rounded-lg shadow-sm">
                             <BellRing className="h-3 w-3 animate-pulse" />
                             Push Active
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="bg-amber-950/20 border-amber-800/40 text-amber-300 text-[11px] sm:text-xs gap-1 py-0.5 px-2.5 rounded-lg">
+                          <Badge
+                            variant="outline"
+                            className="bg-amber-950/20 border-amber-800/40 text-amber-300 text-[11px] sm:text-xs gap-1 py-0.5 px-2.5 rounded-lg"
+                          >
                             <BellOff className="h-3 w-3" />
                             Push Inactive
                           </Badge>
@@ -591,7 +637,12 @@ export default function StudentSettingsPage() {
                   disabled={refreshingDiagnostics}
                   className="h-7 text-[11px] text-slate-400 hover:text-emerald-400 hover:bg-slate-900 rounded-lg px-2 cursor-pointer"
                 >
-                  <RefreshCw className={cn('h-3 w-3 mr-1', refreshingDiagnostics && 'animate-spin')} />
+                  <RefreshCw
+                    className={cn(
+                      "h-3 w-3 mr-1",
+                      refreshingDiagnostics && "animate-spin",
+                    )}
+                  />
                   Refresh
                 </Button>
               </div>
@@ -599,30 +650,46 @@ export default function StudentSettingsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
                 {/* 1. OS Permission */}
                 <div className="bg-slate-900/90 border border-slate-800/80 p-3.5 rounded-2xl flex items-center gap-3.5 shadow-sm">
-                  <div className={cn(
-                    'p-2.5 rounded-xl shrink-0',
-                    pushPermission === 'granted' ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40' : 'bg-amber-950/60 text-amber-400 border border-amber-800/40'
-                  )}>
+                  <div
+                    className={cn(
+                      "p-2.5 rounded-xl shrink-0",
+                      pushPermission === "granted"
+                        ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/40"
+                        : "bg-amber-950/60 text-amber-400 border border-amber-800/40",
+                    )}
+                  >
                     <Radio className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">Device Permission</p>
-                    <p className="text-sm font-bold text-white capitalize truncate">{pushPermission}</p>
+                    <p className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">
+                      Device Permission
+                    </p>
+                    <p className="text-sm font-bold text-white capitalize truncate">
+                      {pushPermission}
+                    </p>
                   </div>
                 </div>
 
                 {/* 2. Push Subscription Status */}
                 <div className="bg-slate-900/90 border border-slate-800/80 p-3.5 rounded-2xl flex items-center gap-3.5 shadow-sm">
-                  <div className={cn(
-                    'p-2.5 rounded-xl shrink-0',
-                    isPushSubscribed ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40' : 'bg-slate-800/60 text-slate-400 border border-slate-700/40'
-                  )}>
+                  <div
+                    className={cn(
+                      "p-2.5 rounded-xl shrink-0",
+                      isPushSubscribed
+                        ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/40"
+                        : "bg-slate-800/60 text-slate-400 border border-slate-700/40",
+                    )}
+                  >
                     <Smartphone className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">Subscription Status</p>
+                    <p className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">
+                      Subscription Status
+                    </p>
                     <p className="text-sm font-bold text-white truncate">
-                      {isPushSubscribed ? 'Active & Registered' : 'Not Subscribed'}
+                      {isPushSubscribed
+                        ? "Active & Registered"
+                        : "Not Subscribed"}
                     </p>
                   </div>
                 </div>
@@ -633,15 +700,23 @@ export default function StudentSettingsPage() {
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">Registered Endpoints</p>
-                    <p className="text-sm font-bold text-white truncate">{registeredDevicesCount} Active Devices</p>
+                    <p className="text-[11px] text-slate-400 font-medium uppercase tracking-wider">
+                      Registered Endpoints
+                    </p>
+                    <p className="text-sm font-bold text-white truncate">
+                      {registeredDevicesCount} Active Devices
+                    </p>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Settings Tabs - Mobile Responsive Scrollable Bar */}
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4 sm:space-y-6">
+            <Tabs
+              value={activeTab}
+              onValueChange={setActiveTab}
+              className="space-y-4 sm:space-y-6"
+            >
               <div className="overflow-x-auto pb-1 scrollbar-none">
                 <TabsList className="grid grid-cols-4 min-w-[340px] sm:min-w-full bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800/80 shadow-sm h-auto">
                   <TabsTrigger
@@ -678,7 +753,10 @@ export default function StudentSettingsPage() {
               {/* ========================================================= */}
               {/* 1. NOTIFICATIONS TAB */}
               {/* ========================================================= */}
-              <TabsContent value="notifications" className="space-y-4 sm:space-y-6 focus-visible:outline-none">
+              <TabsContent
+                value="notifications"
+                className="space-y-4 sm:space-y-6 focus-visible:outline-none"
+              >
                 <Card className="border border-slate-800/80 shadow-md bg-slate-900/90 rounded-2xl overflow-hidden">
                   <CardHeader className="px-4 sm:px-6 pt-5 pb-3">
                     <CardTitle className="text-base sm:text-lg text-white flex items-center gap-2">
@@ -686,7 +764,8 @@ export default function StudentSettingsPage() {
                       Universal Web Push & Sound Settings
                     </CardTitle>
                     <CardDescription className="text-xs sm:text-sm text-slate-400">
-                      Receive real-time popups with sound on your desktop and mobile device, even when the portal is closed.
+                      Receive real-time popups with sound on your desktop and
+                      mobile device, even when the portal is closed.
                     </CardDescription>
                   </CardHeader>
 
@@ -695,33 +774,45 @@ export default function StudentSettingsPage() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 bg-gradient-to-r from-emerald-950/40 via-emerald-950/20 to-slate-950 border border-emerald-800/40 rounded-2xl shadow-inner">
                       <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <Label htmlFor="master-push" className="font-bold text-sm sm:text-base text-white cursor-pointer">
+                          <Label
+                            htmlFor="master-push"
+                            className="font-bold text-sm sm:text-base text-white cursor-pointer"
+                          >
                             Real-Time Push Notifications
                           </Label>
-                          {pushPermission === 'granted' && isPushSubscribed ? (
+                          {pushPermission === "granted" && isPushSubscribed ? (
                             <Badge className="bg-emerald-600 text-white text-[10px] gap-1 px-2 py-0.5 rounded-md">
                               <CheckCircle2 className="h-3 w-3" /> Subscribed
                             </Badge>
-                          ) : pushPermission === 'denied' ? (
-                            <Badge variant="destructive" className="text-[10px] gap-1 px-2 py-0.5 rounded-md">
-                              <AlertTriangle className="h-3 w-3" /> Permission Blocked
+                          ) : pushPermission === "denied" ? (
+                            <Badge
+                              variant="destructive"
+                              className="text-[10px] gap-1 px-2 py-0.5 rounded-md"
+                            >
+                              <AlertTriangle className="h-3 w-3" /> Permission
+                              Blocked
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="text-[10px] text-amber-400 border-amber-400/40 px-2 py-0.5 rounded-md">
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] text-amber-400 border-amber-400/40 px-2 py-0.5 rounded-md"
+                            >
                               Not Active
                             </Badge>
                           )}
                         </div>
                         <p className="text-xs text-slate-400 leading-relaxed">
-                          {pushPermission === 'granted' && isPushSubscribed
-                            ? 'Your browser endpoint is registered with the notification server. You will receive alerts when teachers post coursework or release report cards.'
-                            : 'Enable this switch to grant system permission and register this device for instant alerts.'}
+                          {pushPermission === "granted" && isPushSubscribed
+                            ? "Your browser endpoint is registered with the notification server. You will receive alerts when teachers post coursework or release report cards."
+                            : "Enable this switch to grant system permission and register this device for instant alerts."}
                         </p>
                       </div>
 
                       <Switch
                         id="master-push"
-                        checked={pushPermission === 'granted' && isPushSubscribed}
+                        checked={
+                          pushPermission === "granted" && isPushSubscribed
+                        }
                         onCheckedChange={handlePushToggle}
                         className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0 scale-110 self-end sm:self-center"
                       />
@@ -735,7 +826,8 @@ export default function StudentSettingsPage() {
                           Live Notification Verifiers
                         </p>
                         <p className="text-xs text-slate-400">
-                          Verify speaker synthesis, background window popups, and app badge counter increments.
+                          Verify speaker synthesis, background window popups,
+                          and app badge counter increments.
                         </p>
                       </div>
 
@@ -756,11 +848,16 @@ export default function StudentSettingsPage() {
                           variant="outline"
                           size="sm"
                           onClick={handleSendTestAlert}
-                          disabled={testCountdown !== null || pushPermission !== 'granted'}
+                          disabled={
+                            testCountdown !== null ||
+                            pushPermission !== "granted"
+                          }
                           className="bg-slate-900 border-emerald-700/60 text-emerald-300 hover:bg-emerald-950/60 text-xs font-semibold h-9 rounded-xl cursor-pointer"
                         >
                           <BellRing className="h-3.5 w-3.5 mr-1.5 text-emerald-400 animate-pulse" />
-                          {testCountdown !== null ? `Firing in ${testCountdown}s...` : 'Send Test Alert (3s)'}
+                          {testCountdown !== null
+                            ? `Firing in ${testCountdown}s...`
+                            : "Send Test Alert (3s)"}
                         </Button>
 
                         {unreadCount > 0 && (
@@ -784,19 +881,26 @@ export default function StudentSettingsPage() {
                       {/* 1. Assignments */}
                       <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl hover:border-slate-700 transition-colors">
                         <div className="space-y-0.5 pr-2">
-                          <Label htmlFor="pref-assignment" className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5">
+                          <Label
+                            htmlFor="pref-assignment"
+                            className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5"
+                          >
                             <BookOpen className="h-4 w-4 text-emerald-400" />
                             Assignment & Homework Deadlines
                           </Label>
                           <p className="text-xs text-slate-400">
-                            Instant popups when teachers assign homework or due dates approach
+                            Instant popups when teachers assign homework or due
+                            dates approach
                           </p>
                         </div>
                         <Switch
                           id="pref-assignment"
                           checked={notificationPrefs.assignment_deadlines}
                           onCheckedChange={(checked) =>
-                            setNotificationPrefs((prev) => ({ ...prev, assignment_deadlines: checked }))
+                            setNotificationPrefs((prev) => ({
+                              ...prev,
+                              assignment_deadlines: checked,
+                            }))
                           }
                           className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                         />
@@ -805,19 +909,26 @@ export default function StudentSettingsPage() {
                       {/* 2. Exams & CBT */}
                       <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl hover:border-slate-700 transition-colors">
                         <div className="space-y-0.5 pr-2">
-                          <Label htmlFor="pref-exam" className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5">
+                          <Label
+                            htmlFor="pref-exam"
+                            className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5"
+                          >
                             <Calendar className="h-4 w-4 text-teal-400" />
                             Exam & CBT Test Schedules
                           </Label>
                           <p className="text-xs text-slate-400">
-                            Timetable updates and CBT test commencement reminders
+                            Timetable updates and CBT test commencement
+                            reminders
                           </p>
                         </div>
                         <Switch
                           id="pref-exam"
                           checked={notificationPrefs.exam_reminders}
                           onCheckedChange={(checked) =>
-                            setNotificationPrefs((prev) => ({ ...prev, exam_reminders: checked }))
+                            setNotificationPrefs((prev) => ({
+                              ...prev,
+                              exam_reminders: checked,
+                            }))
                           }
                           className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                         />
@@ -826,19 +937,26 @@ export default function StudentSettingsPage() {
                       {/* 3. Results */}
                       <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl hover:border-slate-700 transition-colors">
                         <div className="space-y-0.5 pr-2">
-                          <Label htmlFor="pref-results" className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5">
+                          <Label
+                            htmlFor="pref-results"
+                            className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5"
+                          >
                             <Award className="h-4 w-4 text-amber-400" />
                             Report Cards & Graded CBT Results
                           </Label>
                           <p className="text-xs text-slate-400">
-                            Notifies the moment report cards or exam scores are published
+                            Notifies the moment report cards or exam scores are
+                            published
                           </p>
                         </div>
                         <Switch
                           id="pref-results"
                           checked={notificationPrefs.result_notifications}
                           onCheckedChange={(checked) =>
-                            setNotificationPrefs((prev) => ({ ...prev, result_notifications: checked }))
+                            setNotificationPrefs((prev) => ({
+                              ...prev,
+                              result_notifications: checked,
+                            }))
                           }
                           className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                         />
@@ -847,19 +965,26 @@ export default function StudentSettingsPage() {
                       {/* 4. Announcements */}
                       <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl hover:border-slate-700 transition-colors">
                         <div className="space-y-0.5 pr-2">
-                          <Label htmlFor="pref-announcements" className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5">
+                          <Label
+                            htmlFor="pref-announcements"
+                            className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5"
+                          >
                             <Layers className="h-4 w-4 text-sky-400" />
                             School & Class Announcements
                           </Label>
                           <p className="text-xs text-slate-400">
-                            Broadcast alerts from the principal, administrators, or subject teachers
+                            Broadcast alerts from the principal, administrators,
+                            or subject teachers
                           </p>
                         </div>
                         <Switch
                           id="pref-announcements"
                           checked={notificationPrefs.announcement_notifications}
                           onCheckedChange={(checked) =>
-                            setNotificationPrefs((prev) => ({ ...prev, announcement_notifications: checked }))
+                            setNotificationPrefs((prev) => ({
+                              ...prev,
+                              announcement_notifications: checked,
+                            }))
                           }
                           className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                         />
@@ -868,19 +993,26 @@ export default function StudentSettingsPage() {
                       {/* 5. Sound & Vibration */}
                       <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl hover:border-slate-700 transition-colors">
                         <div className="space-y-0.5 pr-2">
-                          <Label htmlFor="pref-sound" className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5">
+                          <Label
+                            htmlFor="pref-sound"
+                            className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5"
+                          >
                             <Volume2 className="h-4 w-4 text-emerald-400" />
                             Notification Audio Chime
                           </Label>
                           <p className="text-xs text-slate-400">
-                            Synthesize two-tone audible sound when new push notifications arrive
+                            Synthesize two-tone audible sound when new push
+                            notifications arrive
                           </p>
                         </div>
                         <Switch
                           id="pref-sound"
                           checked={notificationPrefs.sound_enabled}
                           onCheckedChange={(checked) =>
-                            setNotificationPrefs((prev) => ({ ...prev, sound_enabled: checked }))
+                            setNotificationPrefs((prev) => ({
+                              ...prev,
+                              sound_enabled: checked,
+                            }))
                           }
                           className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                         />
@@ -889,19 +1021,26 @@ export default function StudentSettingsPage() {
                       {/* 6. Email Summaries */}
                       <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl hover:border-slate-700 transition-colors">
                         <div className="space-y-0.5 pr-2">
-                          <Label htmlFor="pref-email" className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5">
+                          <Label
+                            htmlFor="pref-email"
+                            className="font-medium text-sm text-slate-200 cursor-pointer flex items-center gap-1.5"
+                          >
                             <Mail className="h-4 w-4 text-purple-400" />
                             Weekly Email Digest
                           </Label>
                           <p className="text-xs text-slate-400">
-                            Backup summary of grades and assignments delivered to your email
+                            Backup summary of grades and assignments delivered
+                            to your email
                           </p>
                         </div>
                         <Switch
                           id="pref-email"
                           checked={notificationPrefs.email_notifications}
                           onCheckedChange={(checked) =>
-                            setNotificationPrefs((prev) => ({ ...prev, email_notifications: checked }))
+                            setNotificationPrefs((prev) => ({
+                              ...prev,
+                              email_notifications: checked,
+                            }))
                           }
                           className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                         />
@@ -935,7 +1074,10 @@ export default function StudentSettingsPage() {
               {/* ========================================================= */}
               {/* 2. ACCOUNT TAB */}
               {/* ========================================================= */}
-              <TabsContent value="account" className="space-y-4 sm:space-y-6 focus-visible:outline-none">
+              <TabsContent
+                value="account"
+                className="space-y-4 sm:space-y-6 focus-visible:outline-none"
+              >
                 <Card className="border border-slate-800/80 shadow-md bg-slate-900/90 rounded-2xl overflow-hidden">
                   <CardHeader className="px-4 sm:px-6 pt-5 pb-3">
                     <CardTitle className="text-base sm:text-lg text-white flex items-center gap-2">
@@ -943,7 +1085,8 @@ export default function StudentSettingsPage() {
                       Student Account Credentials
                     </CardTitle>
                     <CardDescription className="text-xs sm:text-sm text-slate-400">
-                      Verified school portal identity and authentication settings
+                      Verified school portal identity and authentication
+                      settings
                     </CardDescription>
                   </CardHeader>
 
@@ -955,11 +1098,18 @@ export default function StudentSettingsPage() {
                           <Mail className="h-5 w-5" />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-semibold text-sm text-slate-200">Email Address</p>
-                          <p className="text-xs sm:text-sm text-slate-400 break-all font-mono">{profile?.email}</p>
+                          <p className="font-semibold text-sm text-slate-200">
+                            Email Address
+                          </p>
+                          <p className="text-xs sm:text-sm text-slate-400 break-all font-mono">
+                            {profile?.email}
+                          </p>
                         </div>
                       </div>
-                      <Badge variant="outline" className="gap-1 text-xs w-fit border-emerald-800/50 bg-emerald-950/20 text-emerald-300 self-start sm:self-center px-2.5 py-1 rounded-lg">
+                      <Badge
+                        variant="outline"
+                        className="gap-1 text-xs w-fit border-emerald-800/50 bg-emerald-950/20 text-emerald-300 self-start sm:self-center px-2.5 py-1 rounded-lg"
+                      >
                         <CheckCircle className="h-3.5 w-3.5 text-emerald-400" />
                         Verified Student
                       </Badge>
@@ -972,12 +1122,19 @@ export default function StudentSettingsPage() {
                           <Award className="h-5 w-5" />
                         </div>
                         <div className="min-w-0">
-                          <p className="font-semibold text-sm text-slate-200">VIN Number / Student ID</p>
-                          <p className="text-xs sm:text-sm text-slate-400 font-mono">{profile?.vin_id || 'Assigned by Portal Admin'}</p>
+                          <p className="font-semibold text-sm text-slate-200">
+                            VIN Number / Student ID
+                          </p>
+                          <p className="text-xs sm:text-sm text-slate-400 font-mono">
+                            {profile?.vin_id || "Assigned by Portal Admin"}
+                          </p>
                         </div>
                       </div>
-                      <Badge variant="outline" className="text-xs w-fit border-slate-800 bg-slate-950 text-slate-300 self-start sm:self-center px-2.5 py-1 rounded-lg">
-                        {profile?.department || 'Department'}
+                      <Badge
+                        variant="outline"
+                        className="text-xs w-fit border-slate-800 bg-slate-950 text-slate-300 self-start sm:self-center px-2.5 py-1 rounded-lg"
+                      >
+                        {profile?.department || "Department"}
                       </Badge>
                     </div>
 
@@ -988,11 +1145,20 @@ export default function StudentSettingsPage() {
                           <Smartphone className="h-5 w-5" />
                         </div>
                         <div>
-                          <p className="font-semibold text-sm text-slate-200">Two-Factor Authentication (2FA)</p>
-                          <p className="text-xs text-slate-400">Additional security verification for portal login</p>
+                          <p className="font-semibold text-sm text-slate-200">
+                            Two-Factor Authentication (2FA)
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            Additional security verification for portal login
+                          </p>
                         </div>
                       </div>
-                      <Button variant="outline" size="sm" disabled className="shrink-0 text-xs border-slate-800 text-slate-500 rounded-xl h-8">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled
+                        className="shrink-0 text-xs border-slate-800 text-slate-500 rounded-xl h-8"
+                      >
                         Managed by Admin
                       </Button>
                     </div>
@@ -1013,8 +1179,13 @@ export default function StudentSettingsPage() {
                   <CardContent className="px-4 sm:px-6 pb-6">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-red-950/10 border border-red-900/30 rounded-2xl">
                       <div>
-                        <p className="font-semibold text-sm text-slate-200">Delete Account Profile</p>
-                        <p className="text-xs text-slate-400">Permanently remove your local portal session and records</p>
+                        <p className="font-semibold text-sm text-slate-200">
+                          Delete Account Profile
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          Permanently remove your local portal session and
+                          records
+                        </p>
                       </div>
                       <Button
                         variant="outline"
@@ -1033,7 +1204,10 @@ export default function StudentSettingsPage() {
               {/* ========================================================= */}
               {/* 3. APPEARANCE TAB */}
               {/* ========================================================= */}
-              <TabsContent value="appearance" className="space-y-4 sm:space-y-6 focus-visible:outline-none">
+              <TabsContent
+                value="appearance"
+                className="space-y-4 sm:space-y-6 focus-visible:outline-none"
+              >
                 <Card className="border border-slate-800/80 shadow-md bg-slate-900/90 rounded-2xl overflow-hidden">
                   <CardHeader className="px-4 sm:px-6 pt-5 pb-3">
                     <CardTitle className="text-base sm:text-lg text-white flex items-center gap-2">
@@ -1041,26 +1215,38 @@ export default function StudentSettingsPage() {
                       Display & Accessibility Settings
                     </CardTitle>
                     <CardDescription className="text-xs sm:text-sm text-slate-400">
-                      Customize font scale, animations, and high contrast styling
+                      Customize font scale, animations, and high contrast
+                      styling
                     </CardDescription>
                   </CardHeader>
 
                   <CardContent className="space-y-4 px-4 sm:px-6 pb-6">
                     <div>
-                      <Label className="mb-2 block text-sm font-semibold text-slate-200">Base Font Scale</Label>
+                      <Label className="mb-2 block text-sm font-semibold text-slate-200">
+                        Base Font Scale
+                      </Label>
                       <Select
                         value={appearance.font_size}
-                        onValueChange={(value: 'small' | 'medium' | 'large') =>
-                          setAppearance((prev) => ({ ...prev, font_size: value }))
+                        onValueChange={(value: "small" | "medium" | "large") =>
+                          setAppearance((prev) => ({
+                            ...prev,
+                            font_size: value,
+                          }))
                         }
                       >
                         <SelectTrigger className="text-sm h-11 bg-slate-950 border-slate-800 text-white rounded-xl">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="bg-slate-900 border-slate-800 text-white rounded-xl">
-                          <SelectItem value="small">Small (14px) — Compact</SelectItem>
-                          <SelectItem value="medium">Medium (16px) — Standard Default</SelectItem>
-                          <SelectItem value="large">Large (18px) — Enhanced Readability</SelectItem>
+                          <SelectItem value="small">
+                            Small (14px) — Compact
+                          </SelectItem>
+                          <SelectItem value="medium">
+                            Medium (16px) — Standard Default
+                          </SelectItem>
+                          <SelectItem value="large">
+                            Large (18px) — Enhanced Readability
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -1070,16 +1256,24 @@ export default function StudentSettingsPage() {
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl">
                         <div className="space-y-0.5 pr-2">
-                          <Label htmlFor="app-motion" className="font-medium text-sm text-slate-200 cursor-pointer">
+                          <Label
+                            htmlFor="app-motion"
+                            className="font-medium text-sm text-slate-200 cursor-pointer"
+                          >
                             Reduced Motion
                           </Label>
-                          <p className="text-xs text-slate-400">Minimize animations and transition effects</p>
+                          <p className="text-xs text-slate-400">
+                            Minimize animations and transition effects
+                          </p>
                         </div>
                         <Switch
                           id="app-motion"
                           checked={appearance.reduced_motion}
                           onCheckedChange={(checked) =>
-                            setAppearance((prev) => ({ ...prev, reduced_motion: checked }))
+                            setAppearance((prev) => ({
+                              ...prev,
+                              reduced_motion: checked,
+                            }))
                           }
                           className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                         />
@@ -1087,16 +1281,25 @@ export default function StudentSettingsPage() {
 
                       <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl">
                         <div className="space-y-0.5 pr-2">
-                          <Label htmlFor="app-contrast" className="font-medium text-sm text-slate-200 cursor-pointer">
+                          <Label
+                            htmlFor="app-contrast"
+                            className="font-medium text-sm text-slate-200 cursor-pointer"
+                          >
                             High Contrast Mode
                           </Label>
-                          <p className="text-xs text-slate-400">Enhance borders and card luminance for outdoor viewing</p>
+                          <p className="text-xs text-slate-400">
+                            Enhance borders and card luminance for outdoor
+                            viewing
+                          </p>
                         </div>
                         <Switch
                           id="app-contrast"
                           checked={appearance.high_contrast}
                           onCheckedChange={(checked) =>
-                            setAppearance((prev) => ({ ...prev, high_contrast: checked }))
+                            setAppearance((prev) => ({
+                              ...prev,
+                              high_contrast: checked,
+                            }))
                           }
                           className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                         />
@@ -1121,7 +1324,10 @@ export default function StudentSettingsPage() {
               {/* ========================================================= */}
               {/* 4. PRIVACY TAB */}
               {/* ========================================================= */}
-              <TabsContent value="privacy" className="space-y-4 sm:space-y-6 focus-visible:outline-none">
+              <TabsContent
+                value="privacy"
+                className="space-y-4 sm:space-y-6 focus-visible:outline-none"
+              >
                 <Card className="border border-slate-800/80 shadow-md bg-slate-900/90 rounded-2xl overflow-hidden">
                   <CardHeader className="px-4 sm:px-6 pt-5 pb-3">
                     <CardTitle className="text-base sm:text-lg text-white flex items-center gap-2">
@@ -1129,52 +1335,85 @@ export default function StudentSettingsPage() {
                       Student Privacy Controls
                     </CardTitle>
                     <CardDescription className="text-xs sm:text-sm text-slate-400">
-                      Manage your profile presence and visibility in class directories
+                      Manage your profile presence and visibility in class
+                      directories
                     </CardDescription>
                   </CardHeader>
 
                   <CardContent className="space-y-2.5 px-4 sm:px-6 pb-6">
                     <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl">
                       <div className="space-y-0.5 pr-2">
-                        <Label htmlFor="priv-online" className="font-medium text-sm text-slate-200 cursor-pointer">
+                        <Label
+                          htmlFor="priv-online"
+                          className="font-medium text-sm text-slate-200 cursor-pointer"
+                        >
                           Online Presence Indicator
                         </Label>
-                        <p className="text-xs text-slate-400">Display active status when you are online in the portal</p>
+                        <p className="text-xs text-slate-400">
+                          Display active status when you are online in the
+                          portal
+                        </p>
                       </div>
                       <Switch
                         id="priv-online"
                         checked={privacy.show_online_status}
-                        onCheckedChange={(checked) => setPrivacy((prev) => ({ ...prev, show_online_status: checked }))}
+                        onCheckedChange={(checked) =>
+                          setPrivacy((prev) => ({
+                            ...prev,
+                            show_online_status: checked,
+                          }))
+                        }
                         className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                       />
                     </div>
 
                     <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl">
                       <div className="space-y-0.5 pr-2">
-                        <Label htmlFor="priv-profile" className="font-medium text-sm text-slate-200 cursor-pointer">
+                        <Label
+                          htmlFor="priv-profile"
+                          className="font-medium text-sm text-slate-200 cursor-pointer"
+                        >
                           Class Directory Listing
                         </Label>
-                        <p className="text-xs text-slate-400">Show your name and photo to your class peers</p>
+                        <p className="text-xs text-slate-400">
+                          Show your name and photo to your class peers
+                        </p>
                       </div>
                       <Switch
                         id="priv-profile"
                         checked={privacy.show_profile_to_classmates}
-                        onCheckedChange={(checked) => setPrivacy((prev) => ({ ...prev, show_profile_to_classmates: checked }))}
+                        onCheckedChange={(checked) =>
+                          setPrivacy((prev) => ({
+                            ...prev,
+                            show_profile_to_classmates: checked,
+                          }))
+                        }
                         className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                       />
                     </div>
 
                     <div className="flex items-center justify-between p-3.5 bg-slate-950/50 border border-slate-800/70 rounded-2xl">
                       <div className="space-y-0.5 pr-2">
-                        <Label htmlFor="priv-messages" className="font-medium text-sm text-slate-200 cursor-pointer">
+                        <Label
+                          htmlFor="priv-messages"
+                          className="font-medium text-sm text-slate-200 cursor-pointer"
+                        >
                           Peer Study Messages
                         </Label>
-                        <p className="text-xs text-slate-400">Permit fellow students to send study group chat requests</p>
+                        <p className="text-xs text-slate-400">
+                          Permit fellow students to send study group chat
+                          requests
+                        </p>
                       </div>
                       <Switch
                         id="priv-messages"
                         checked={privacy.allow_messages}
-                        onCheckedChange={(checked) => setPrivacy((prev) => ({ ...prev, allow_messages: checked }))}
+                        onCheckedChange={(checked) =>
+                          setPrivacy((prev) => ({
+                            ...prev,
+                            allow_messages: checked,
+                          }))
+                        }
                         className="data-[state=checked]:bg-emerald-600 cursor-pointer shrink-0"
                       />
                     </div>
@@ -1207,13 +1446,18 @@ export default function StudentSettingsPage() {
               Delete Account Confirmation
             </AlertDialogTitle>
             <AlertDialogDescription className="text-xs sm:text-sm text-slate-400">
-              This action cannot be undone. This will permanently remove your student profile and unlink your local push notification tokens.
+              This action cannot be undone. This will permanently remove your
+              student profile and unlink your local push notification tokens.
             </AlertDialogDescription>
           </AlertDialogHeader>
 
           <div className="py-3 sm:py-4">
             <p className="text-xs sm:text-sm font-medium mb-2 text-slate-300">
-              Type <span className="font-mono bg-slate-800 px-2 py-1 rounded text-white font-bold">DELETE</span> to confirm:
+              Type{" "}
+              <span className="font-mono bg-slate-800 px-2 py-1 rounded text-white font-bold">
+                DELETE
+              </span>{" "}
+              to confirm:
             </p>
             <Input
               value={deleteConfirmation}
@@ -1229,15 +1473,20 @@ export default function StudentSettingsPage() {
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteAccount}
-              disabled={deleting || deleteConfirmation !== 'DELETE'}
+              disabled={deleting || deleteConfirmation !== "DELETE"}
               className="bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm h-10 font-bold rounded-xl cursor-pointer"
             >
-              {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
+              {deleting && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+              )}
               Delete Account
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  )
+  );
+}
+function clearAppBadge() {
+  throw new Error("Function not implemented.");
 }
