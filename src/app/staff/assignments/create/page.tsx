@@ -56,39 +56,109 @@ const DEFAULT_CLASSES = [
 const DEFAULT_SUBJECTS = [
   // General / Core
   'Mathematics', 'English Language', 'Civic Education', 'Computer Studies', 'Data Processing', 'Economics',
+
+  // Junior Secondary (JSS) Specific
+  'Basic Science', 'Basic Technology', 'Business Studies', 'Social Studies',
+  'Home Economics', 'Agricultural Science', 'Physical and Health Education',
+  'Creative Arts', 'French', 'Yoruba', 'Igbo', 'Hausa',
+  'Christian Religious Studies', 'Islamic Religious Studies',
+  'National Values Education', 'Pre-Vocational Studies',
+  'Cultural and Creative Arts', 'Religious and National Values',
+  'Computer Studies/ICT', 'Handwriting',
+
+  // National Values Education (separated components)
+  'Social Studies (NVE)', 'Civic Education (NVE)', 'Security Education',
+  'Religious Studies (NVE)', 'National Values',
+
+  // Pre-Vocational Studies (separated components)
+  'Agricultural Science (Pre-Voc)', 'Home Economics (Pre-Voc)',
+  'Business Studies (Pre-Voc)', 'Basic Technology (Pre-Voc)',
+  'Entrepreneurship', 'Technical Drawing (Pre-Voc)',
+
   // Science
-  'Physics', 'Chemistry', 'Biology', 'Further Mathematics', 'Agricultural Science', 'Technical Drawing',
+  'Physics', 'Chemistry', 'Biology', 'Further Mathematics', 'Technical Drawing',
+
   // Commercial
   'Commerce', 'Financial Accounting', 'Book Keeping', 'Store Management', 'Office Practice',
+
   // Arts / Humanities
-  'Literature in English', 'Government', 'Christian Religious Studies', 'Islamic Religious Studies', 'History', 'Visual Arts'
+  'Literature in English', 'Government', 'History', 'Visual Arts',
+  'Music', 'Christian Religious Studies (CRS)', 'Security Education',
+
+  // Additional JSS Creative & Religious
+  'Music (JSS)', 'History (JSS)', 'CRS (JSS)', 'Security Education (JSS)',
 ]
 
 // Subject to Department heuristic mapping
 const SUBJECT_DEPARTMENT_MAP: Record<string, 'Science' | 'Commercial' | 'Art' | 'General'> = {
+  // Science
   'Physics': 'Science',
   'Chemistry': 'Science',
   'Biology': 'Science',
   'Further Mathematics': 'Science',
   'Agricultural Science': 'Science',
   'Technical Drawing': 'Science',
+  'Basic Science': 'Science',
+  'Basic Technology': 'Science',
+
+  // Commercial
   'Commerce': 'Commercial',
   'Financial Accounting': 'Commercial',
   'Book Keeping': 'Commercial',
   'Store Management': 'Commercial',
   'Office Practice': 'Commercial',
+  'Business Studies': 'Commercial',
+
+  // Arts / Humanities
   'Literature in English': 'Art',
   'Government': 'Art',
   'Christian Religious Studies': 'Art',
   'Islamic Religious Studies': 'Art',
   'History': 'Art',
   'Visual Arts': 'Art',
+  'Creative Arts': 'Art',
+  'Cultural and Creative Arts': 'Art',
+  'French': 'Art',
+  'Yoruba': 'Art',
+  'Igbo': 'Art',
+  'Hausa': 'Art',
+  'Music': 'Art',
+  'Christian Religious Studies (CRS)': 'Art',
+  'Music (JSS)': 'Art',
+  'History (JSS)': 'Art',
+  'CRS (JSS)': 'Art',
+
+  // General
   'Mathematics': 'General',
   'English Language': 'General',
   'Civic Education': 'General',
   'Economics': 'General',
   'Computer Studies': 'General',
   'Data Processing': 'General',
+  'Social Studies': 'General',
+  'Home Economics': 'General',
+  'Physical and Health Education': 'General',
+  'National Values Education': 'General',
+  'Pre-Vocational Studies': 'General',
+  'Religious and National Values': 'General',
+  'Computer Studies/ICT': 'General',
+  'Handwriting': 'General',
+
+  // National Values Education components
+  'Social Studies (NVE)': 'General',
+  'Civic Education (NVE)': 'General',
+  'Security Education': 'General',
+  'Religious Studies (NVE)': 'General',
+  'National Values': 'General',
+  'Security Education (JSS)': 'General',
+
+  // Pre-Vocational Studies components
+  'Agricultural Science (Pre-Voc)': 'Science',
+  'Home Economics (Pre-Voc)': 'General',
+  'Business Studies (Pre-Voc)': 'Commercial',
+  'Basic Technology (Pre-Voc)': 'Science',
+  'Entrepreneurship': 'Commercial',
+  'Technical Drawing (Pre-Voc)': 'Science',
 }
 
 const DEPARTMENTS = [
