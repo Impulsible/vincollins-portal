@@ -167,7 +167,7 @@ export default function StudentReportCardPage() {
     pageStyle: `
       @page {
         size: A4 portrait;
-        margin: 5mm !important;
+        margin: 4mm !important;
       }
       @media print {
         * {
@@ -181,13 +181,14 @@ export default function StudentReportCardPage() {
           padding: 0 !important;
           color: #0f172a !important;
           font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+          overflow: visible !important;
         }
         .no-print { display: none !important; }
         .print-card-outer {
           page-break-inside: avoid !important;
           break-inside: avoid !important;
           width: 100% !important;
-          max-width: 200mm !important;
+          max-width: 202mm !important;
           background: #fdfbf7 !important;
           border: 2.5px solid #0f2444 !important;
           padding: 2mm !important;
@@ -198,7 +199,7 @@ export default function StudentReportCardPage() {
         .print-card-inner {
           border: 1.2px solid #b45309 !important;
           background: #ffffff !important;
-          padding: ${isDense ? '3.5mm !important' : '4.5mm !important'};
+          padding: ${isDense ? '3mm !important' : '4mm !important'};
           box-sizing: border-box !important;
         }
         table {
@@ -266,7 +267,7 @@ export default function StudentReportCardPage() {
     }[grade] || 'Pass')
 
   const getSubjectGradeBadge = (grade: string): string => {
-    const base = 'text-white font-bold px-1.5 py-0.5 rounded text-[9px] print:text-[8px] inline-block shadow-xs'
+    const base = 'text-white font-bold px-1 sm:px-1.5 py-0.2 rounded text-[7.5px] xs:text-[8.5px] sm:text-[9px] print:text-[8px] inline-block shadow-xs leading-tight'
     switch (grade) {
       case 'A1': return `bg-emerald-600 ${base}`
       case 'B2': case 'B3': return `bg-blue-600 ${base}`
@@ -607,15 +608,15 @@ export default function StudentReportCardPage() {
     <div>
       <div className={cn(
         "bg-blue-800 text-white font-bold rounded-t-sm uppercase tracking-wide",
-        isDense ? "text-[8.5px] print:text-[8px] px-2 py-0.5" : "text-[9.5px] px-2.5 py-1"
+        isDense ? "text-[8px] sm:text-[8.5px] print:text-[8px] px-2 py-0.5" : "text-[8.5px] sm:text-[9.5px] px-2 py-1"
       )}>
         Grade System Scale
       </div>
       <div className={cn(
         "border border-blue-900/40 rounded-b-sm bg-white dark:bg-slate-900",
-        isDense ? "p-1.5 print:p-1.5" : "p-2 sm:p-2.5"
+        isDense ? "p-1.5 print:p-1.5" : "p-1.5 sm:p-2"
       )}>
-        <div className="grid grid-cols-3 gap-1.5 text-[8.5px] print:text-[8px]">
+        <div className="grid grid-cols-3 gap-1 text-[7.5px] xs:text-[8px] sm:text-[8.5px] print:text-[8px]">
           {waecGradeScale.map((g) => (
             <div key={g.grade} className="flex items-center gap-1">
               <span className={getSubjectGradeBadge(g.grade)}>{g.grade}</span>
@@ -623,10 +624,10 @@ export default function StudentReportCardPage() {
             </div>
           ))}
         </div>
-        <div className="mt-1.5 pt-1.5 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 gap-1 text-[8px] print:text-[7.5px]">
+        <div className="mt-1 pt-1 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 gap-1 text-[7px] xs:text-[7.5px] sm:text-[8px] print:text-[7.5px]">
           {gradeScale.map((g) => (
             <div key={g.grade} className="flex items-center gap-1">
-              <span className={cn('px-1.5 py-0.2 rounded font-bold text-[8px] print:text-[7.5px]', getOverallGradeDirect(g.min_score).color)}>
+              <span className={cn('px-1 py-0.2 rounded font-bold text-[7px] xs:text-[7.5px] print:text-[7.5px]', getOverallGradeDirect(g.min_score).color)}>
                 {g.grade}
               </span>
               <span className="text-slate-700 dark:text-slate-300 font-medium">{g.min_score}-{g.max_score}</span>
@@ -640,29 +641,30 @@ export default function StudentReportCardPage() {
   return (
     <div className="
       w-full max-w-5xl mx-auto
-      px-2 sm:px-4 md:px-6
-      py-3 sm:py-5
-      pb-24 sm:pb-8
-      space-y-4
+      px-1.5 sm:px-4 md:px-6
+      py-2.5 sm:py-5
+      pb-32 sm:pb-12
+      space-y-3.5
       print:p-0 print:max-w-none print:space-y-0
       bg-slate-50 dark:bg-slate-950 min-h-screen transition-colors duration-300
+      overflow-x-hidden min-w-0
     ">
 
       {/* ══ TOP CONTROLS BAR ═════════════════════════════════════════════════ */}
       <div className="
         no-print
         bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm
-        p-3 sm:p-4
-        space-y-3
+        p-2.5 sm:p-4
+        space-y-2.5
       ">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <h1 className="text-base sm:text-lg md:text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+          <div className="min-w-0">
+            <h1 className="text-sm xs:text-base sm:text-lg md:text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 truncate">
               <span>📄</span>
               <span>My Report Card</span>
             </h1>
-            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Official Academic Performance Portal &bull; {isDense ? `Junior Secondary Sheet (${subjects.length} Subjects)` : `Senior Secondary Sheet (${subjects.length} Subjects)`}
+            <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              Official Portal &bull; {isDense ? `Junior Secondary (${subjects.length} Subjects)` : `Senior Secondary (${subjects.length} Subjects)`}
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -670,26 +672,26 @@ export default function StudentReportCardPage() {
               variant="outline"
               size="sm"
               onClick={() => router.push('/student/dashboard')}
-              className="h-8 text-xs px-2.5 sm:px-3 gap-1 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="h-7 sm:h-8 text-xs px-2 sm:px-3 gap-1 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
+              <LayoutDashboard className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
               <span className="hidden sm:inline">Dashboard</span>
             </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => router.back()}
-              className="h-8 text-xs px-2.5 sm:px-3 gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="h-7 sm:h-8 text-xs px-2 sm:px-3 gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+              <ArrowLeft className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
               <span className="hidden sm:inline">Back</span>
             </Button>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <div className="grid grid-cols-2 sm:flex sm:items-end gap-2">
-            <div className="space-y-0.5 min-w-[120px] max-w-full sm:max-w-[160px]">
+            <div className="space-y-0.5 min-w-[110px] max-w-full sm:max-w-[160px]">
               <label className="text-[10px] sm:text-xs font-semibold text-slate-600 dark:text-slate-400 block">Term</label>
               <Select value={selectedTerm} onValueChange={setSelectedTerm}>
                 <SelectTrigger className="h-8 sm:h-9 text-xs sm:text-sm w-full bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
@@ -705,7 +707,7 @@ export default function StudentReportCardPage() {
               </Select>
             </div>
 
-            <div className="space-y-0.5 min-w-[100px] max-w-full sm:max-w-[140px]">
+            <div className="space-y-0.5 min-w-[90px] max-w-full sm:max-w-[140px]">
               <label className="text-[10px] sm:text-xs font-semibold text-slate-600 dark:text-slate-400 block">Session</label>
               <Select value={selectedYear} onValueChange={setSelectedYear}>
                 <SelectTrigger className="h-8 sm:h-9 text-xs sm:text-sm w-full bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
@@ -734,10 +736,10 @@ export default function StudentReportCardPage() {
           </div>
 
           {hasReport && (
-            <div className="flex items-center gap-2 pt-1 sm:pt-0">
+            <div className="flex items-center gap-1.5 pt-1 sm:pt-0">
               <Button
                 onClick={handlePrint}
-                className="flex-1 sm:flex-initial h-8 sm:h-9 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm px-3 sm:px-4 gap-1.5 shadow-sm font-semibold"
+                className="flex-1 sm:flex-initial h-8 sm:h-9 bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-sm px-2.5 sm:px-4 gap-1 shadow-sm font-semibold"
               >
                 <Printer className="h-3.5 w-3.5 shrink-0" />
                 <span>Print Single-Page A4</span>
@@ -745,7 +747,7 @@ export default function StudentReportCardPage() {
               <Button
                 variant="outline"
                 onClick={handlePrint}
-                className="flex-1 sm:flex-initial h-8 sm:h-9 text-xs sm:text-sm px-3 gap-1.5 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
+                className="flex-1 sm:flex-initial h-8 sm:h-9 text-[11px] sm:text-sm px-2.5 gap-1 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" />
                 <span>Download PDF</span>
@@ -786,15 +788,16 @@ export default function StudentReportCardPage() {
         </div>
       )}
 
-      {/* ══ REPORT CARD DOCUMENT (PERFECT SINGLE-PAGE A4) ════════════════════ */}
+      {/* ══ REPORT CARD DOCUMENT (MOBILE-FIRST RESPONSIVE + STRICT A4 PRINT) ═ */}
       {hasReport && (
         <div
           ref={printRef}
           className="
             print-card-outer
+            w-full max-w-full min-w-0 box-border
             bg-[#fdfbf7] dark:bg-slate-900
-            border-[3px] sm:border-[4px] border-[#0f2444] dark:border-blue-950
-            p-2 sm:p-3
+            border-2 sm:border-[3px] border-[#0f2444] dark:border-blue-900
+            p-1 sm:p-2.5
             rounded-sm sm:rounded-md
             shadow-md
             transition-colors duration-200
@@ -803,28 +806,25 @@ export default function StudentReportCardPage() {
         >
           {/* Inner Certificate Border Container */}
           <div className={cn(
-            "print-card-inner border-[1.5px] border-[#b45309] bg-white dark:bg-slate-900 relative",
-            isDense ? "p-3 sm:p-4 print:p-2.5" : "p-4 sm:p-5 print:p-3.5"
+            "print-card-inner border border-[#b45309] bg-white dark:bg-slate-900 relative w-full box-border",
+            isDense ? "p-1.5 sm:p-3 print:p-2.5" : "p-2 sm:p-4 print:p-3.5"
           )}>
 
             {/* Decorative Gold Corner Brackets */}
-            <div className="absolute top-1 left-1 sm:top-1.5 sm:left-1.5 w-3.5 h-3.5 sm:w-4 sm:h-4 border-t-2 border-l-2 border-[#b45309] pointer-events-none" />
-            <div className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-3.5 h-3.5 sm:w-4 sm:h-4 border-t-2 border-r-2 border-[#b45309] pointer-events-none" />
-            <div className="absolute bottom-1 left-1 sm:bottom-1.5 sm:left-1.5 w-3.5 h-3.5 sm:w-4 sm:h-4 border-b-2 border-l-2 border-[#b45309] pointer-events-none" />
-            <div className="absolute bottom-1 right-1 sm:bottom-1.5 sm:right-1.5 w-3.5 h-3.5 sm:w-4 sm:h-4 border-b-2 border-r-2 border-[#b45309] pointer-events-none" />
+            <div className="absolute top-1 left-1 w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 border-t-2 border-l-2 border-[#b45309] pointer-events-none" />
+            <div className="absolute top-1 right-1 w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 border-t-2 border-r-2 border-[#b45309] pointer-events-none" />
+            <div className="absolute bottom-1 left-1 w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 border-b-2 border-l-2 border-[#b45309] pointer-events-none" />
+            <div className="absolute bottom-1 right-1 w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 border-b-2 border-r-2 border-[#b45309] pointer-events-none" />
 
-            {/* ── SCHOOL HEADER ── */}
+            {/* ── SCHOOL HEADER (LOCKED RESPONSIVE MOBILE SIZING) ── */}
             <div className={cn(
               "border-b-2 border-[#0f2444] dark:border-blue-800",
-              isDense ? "pb-2 mb-2 print:pb-1.5 print:mb-1.5" : "pb-3 mb-3 print:pb-2 print:mb-2"
+              isDense ? "pb-1.5 mb-1.5 print:pb-1.5 print:mb-1.5" : "pb-2 mb-2 sm:pb-3 sm:mb-3"
             )}>
-              <div className="flex flex-row items-center sm:items-start gap-2.5 sm:gap-4">
+              <div className="flex flex-row items-center justify-between gap-1.5 sm:gap-3.5">
 
-                {/* School Logo */}
-                <div className={cn(
-                  "shrink-0 flex items-center justify-center border-2 border-blue-900 dark:border-blue-700 rounded bg-blue-50/50 dark:bg-blue-950/30 p-1 print:border-blue-900 print:bg-blue-50/30",
-                  isDense ? "w-13 h-13 sm:w-16 sm:h-16 print:w-13 print:h-13" : "w-15 h-15 sm:w-20 sm:h-20"
-                )}>
+                {/* School Logo Frame (Fixed Dimensions Prevent Mobile Blown-Up Bug) */}
+                <div className="shrink-0 w-11 h-11 sm:w-16 sm:h-16 print:w-12 print:h-12 border-2 border-blue-900 dark:border-blue-700 rounded bg-blue-50/50 dark:bg-blue-950/30 p-0.5 sm:p-1 flex items-center justify-center overflow-hidden">
                   {school.logo_url ? (
                     <img
                       src={school.logo_url}
@@ -832,56 +832,41 @@ export default function StudentReportCardPage() {
                       className="w-full h-full object-contain"
                     />
                   ) : (
-                    <School className="h-7 w-7 sm:h-9 sm:w-9 text-blue-900 dark:text-blue-400" />
+                    <School className="h-6 w-6 sm:h-8 sm:w-8 text-blue-900 dark:text-blue-400" />
                   )}
                 </div>
 
-                {/* School Title & Report Headline */}
-                <div className="flex-1 text-center min-w-0">
-                  <h1 className={cn(
-                    "font-extrabold uppercase text-[#0f2444] dark:text-blue-400 tracking-wide leading-tight",
-                    isDense ? "text-sm sm:text-lg md:text-xl print:text-base" : "text-base sm:text-xl md:text-2xl"
-                  )}>
+                {/* School Title & Report Headline (Center Auto-Fit) */}
+                <div className="flex-1 text-center min-w-0 px-0.5">
+                  <h1 className="font-extrabold uppercase text-[#0f2444] dark:text-blue-300 tracking-tight sm:tracking-wide text-[11px] xs:text-[13px] sm:text-lg md:text-xl print:text-base leading-tight truncate">
                     {school.name}
                   </h1>
-                  <p className="text-[9.5px] sm:text-[11px] print:text-[9px] text-slate-700 dark:text-slate-300 mt-0.5 leading-tight px-0.5 line-clamp-1 font-medium">
+                  <p className="text-[7.5px] xs:text-[8.5px] sm:text-[10px] print:text-[8.5px] text-slate-700 dark:text-slate-300 leading-tight line-clamp-1 font-medium mt-0.5">
                     {school.address}
                   </p>
 
-                  <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0 mt-0.5 text-[9px] sm:text-[10px] print:text-[8.5px]">
-                    <span className="text-slate-600 dark:text-slate-400 flex items-center gap-0.5">
-                      <Mail className="h-2.5 w-2.5 shrink-0 hidden xs:inline" />
-                      <span className="truncate max-w-[160px] sm:max-w-none">{school.email}</span>
-                    </span>
-                    <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
-                    <span className="text-slate-600 dark:text-slate-400 flex items-center gap-0.5">
-                      <Phone className="h-2.5 w-2.5 shrink-0 hidden xs:inline" />
-                      <span>{school.phone}</span>
-                    </span>
+                  <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0 text-[7px] xs:text-[8px] sm:text-[9.5px] print:text-[8px] text-slate-600 dark:text-slate-400">
+                    <span className="truncate max-w-[120px] xs:max-w-none">{school.email}</span>
+                    <span className="hidden xs:inline">•</span>
+                    <span>{school.phone}</span>
                   </div>
 
-                  <p className="text-[9px] sm:text-[10px] print:text-[8.5px] italic text-amber-700 dark:text-amber-500 font-semibold mt-0.5">
+                  <p className="text-[7px] xs:text-[8px] sm:text-[9.5px] print:text-[8px] italic text-amber-700 dark:text-amber-500 font-semibold truncate">
                     "{school.motto}"
                   </p>
 
-                  <div className={cn(
-                    "border-t border-slate-200 dark:border-blue-900/50 print:border-slate-200",
-                    isDense ? "mt-1 pt-1 print:mt-1 print:pt-0.5" : "mt-1.5 pt-1.5"
-                  )}>
-                    <h2 className="font-extrabold text-[10.5px] sm:text-sm text-[#0f2444] dark:text-blue-300 tracking-wide uppercase leading-tight print:text-[11px]">
+                  <div className="border-t border-slate-200 dark:border-blue-900/50 mt-0.5 pt-0.5">
+                    <h2 className="font-extrabold text-[8.5px] xs:text-[10px] sm:text-xs text-[#0f2444] dark:text-blue-300 tracking-wider uppercase leading-tight print:text-[10.5px]">
                       Academic Performance Report
                     </h2>
-                    <p className="text-[9px] sm:text-[10px] print:text-[8.5px] font-bold text-slate-700 dark:text-slate-300">
-                      Academic Session: {selectedYear} &bull; {termLabel}
+                    <p className="text-[7.5px] xs:text-[8.5px] sm:text-[9.5px] print:text-[8px] font-bold text-slate-700 dark:text-slate-300">
+                      {selectedYear} &bull; {termLabel}
                     </p>
                   </div>
                 </div>
 
-                {/* Student Passport Photo */}
-                <div className={cn(
-                  "shrink-0 relative border-2 border-amber-600/90 rounded overflow-hidden bg-slate-100 dark:bg-slate-800 shadow-xs print:border-amber-600 print:bg-slate-100",
-                  isDense ? "w-13 h-17 sm:w-16 sm:h-20 print:w-13 print:h-17" : "w-15 h-19 sm:w-20 sm:h-24"
-                )}>
+                {/* Student Passport Photo (Fixed Dimensions) */}
+                <div className="shrink-0 relative w-11 h-14 sm:w-16 sm:h-20 print:w-12 print:h-16 border-2 border-amber-600/90 rounded overflow-hidden bg-slate-100 dark:bg-slate-800 shadow-xs flex items-center justify-center">
                   {student.photo_url ? (
                     <img
                       src={student.photo_url}
@@ -890,13 +875,13 @@ export default function StudentReportCardPage() {
                     />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500">
-                      <User className="h-6 w-6 sm:h-8 sm:w-8" />
-                      <span className="text-[7.5px] sm:text-[8.5px] uppercase tracking-wider font-bold mt-0.5">Photo</span>
+                      <User className="h-5 w-5 sm:h-7 sm:w-7" />
+                      <span className="text-[6.5px] sm:text-[7.5px] uppercase tracking-wider font-bold mt-0.5">Photo</span>
                     </div>
                   )}
-                  <div className="absolute -bottom-2 -right-2 w-10 h-10 border border-blue-900/60 dark:border-blue-400/80 rounded-full flex flex-col items-center justify-center bg-blue-900/10 backdrop-blur-[0.5px] pointer-events-none rotate-[-20deg]">
-                    <span className="text-[5px] font-black tracking-tight text-blue-950 dark:text-blue-200 uppercase leading-none">VERIFIED</span>
-                    <ShieldCheck className="h-2.5 w-2.5 text-blue-900 dark:text-blue-300 mt-0.5" />
+                  <div className="absolute -bottom-1.5 -right-1.5 w-7 h-7 sm:w-9 sm:h-9 border border-blue-900/60 dark:border-blue-400/80 rounded-full flex flex-col items-center justify-center bg-blue-900/10 backdrop-blur-[0.5px] pointer-events-none rotate-[-20deg]">
+                    <span className="text-[3.5px] sm:text-[4.5px] font-black tracking-tight text-blue-950 dark:text-blue-200 uppercase leading-none">VERIFIED</span>
+                    <ShieldCheck className="h-1.5 w-1.5 text-blue-900 dark:text-blue-300" />
                   </div>
                 </div>
               </div>
@@ -904,35 +889,35 @@ export default function StudentReportCardPage() {
 
             {/* ── STUDENT DETAILS METADATA ── */}
             <div className={cn(
-              "grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-x-5 gap-y-1 text-[10px] sm:text-xs print:text-[9px]",
-              isDense ? "mb-2 print:mb-1.5" : "mb-3.5 print:mb-2.5"
+              "grid grid-cols-2 gap-x-2 sm:gap-x-4 gap-y-0.5 text-[8.5px] xs:text-[9.5px] sm:text-xs print:text-[8.5px]",
+              isDense ? "mb-1.5 print:mb-1" : "mb-2 sm:mb-3"
             )}>
-              <div className="flex items-baseline gap-1 py-0.5">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print:w-22">Student Name:</span>
-                <span className="flex-1 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.5 uppercase truncate">
+              <div className="flex items-baseline gap-1 py-0.2 min-w-0">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 text-[8px] xs:text-[9px] sm:text-[11px]">Name:</span>
+                <span className="flex-1 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.2 uppercase truncate">
                   {fullName}
                 </span>
               </div>
 
-              <div className="flex items-baseline gap-1 py-0.5">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print:w-22">Admission No:</span>
-                <span className="flex-1 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.5 truncate">
+              <div className="flex items-baseline gap-1 py-0.2 min-w-0">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 text-[8px] xs:text-[9px] sm:text-[11px]">Adm No:</span>
+                <span className="flex-1 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.2 truncate">
                   {displayAdmissionNo}
                 </span>
               </div>
 
-              <div className="flex items-baseline gap-1 py-0.5">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print:w-22">Class & Term:</span>
-                <span className="flex-1 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.5 truncate">
-                  {displayClass} &bull; {termLabel}
+              <div className="flex items-baseline gap-1 py-0.2 min-w-0">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 text-[8px] xs:text-[9px] sm:text-[11px]">Class:</span>
+                <span className="flex-1 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.2 truncate">
+                  {displayClass}
                 </span>
               </div>
 
-              <div className="flex items-baseline gap-1 py-0.5">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 w-24 sm:w-28 print:w-22">Resumption:</span>
-                <span className="flex-1 flex items-center gap-1 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.5 truncate">
-                  <Calendar className="h-3 w-3 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <span>{fmtNextTerm}</span>
+              <div className="flex items-baseline gap-1 py-0.2 min-w-0">
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 text-[8px] xs:text-[9px] sm:text-[11px]">Resumes:</span>
+                <span className="flex-1 flex items-center gap-0.5 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.2 truncate">
+                  <Calendar className="h-2 w-2 sm:h-2.5 sm:w-2.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span className="truncate">{fmtNextTerm}</span>
                 </span>
               </div>
             </div>
@@ -940,127 +925,125 @@ export default function StudentReportCardPage() {
             {/* ── TWO-COLUMN BODY ── */}
             <div className={cn(
               "flex flex-col md:grid md:grid-cols-[2.2fr_1.1fr] print:grid print:grid-cols-[2.2fr_1.1fr]",
-              isDense ? "gap-2.5 print:gap-2" : "gap-3.5 print:gap-3"
+              isDense ? "gap-1.5 sm:gap-2.5 print:gap-2" : "gap-2 sm:gap-3"
             )}>
 
               {/* LEFT COLUMN: SCORES TABLE & REMARKS WITH AUTHENTIC SEAL */}
-              <div className={cn("min-w-0", isDense ? "space-y-2 print:space-y-1.5" : "space-y-3 print:space-y-2.5")}>
+              <div className={cn("min-w-0", isDense ? "space-y-1.5 sm:space-y-2 print:space-y-1.5" : "space-y-2 sm:space-y-3")}>
 
-                {/* Scores Table */}
-                <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden print:border-blue-900">
-                  <div className="overflow-x-auto -webkit-overflow-scrolling-touch">
-                    <table className={cn(
-                      "w-full border-collapse table-fixed min-w-[320px] sm:min-w-full print:min-w-0",
-                      isDense ? "text-[10px] sm:text-[11px] print:text-[9.2px]" : "text-[11px] sm:text-xs print:text-[10px]"
-                    )}>
-                      <thead className="bg-blue-800 text-white print:bg-blue-800">
-                        <tr>
-                          <th className="border border-blue-600 px-1.5 py-1 text-left w-[36%] text-white font-bold">Subject</th>
-                          <th className="border border-blue-600 px-1 py-1 text-center w-[10%] text-white font-bold">CA</th>
-                          <th className="border border-blue-600 px-1 py-1 text-center w-[11%] text-white font-bold">Exam</th>
-                          <th className="border border-blue-600 px-1 py-1 text-center w-[11%] text-white font-bold">Total</th>
-                          <th className="border border-blue-600 px-1 py-1 text-center w-[12%] text-white font-bold">Grade</th>
-                          <th className="border border-blue-600 px-1.5 py-1 text-left w-[20%] text-white font-bold">Remark</th>
-                        </tr>
-                      </thead>
-                      <tbody className="bg-white dark:bg-slate-900">
-                        {subjects.map((s, i) => (
-                          <tr
-                            key={s.subject}
-                            className={i % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800/40 print:bg-slate-50'}
-                          >
-                            <td className={cn(
-                              "border border-slate-300 dark:border-slate-700 px-1.5 font-semibold text-slate-800 dark:text-slate-200 break-words leading-tight",
-                              isDense ? "py-0.5 sm:py-1 print:py-[2px]" : "py-1 sm:py-1.5"
-                            )}>
-                              {s.subject}
-                            </td>
-                            <td className={cn(
-                              "border border-slate-300 dark:border-slate-700 text-center font-mono text-slate-800 dark:text-slate-200",
-                              isDense ? "py-0.5 sm:py-1 print:py-[2px]" : "py-1 sm:py-1.5"
-                            )}>
-                              {s.ca}
-                            </td>
-                            <td className={cn(
-                              "border border-slate-300 dark:border-slate-700 text-center font-mono text-slate-800 dark:text-slate-200",
-                              isDense ? "py-0.5 sm:py-1 print:py-[2px]" : "py-1 sm:py-1.5"
-                            )}>
-                              {s.exam_obj + s.exam_theory}
-                            </td>
-                            <td className={cn(
-                              "border border-slate-300 dark:border-slate-700 text-center font-bold font-mono text-slate-900 dark:text-white",
-                              isDense ? "py-0.5 sm:py-1 print:py-[2px]" : "py-1 sm:py-1.5"
-                            )}>
-                              {s.total}
-                            </td>
-                            <td className={cn(
-                              "border border-slate-300 dark:border-slate-700 text-center",
-                              isDense ? "py-0.5 sm:py-1 print:py-[2px]" : "py-1 sm:py-1.5"
-                            )}>
-                              <span className={getSubjectGradeBadge(s.grade)}>{s.grade}</span>
-                            </td>
-                            <td className={cn(
-                              "border border-slate-300 dark:border-slate-700 px-1.5 font-medium text-slate-700 dark:text-slate-300 leading-tight",
-                              isDense ? "py-0.5 sm:py-1 print:py-[2px] text-[9px] print:text-[8px]" : "py-1 sm:py-1.5 text-[10px] print:text-[9px]"
-                            )}>
-                              {s.remark}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot className="bg-blue-50/80 dark:bg-blue-950/40 font-bold print:bg-blue-50">
-                        <tr>
-                          <td
-                            colSpan={3}
-                            className={cn(
-                              "border border-slate-300 dark:border-slate-700 px-2 text-right text-slate-800 dark:text-slate-200 font-bold",
-                              isDense ? "py-1 text-[9.5px] print:text-[9px]" : "py-1.5 text-xs"
-                            )}
-                          >
-                            TOTAL / AVERAGE:
+                {/* Scores Table (Optimized Percentages to Never Cut Off Remark on Mobile) */}
+                <div className="border border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden print:border-blue-900 w-full">
+                  <table className={cn(
+                    "w-full border-collapse table-fixed",
+                    isDense ? "text-[8px] xs:text-[9px] sm:text-[10px] print:text-[8.5px]" : "text-[8.5px] xs:text-[9.5px] sm:text-[11px] print:text-[9.5px]"
+                  )}>
+                    <thead className="bg-blue-800 text-white print:bg-blue-800">
+                      <tr>
+                        <th className="border border-blue-600 px-1 py-0.5 sm:py-1 text-left w-[34%] text-white font-bold truncate">Subject</th>
+                        <th className="border border-blue-600 px-0.5 py-0.5 sm:py-1 text-center w-[11%] text-white font-bold">CA</th>
+                        <th className="border border-blue-600 px-0.5 py-0.5 sm:py-1 text-center w-[12%] text-white font-bold">Exam</th>
+                        <th className="border border-blue-600 px-0.5 py-0.5 sm:py-1 text-center w-[12%] text-white font-bold">Total</th>
+                        <th className="border border-blue-600 px-0.5 py-0.5 sm:py-1 text-center w-[13%] text-white font-bold">Grade</th>
+                        <th className="border border-blue-600 px-1 py-0.5 sm:py-1 text-left w-[18%] text-white font-bold truncate">Remark</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white dark:bg-slate-900">
+                      {subjects.map((s, i) => (
+                        <tr
+                          key={s.subject}
+                          className={i % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800/40 print:bg-slate-50'}
+                        >
+                          <td className={cn(
+                            "border border-slate-300 dark:border-slate-700 px-1 font-semibold text-slate-800 dark:text-slate-200 leading-tight truncate",
+                            isDense ? "py-0.2 sm:py-0.5 print:py-[1.5px]" : "py-0.5 sm:py-1"
+                          )}>
+                            {s.subject}
                           </td>
                           <td className={cn(
-                            "border border-slate-300 dark:border-slate-700 text-center font-mono text-slate-900 dark:text-white font-bold",
-                            isDense ? "py-1 text-[10px] print:text-[9.5px]" : "py-1.5 text-xs"
+                            "border border-slate-300 dark:border-slate-700 text-center font-mono text-slate-800 dark:text-slate-200",
+                            isDense ? "py-0.2 sm:py-0.5 print:py-[1.5px]" : "py-0.5 sm:py-1"
                           )}>
-                            {totalScore}
+                            {s.ca}
                           </td>
-                          <td className="border border-slate-300 dark:border-slate-700 text-center py-1">
-                            <span className={cn('px-1.5 py-0.5 rounded font-bold', getOverallGradeDirect(averageScore).color, isDense ? 'text-[9px] print:text-[8px]' : 'text-[10px]')}>
-                              {overallGrade}
-                            </span>
+                          <td className={cn(
+                            "border border-slate-300 dark:border-slate-700 text-center font-mono text-slate-800 dark:text-slate-200",
+                            isDense ? "py-0.2 sm:py-0.5 print:py-[1.5px]" : "py-0.5 sm:py-1"
+                          )}>
+                            {s.exam_obj + s.exam_theory}
                           </td>
                           <td className={cn(
                             "border border-slate-300 dark:border-slate-700 text-center font-bold font-mono text-slate-900 dark:text-white",
-                            isDense ? "py-1 text-[10px] print:text-[9.5px]" : "py-1.5 text-xs"
+                            isDense ? "py-0.2 sm:py-0.5 print:py-[1.5px]" : "py-0.5 sm:py-1"
                           )}>
-                            {fmtAvg}%
+                            {s.total}
+                          </td>
+                          <td className={cn(
+                            "border border-slate-300 dark:border-slate-700 text-center",
+                            isDense ? "py-0.2 sm:py-0.5 print:py-[1.5px]" : "py-0.5 sm:py-1"
+                          )}>
+                            <span className={getSubjectGradeBadge(s.grade)}>{s.grade}</span>
+                          </td>
+                          <td className={cn(
+                            "border border-slate-300 dark:border-slate-700 px-1 font-medium text-slate-700 dark:text-slate-300 leading-tight truncate",
+                            isDense ? "py-0.2 sm:py-0.5 print:py-[1.5px] text-[7.5px] xs:text-[8px] print:text-[8px]" : "py-0.5 sm:py-1 text-[8px] xs:text-[9px] print:text-[9px]"
+                          )}>
+                            {s.remark}
                           </td>
                         </tr>
-                      </tfoot>
-                    </table>
-                  </div>
+                      ))}
+                    </tbody>
+                    <tfoot className="bg-blue-50/80 dark:bg-blue-950/40 font-bold print:bg-blue-50">
+                      <tr>
+                        <td
+                          colSpan={3}
+                          className={cn(
+                            "border border-slate-300 dark:border-slate-700 px-1.5 text-right text-slate-800 dark:text-slate-200 font-bold",
+                            isDense ? "py-0.5 text-[8px] xs:text-[9px] print:text-[8.5px]" : "py-1 text-[8.5px] xs:text-[10px]"
+                          )}
+                        >
+                          TOTAL / AVERAGE:
+                        </td>
+                        <td className={cn(
+                          "border border-slate-300 dark:border-slate-700 text-center font-mono text-slate-900 dark:text-white font-bold",
+                          isDense ? "py-0.5 text-[8.5px] xs:text-[9.5px] print:text-[9px]" : "py-1 text-[9px] xs:text-[10.5px]"
+                        )}>
+                          {totalScore}
+                        </td>
+                        <td className="border border-slate-300 dark:border-slate-700 text-center py-0.5">
+                          <span className={cn('px-1 py-0.2 rounded font-bold', getOverallGradeDirect(averageScore).color, isDense ? 'text-[8px] print:text-[7.5px]' : 'text-[8.5px]')}>
+                            {overallGrade}
+                          </span>
+                        </td>
+                        <td className={cn(
+                          "border border-slate-300 dark:border-slate-700 text-center font-bold font-mono text-slate-900 dark:text-white",
+                          isDense ? "py-0.5 text-[8.5px] xs:text-[9.5px] print:text-[9px]" : "py-1 text-[9px] xs:text-[10.5px]"
+                        )}>
+                          {fmtAvg}%
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
                 </div>
 
                 {/* Class Teacher Remark */}
                 <div className="border border-purple-300 dark:border-purple-900/60 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-purple-300">
                   <div className={cn(
-                    "bg-purple-700 text-white font-bold flex items-center gap-1.5 print:bg-purple-700",
-                    isDense ? "px-2 py-1 text-[9.5px] print:text-[8.5px]" : "px-2.5 py-1.5 text-[10.5px] sm:text-xs"
+                    "bg-purple-700 text-white font-bold flex items-center gap-1 print:bg-purple-700",
+                    isDense ? "px-1.5 py-0.5 text-[8px] xs:text-[8.5px] print:text-[8px]" : "px-2 py-1 text-[9px] sm:text-[10px]"
                   )}>
-                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <Sparkles className="h-2.5 w-2.5 shrink-0" />
                     <span>CLASS TEACHER'S REMARK</span>
                   </div>
                   <div className={cn(
                     "italic leading-snug bg-purple-50/40 dark:bg-purple-950/20 text-slate-800 dark:text-slate-200 break-words print:bg-purple-50/40 font-medium",
-                    isDense ? "p-2 text-[10px] print:text-[9px]" : "p-2.5 text-[11px] sm:text-xs"
+                    isDense ? "p-1.5 text-[8.5px] xs:text-[9px] print:text-[8.5px]" : "p-2 text-[9.5px] sm:text-[10.5px]"
                   )}>
                     {teacherComment || 'Satisfactory academic performance this term. Keep maintaining focus and excellence.'}
                   </div>
-                  <div className="px-2 py-1 text-[8.5px] sm:text-[9.5px] print:text-[8px] text-slate-600 dark:text-slate-400 border-t border-purple-200 dark:border-purple-900/40 flex items-center justify-between print:border-purple-200">
+                  <div className="px-1.5 py-0.5 text-[7.5px] xs:text-[8px] sm:text-[8.5px] print:text-[7.5px] text-slate-600 dark:text-slate-400 border-t border-purple-200 dark:border-purple-900/40 flex items-center justify-between print:border-purple-200">
                     <span>Signed: <strong className="text-slate-800 dark:text-slate-200">{classTeacher}</strong></span>
                     <span className="flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400 font-bold">
-                      <CheckCircle2 className="h-2.5 w-2.5" /> Endorsed
+                      <CheckCircle2 className="h-2 w-2" /> Endorsed
                     </span>
                   </div>
                 </div>
@@ -1068,41 +1051,41 @@ export default function StudentReportCardPage() {
                 {/* Principal Remark with Concentric Official Stamped Seal */}
                 <div className="border border-blue-300 dark:border-blue-900/60 rounded-sm overflow-hidden bg-white dark:bg-slate-900 relative print:border-blue-300">
                   <div className={cn(
-                    "bg-blue-800 text-white font-bold flex items-center gap-1.5 print:bg-blue-800",
-                    isDense ? "px-2 py-1 text-[9.5px] print:text-[8.5px]" : "px-2.5 py-1.5 text-[10.5px] sm:text-xs"
+                    "bg-blue-800 text-white font-bold flex items-center gap-1 print:bg-blue-800",
+                    isDense ? "px-1.5 py-0.5 text-[8px] xs:text-[8.5px] print:text-[8px]" : "px-2 py-1 text-[9px] sm:text-[10px]"
                   )}>
-                    <Award className="h-3 w-3 shrink-0" />
+                    <Award className="h-2.5 w-2.5 shrink-0" />
                     <span>PRINCIPAL'S REMARK &amp; ENDORSEMENT</span>
                   </div>
                   <div className={cn(
-                    "italic leading-snug text-slate-800 dark:text-slate-200 break-words pr-20 font-medium",
-                    isDense ? "p-2 text-[10px] print:text-[9px] min-h-[38px] print:min-h-[34px]" : "p-2.5 text-[11px] sm:text-xs min-h-[48px]"
+                    "italic leading-snug text-slate-800 dark:text-slate-200 break-words pr-14 xs:pr-18 font-medium",
+                    isDense ? "p-1.5 text-[8.5px] xs:text-[9px] print:text-[8.5px] min-h-[32px]" : "p-2 text-[9.5px] sm:text-[10.5px] min-h-[40px]"
                   )}>
                     {principalComment || 'Good results, encouraged to sustain focus and continuous academic excellence.'}
                   </div>
 
                   {/* Embossed Verification Seal */}
-                  <div className="absolute right-1.5 bottom-1 pointer-events-none select-none rotate-[-12deg] opacity-95 print:opacity-100">
+                  <div className="absolute right-1 bottom-1 pointer-events-none select-none rotate-[-12deg] opacity-95 print:opacity-100">
                     <div className={cn(
                       "rounded-full border-2 border-dashed border-blue-800 dark:border-blue-400 p-0.5 flex items-center justify-center bg-blue-50/20 backdrop-blur-[0.5px]",
-                      isDense ? "w-14 h-14 sm:w-16 sm:h-16 print:w-13 print:h-13" : "w-16 h-16 sm:w-20 sm:h-20"
+                      isDense ? "w-11 h-11 xs:w-13 xs:h-13 sm:w-15 sm:h-15 print:w-11 print:h-11" : "w-13 h-13 sm:w-16 sm:h-16"
                     )}>
-                      <div className="w-full h-full rounded-full border border-blue-800 dark:border-blue-400 flex flex-col items-center justify-center text-center p-0.5">
-                        <ShieldCheck className={cn("text-blue-800 dark:text-blue-300 leading-none", isDense ? "h-3 w-3" : "h-4 w-4")} />
-                        <span className="text-[5px] sm:text-[6px] font-black tracking-wider text-blue-900 dark:text-blue-200 uppercase leading-none mt-0.5">
+                      <div className="w-full h-full rounded-full border border-blue-800 dark:border-blue-400 flex flex-col items-center justify-center text-center p-0.2">
+                        <ShieldCheck className={cn("text-blue-800 dark:text-blue-300 leading-none", isDense ? "h-2 w-2" : "h-3 w-3")} />
+                        <span className="text-[4px] xs:text-[5px] font-black tracking-wider text-blue-900 dark:text-blue-200 uppercase leading-none mt-0.2">
                           VINCOLLINS
                         </span>
-                        <span className="text-[4.5px] sm:text-[5.5px] font-extrabold text-amber-700 dark:text-amber-400 tracking-tight leading-none">
+                        <span className="text-[3.5px] xs:text-[4px] font-extrabold text-amber-700 dark:text-amber-400 tracking-tight leading-none">
                           ★ VERIFIED ★
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="px-2 py-1 text-[8.5px] sm:text-[9.5px] print:text-[8px] text-slate-500 dark:text-slate-400 border-t border-blue-100 dark:border-blue-900/40 flex items-center justify-between print:border-blue-100">
+                  <div className="px-1.5 py-0.5 text-[7.5px] xs:text-[8px] sm:text-[8.5px] print:text-[7.5px] text-slate-500 dark:text-slate-400 border-t border-blue-100 dark:border-blue-900/40 flex items-center justify-between print:border-blue-100">
                     <span>Signed: <strong className="text-slate-800 dark:text-slate-200">School Administrator</strong></span>
-                    <span className="text-blue-700 dark:text-blue-300 font-bold uppercase tracking-wider pr-16 sm:pr-20">
-                      Approved Record
+                    <span className="text-blue-700 dark:text-blue-300 font-bold uppercase tracking-wider pr-12 xs:pr-16">
+                      Approved
                     </span>
                   </div>
                 </div>
@@ -1114,19 +1097,19 @@ export default function StudentReportCardPage() {
               </div>
 
               {/* RIGHT COLUMN: PERFORMANCE SUMMARY, DOMAINS, RATINGS */}
-              <div className={cn(isDense ? "space-y-2 print:space-y-1.5" : "space-y-3 print:space-y-2.5")}>
+              <div className={cn(isDense ? "space-y-1.5 sm:space-y-2 print:space-y-1.5" : "space-y-2 sm:space-y-3")}>
 
                 {/* Performance Summary Box */}
-                <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
+                <div className="border border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
                   <div className={cn(
                     "bg-blue-800 text-white font-bold uppercase tracking-wide print:bg-blue-800",
-                    isDense ? "text-[9.5px] print:text-[8.5px] px-2 py-1" : "text-[10.5px] sm:text-xs px-2.5 py-1.5"
+                    isDense ? "text-[8px] xs:text-[8.5px] print:text-[8px] px-1.5 py-0.5" : "text-[8.5px] sm:text-[10px] px-2 py-1"
                   )}>
                     Performance Summary
                   </div>
                   <div className={cn(
-                    "space-y-1.5 text-slate-800 dark:text-slate-200",
-                    isDense ? "p-2 text-[10px] print:text-[9px]" : "p-2.5 sm:p-3 text-[11px] sm:text-xs"
+                    "space-y-1 text-slate-800 dark:text-slate-200",
+                    isDense ? "p-1.5 text-[8.5px] xs:text-[9px] print:text-[8.5px]" : "p-2 sm:p-2.5 text-[9.5px] sm:text-[10.5px]"
                   )}>
                     <div className="flex justify-between items-center">
                       <span className="text-slate-600 dark:text-slate-400 font-semibold">Total Score:</span>
@@ -1144,11 +1127,11 @@ export default function StudentReportCardPage() {
                     </div>
 
                     {bestSubject && (
-                      <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 pt-1.5 border-t border-slate-200 dark:border-slate-800 print:border-slate-200">
-                        <span className="flex items-center gap-0.5 font-bold text-[9px] sm:text-[10px] print:text-[8.5px]">
-                          <TrendingUp className="h-3 w-3 shrink-0" /> Best:
+                      <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 pt-1 border-t border-slate-200 dark:border-slate-800 print:border-slate-200">
+                        <span className="flex items-center gap-0.5 font-bold text-[8px] xs:text-[8.5px] print:text-[8px]">
+                          <TrendingUp className="h-2.5 w-2.5 shrink-0" /> Best:
                         </span>
-                        <span className="font-bold text-right text-[9px] sm:text-[10px] print:text-[8.5px] break-words ml-1 truncate max-w-[120px]">
+                        <span className="font-bold text-right text-[8px] xs:text-[8.5px] print:text-[8px] break-words ml-1 truncate max-w-[100px] xs:max-w-[120px]">
                           {bestSubject.subject} ({bestSubject.total})
                         </span>
                       </div>
@@ -1156,10 +1139,10 @@ export default function StudentReportCardPage() {
 
                     {showImprove && worstSubject && (
                       <div className="flex justify-between items-center text-rose-600 dark:text-rose-400">
-                        <span className="flex items-center gap-0.5 font-bold text-[9px] sm:text-[10px] print:text-[8.5px]">
-                          <TrendingDown className="h-3 w-3 shrink-0" /> Focus Area:
+                        <span className="flex items-center gap-0.5 font-bold text-[8px] xs:text-[8.5px] print:text-[8px]">
+                          <TrendingDown className="h-2.5 w-2.5 shrink-0" /> Focus Area:
                         </span>
-                        <span className="font-bold text-right text-[9px] sm:text-[10px] print:text-[8.5px] break-words ml-1 truncate max-w-[120px]">
+                        <span className="font-bold text-right text-[8px] xs:text-[8.5px] print:text-[8px] break-words ml-1 truncate max-w-[100px] xs:max-w-[120px]">
                           {worstSubject.subject} ({worstSubject.total})
                         </span>
                       </div>
@@ -1167,30 +1150,21 @@ export default function StudentReportCardPage() {
                   </div>
                 </div>
 
-                {/* Affective & Psychomotor Domains */}
-                <div className={cn(
-                  "grid grid-cols-2 md:grid-cols-1 print:grid-cols-1",
-                  isDense ? "gap-2 print:gap-1.5" : "gap-3 print:gap-2.5"
-                )}>
+                {/* Affective & Psychomotor Domains (2-Column Grid on Mobile) */}
+                <div className="grid grid-cols-2 md:grid-cols-1 gap-1.5 sm:gap-2 print:grid-cols-1 print:gap-1.5">
 
                   {/* Affective Domain */}
-                  <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                    <div className={cn(
-                      "bg-blue-800 text-white font-bold uppercase tracking-wide print:bg-blue-800",
-                      isDense ? "text-[8.5px] print:text-[8px] px-1.5 py-0.5" : "text-[9.5px] px-2 py-1"
-                    )}>
+                  <div className="border border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
+                    <div className="bg-blue-800 text-white font-bold uppercase tracking-wide print:bg-blue-800 text-[7.5px] xs:text-[8px] print:text-[7.5px] px-1 py-0.5">
                       Affective Domain
                     </div>
-                    <div className={cn(isDense ? "p-1.5 print:p-1" : "p-2")}>
-                      <table className={cn(
-                        "w-full border-collapse",
-                        isDense ? "text-[8.5px] print:text-[8px]" : "text-[9.5px] sm:text-[10px]"
-                      )}>
+                    <div className="p-1 print:p-0.5">
+                      <table className="w-full border-collapse text-[7px] xs:text-[8px] print:text-[7.5px]">
                         <tbody>
                           {ratings.behavior.map(item => (
                             <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0 print:border-slate-100">
-                              <td className={cn("pr-1 font-semibold text-slate-700 dark:text-slate-300", isDense ? "py-0.5 print:py-[1px]" : "py-1")}>{item.name}</td>
-                              <td className={cn("text-right font-bold text-blue-700 dark:text-blue-400 w-5", isDense ? "py-0.5 print:py-[1px]" : "py-1")}>{item.rating}</td>
+                              <td className="pr-0.5 font-semibold text-slate-700 dark:text-slate-300 py-0.2 truncate">{item.name}</td>
+                              <td className="text-right font-bold text-blue-700 dark:text-blue-400 w-3.5 py-0.2">{item.rating}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1199,23 +1173,17 @@ export default function StudentReportCardPage() {
                   </div>
 
                   {/* Psychomotor Domain */}
-                  <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                    <div className={cn(
-                      "bg-blue-800 text-white font-bold uppercase tracking-wide print:bg-blue-800",
-                      isDense ? "text-[8.5px] print:text-[8px] px-1.5 py-0.5" : "text-[9.5px] px-2 py-1"
-                    )}>
+                  <div className="border border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
+                    <div className="bg-blue-800 text-white font-bold uppercase tracking-wide print:bg-blue-800 text-[7.5px] xs:text-[8px] print:text-[7.5px] px-1 py-0.5">
                       Psychomotor Domain
                     </div>
-                    <div className={cn(isDense ? "p-1.5 print:p-1" : "p-2")}>
-                      <table className={cn(
-                        "w-full border-collapse",
-                        isDense ? "text-[8.5px] print:text-[8px]" : "text-[9.5px] sm:text-[10px]"
-                      )}>
+                    <div className="p-1 print:p-0.5">
+                      <table className="w-full border-collapse text-[7px] xs:text-[8px] print:text-[7.5px]">
                         <tbody>
                           {ratings.skills.map(item => (
                             <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0 print:border-slate-100">
-                              <td className={cn("pr-1 font-semibold text-slate-700 dark:text-slate-300", isDense ? "py-0.5 print:py-[1px]" : "py-1")}>{item.name}</td>
-                              <td className={cn("text-right font-bold text-emerald-700 dark:text-emerald-400 w-5", isDense ? "py-0.5 print:py-[1px]" : "py-1")}>{item.rating}</td>
+                              <td className="pr-0.5 font-semibold text-slate-700 dark:text-slate-300 py-0.2 truncate">{item.name}</td>
+                              <td className="text-right font-bold text-emerald-700 dark:text-emerald-400 w-3.5 py-0.2">{item.rating}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1225,17 +1193,11 @@ export default function StudentReportCardPage() {
                 </div>
 
                 {/* Key to Ratings */}
-                <div className="border-2 border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
-                  <div className={cn(
-                    "bg-blue-800 text-white font-bold uppercase tracking-wide print:bg-blue-800",
-                    isDense ? "text-[8.5px] print:text-[8px] px-2 py-0.5" : "text-[9.5px] px-2.5 py-1"
-                  )}>
+                <div className="border border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 print:border-blue-900">
+                  <div className="bg-blue-800 text-white font-bold uppercase tracking-wide print:bg-blue-800 text-[7.5px] xs:text-[8px] print:text-[7.5px] px-1 py-0.5">
                     Key To Ratings
                   </div>
-                  <div className={cn(
-                    "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-1 text-slate-700 dark:text-slate-300 print:grid-cols-1 font-medium",
-                    isDense ? "p-1.5 text-[8px] print:text-[7.5px]" : "p-2 text-[9px] sm:text-[10px]"
-                  )}>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-0.5 text-slate-700 dark:text-slate-300 print:grid-cols-1 font-medium p-1 text-[7px] xs:text-[7.5px] print:text-[7px]">
                     {['5 – Excellent', '4 – Very Good', '3 – Good', '2 – Fair', '1 – Poor'].map(r => (
                       <div key={r} className="font-semibold">{r}</div>
                     ))}
@@ -1251,17 +1213,17 @@ export default function StudentReportCardPage() {
 
             {/* ── FOOTER WITH OFFICIAL STUDENT RECORD + VERIFIED SECURITY BAR ── */}
             <div className={cn(
-              "border-t-2 border-[#0f2444] dark:border-blue-800 flex flex-col items-center gap-1 text-[8px] sm:text-[9.5px] print:text-[7.5px] text-slate-500 dark:text-slate-400 font-medium",
-              isDense ? "mt-2 pt-1.5 print:mt-1.5 print:pt-1" : "mt-3.5 pt-2"
+              "border-t-2 border-[#0f2444] dark:border-blue-800 flex flex-col items-center gap-0.5 text-[7px] xs:text-[8px] sm:text-[9px] print:text-[7px] text-slate-500 dark:text-slate-400 font-medium",
+              isDense ? "mt-1.5 pt-1 print:mt-1 print:pt-0.5" : "mt-2 pt-1.5 sm:mt-3"
             )}>
-              <p className="text-center font-bold text-slate-700 dark:text-slate-300 tracking-wide">
-                Official Student Record • {school.name} • {school.motto}
+              <p className="text-center font-bold text-slate-700 dark:text-slate-300 tracking-wide text-[7px] xs:text-[8px]">
+                Official Student Record • {school.name}
               </p>
 
-              <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-1 font-semibold">
-                <span className="flex items-center gap-1 text-blue-900 dark:text-blue-300">
-                  <ShieldCheck className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>OFFICIAL VERIFIED RECORD • {verificationSerial}</span>
+              <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-0.5 font-semibold text-[6.5px] xs:text-[7.5px] sm:text-[8.5px]">
+                <span className="flex items-center gap-0.5 text-blue-900 dark:text-blue-300 truncate max-w-full">
+                  <ShieldCheck className="h-2.5 w-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span className="truncate">VERIFIED • {verificationSerial}</span>
                 </span>
                 <span>
                   Powered by Vincollins Portal
