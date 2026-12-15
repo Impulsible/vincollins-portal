@@ -1,13 +1,88 @@
-// public/sw.js - Vincollins Academic Portal Service Worker v14
+// public/sw.js - Vincollins Academic Portal Service Worker v15
 // Features:
-//  - Single notification per push (no duplicates)
-//  - Incrementing app badge count (1, 2, 3, ...)
-//  - Type-aware routing for assignments, report cards, exams, exam grades, announcements
-//  - Chime relay to open tabs
+//  - Persistent IndexedDB badge accumulator (1, 2, 3...) across background sleep cycles
+//  - Single OS banner per push (no duplicates)
+//  - Type-aware routing for Assignments, Exams, CBT Grades, Report Cards, Announcements
+//  - Crystal audio chime and toast relay to active tabs
+//  - Never intercepts API or Supabase routes (prevents 503 drops)
 
-const CACHE_NAME = 'vincollins-sw-v14';
+const CACHE_NAME = 'vincollins-sw-v15';
 const LIVE_PRODUCTION_URL = 'https://vincollins-portal.vercel.app';
-const BADGE_STORAGE_KEY = 'vincollins-badge-count';
+const DB_NAME = 'vincollins_badge_db';
+const STORE_NAME = 'badge_store';
+
+// ── IndexedDB Persistent Badge Helpers ────────────────────────────────────────
+function openBadgeDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getStoredBadgeCount() {
+  try {
+    const db = await openBadgeDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get('unread_count');
+      req.onsuccess = () => resolve(Number(req.result) || 0);
+      req.onerror = () => resolve(0);
+    });
+  } catch (e) {
+    return 0;
+  }
+}
+
+async function setStoredBadgeCount(count) {
+  try {
+    const db = await openBadgeDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(count, 'unread_count');
+      req.onsuccess = () => resolve(count);
+      req.onerror = () => resolve(count);
+    });
+  } catch (e) {
+    return count;
+  }
+}
+
+async function applyBadge(count) {
+  try {
+    if ('setAppBadge' in self.navigator) {
+      if (count > 0) {
+        await self.navigator.setAppBadge(count);
+      } else if ('clearAppBadge' in self.navigator) {
+        await self.navigator.clearAppBadge();
+      }
+    }
+  } catch (e) {
+    // Badging API unsupported on older platforms
+  }
+}
+
+async function incrementAndApplyBadge() {
+  const current = await getStoredBadgeCount();
+  const next = current + 1;
+  await setStoredBadgeCount(next);
+  await applyBadge(next);
+  return next;
+}
+
+async function clearAndResetBadge() {
+  await setStoredBadgeCount(0);
+  await applyBadge(0);
+  return 0;
+}
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 self.addEventListener('install', (event) => {
@@ -37,37 +112,37 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-// ── Notification type → icon + default URL mapping ────────────────────────────
+// ── Universal Notification Types ──────────────────────────────────────────────
 const NOTIFICATION_TYPES = {
   assignment: {
-    icon: '/images/icons/icon-192.png',
+    icon: '/favicon.ico',
     url: '/student/assignments',
-    accent: '#0A2472',
-  },
-  report_card: {
-    icon: '/images/icons/icon-192.png',
-    url: '/student/report-card',
-    accent: '#059669',
+    actionTitle: 'View Assignment',
   },
   exam: {
-    icon: '/images/icons/icon-192.png',
+    icon: '/favicon.ico',
     url: '/student/exams',
-    accent: '#d97706',
+    actionTitle: 'View Exam',
   },
   exam_graded: {
-    icon: '/images/icons/icon-192.png',
+    icon: '/favicon.ico',
     url: '/student/exams',
-    accent: '#7e22ce',
+    actionTitle: 'View Results',
+  },
+  report_card: {
+    icon: '/favicon.ico',
+    url: '/student/report-card',
+    actionTitle: 'View Report Card',
   },
   announcement: {
-    icon: '/images/icons/icon-192.png',
+    icon: '/favicon.ico',
     url: '/student/announcements',
-    accent: '#0891b2',
+    actionTitle: 'Read Notice',
   },
   general: {
-    icon: '/images/icons/icon-192.png',
+    icon: '/favicon.ico',
     url: '/student',
-    accent: '#0A2472',
+    actionTitle: 'Open Portal',
   },
 };
 
@@ -75,85 +150,39 @@ function resolveNotificationType(rawType) {
   if (!rawType) return 'general';
   const normalized = String(rawType).toLowerCase().replace(/[\s-]+/g, '_');
   if (NOTIFICATION_TYPES[normalized]) return normalized;
-  // Heuristic fallbacks
   if (normalized.includes('assignment') || normalized.includes('homework')) return 'assignment';
   if (normalized.includes('report') || normalized.includes('result')) return 'report_card';
-  if (normalized.includes('grade') && normalized.includes('exam')) return 'exam_graded';
-  if (normalized.includes('exam') || normalized.includes('cbt')) return 'exam';
-  if (normalized.includes('announce') || normalized.includes('notice')) return 'announcement';
+  if (normalized.includes('grade') || normalized.includes('cbt')) return 'exam_graded';
+  if (normalized.includes('exam') || normalized.includes('test')) return 'exam';
+  if (normalized.includes('announce') || normalized.includes('news')) return 'announcement';
   return 'general';
 }
 
-// ── Badge count helpers (persisted in IndexedDB via Cache API fallback) ───────
-// We use a simple in-memory counter synced with getNotifications() count, so it
-// survives across push events while the SW is alive, and re-derives from the
-// actual displayed notifications when the SW restarts.
-
-let inMemoryBadge = 0;
-
-async function computeBadgeCount() {
-  try {
-    const notes = await self.registration.getNotifications();
-    // Count all currently visible notifications, fallback to in-memory if 0
-    const count = notes.length;
-    if (count > 0) {
-      inMemoryBadge = count;
-      return count;
-    }
-    return inMemoryBadge;
-  } catch {
-    return inMemoryBadge;
-  }
-}
-
-async function applyBadge(count) {
-  try {
-    if ('setAppBadge' in self.navigator) {
-      if (count > 0) {
-        await self.navigator.setAppBadge(count);
-      } else if ('clearAppBadge' in self.navigator) {
-        await self.navigator.clearAppBadge();
-      }
-    }
-  } catch (e) {
-    // Badging API not supported on this platform
-  }
-}
-
-async function incrementBadge() {
-  const current = await computeBadgeCount();
-  const next = current + 1;
-  inMemoryBadge = next;
-  await applyBadge(next);
-  return next;
-}
-
-// ── Push event ────────────────────────────────────────────────────────────────
+// ── Push Event (Closed or Open App Native Notification) ────────────────────────
 self.addEventListener('push', (event) => {
   let data = {};
   if (event.data) {
     try {
       data = event.data.json();
     } catch (e) {
-      data = { title: 'Vincollins College', body: event.data.text() };
+      data = { title: 'Vincollins Academic Alert', body: event.data.text() };
     }
   }
 
   const origin = self.location.origin || LIVE_PRODUCTION_URL;
-  const title = data.title || 'Vincollins College Alert';
-  const body = data.body || data.message || 'New coursework published.';
   const rawType = data.type || data.notification_type || 'general';
   const type = resolveNotificationType(rawType);
   const typeConfig = NOTIFICATION_TYPES[type];
+
+  const title = data.title || 'Vincollins College';
+  const body = data.body || data.message || 'New academic coursework update.';
 
   const relativeUrl = data.url || data.link || typeConfig.url;
   const targetUrl = relativeUrl.startsWith('http')
     ? relativeUrl
     : new URL(relativeUrl, origin).href;
 
-  // Tag: prefer explicit tag, else derive from type + timestamp for uniqueness
   const tag = data.tag || `vincollins-${type}-${Date.now()}`;
-
   const iconUrl = `${origin}${typeConfig.icon}`;
 
   const notificationOptions = {
@@ -170,46 +199,27 @@ self.addEventListener('push', (event) => {
       type,
       timestamp: Date.now(),
     },
-    actions:
-      type === 'assignment'
-        ? [
-            { action: 'open', title: 'View Assignment' },
-            { action: 'dismiss', title: 'Dismiss' },
-          ]
-        : type === 'report_card'
-        ? [
-            { action: 'open', title: 'View Report Card' },
-            { action: 'dismiss', title: 'Dismiss' },
-          ]
-        : type === 'exam' || type === 'exam_graded'
-        ? [
-            { action: 'open', title: 'View Exam' },
-            { action: 'dismiss', title: 'Dismiss' },
-          ]
-        : [
-            { action: 'open', title: 'Open Portal' },
-            { action: 'dismiss', title: 'Dismiss' },
-          ],
+    actions: [
+      { action: 'open', title: typeConfig.actionTitle },
+      { action: 'dismiss', title: 'Dismiss' },
+    ],
   };
 
   event.waitUntil(
     (async () => {
-      // 1. Deduplicate: close any existing notification with the same tag
-      //    This is what prevents the "3 notifications at once" bug.
+      // 1. Close any stale notification with identical tag
       try {
         const existing = await self.registration.getNotifications({ tag });
         existing.forEach((n) => n.close());
-      } catch (e) {
-        // getNotifications may not accept tag filter on older browsers
-      }
+      } catch (e) {}
 
-      // 2. Show the single notification
+      // 2. Show native OS notification (Works when app is closed, locked, or backgrounded)
       await self.registration.showNotification(title, notificationOptions);
 
-      // 3. Increment badge (1, 2, 3, ...)
-      const badgeCount = await incrementBadge();
+      // 3. Increment badge persistently (1, 2, 3...)
+      const badgeCount = await incrementAndApplyBadge();
 
-      // 4. Relay to open tabs for chime + in-app toast
+      // 4. Relay event to all open tabs for chime sound + Sonner toast
       const clients = await self.clients.matchAll({
         type: 'window',
         includeUncontrolled: true,
@@ -229,26 +239,13 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// ── Notification click ────────────────────────────────────────────────────────
+// ── Notification Click ─────────────────────────────────────────────────────────
 self.addEventListener('notificationclick', (event) => {
   const notification = event.notification;
   notification.close();
 
   if (event.action === 'dismiss') {
-    // Also decrement the badge when user explicitly dismisses
-    event.waitUntil(
-      (async () => {
-        try {
-          const remaining = await self.registration.getNotifications();
-          const count = remaining.length;
-          inMemoryBadge = count;
-          if ('setAppBadge' in self.navigator) {
-            if (count > 0) await self.navigator.setAppBadge(count);
-            else if ('clearAppBadge' in self.navigator) await self.navigator.clearAppBadge();
-          }
-        } catch {}
-      })()
-    );
+    event.waitUntil(clearAndResetBadge());
     return;
   }
 
@@ -258,16 +255,8 @@ self.addEventListener('notificationclick', (event) => {
 
   event.waitUntil(
     (async () => {
-      // Decrement badge on click
-      try {
-        const remaining = await self.registration.getNotifications();
-        const count = remaining.length;
-        inMemoryBadge = count;
-        if ('setAppBadge' in self.navigator) {
-          if (count > 0) await self.navigator.setAppBadge(count);
-          else if ('clearAppBadge' in self.navigator) await self.navigator.clearAppBadge();
-        }
-      } catch {}
+      // Clear badge count upon user opening notification
+      await clearAndResetBadge();
 
       const clientList = await self.clients.matchAll({
         type: 'window',
@@ -275,10 +264,14 @@ self.addEventListener('notificationclick', (event) => {
       });
 
       for (const client of clientList) {
-        if (client.url.includes('/student') && 'focus' in client) {
-          return client.focus();
+        if ('focus' in client) {
+          if (client.url === targetUrl || client.url.includes('/student')) {
+            client.navigate(targetUrl);
+            return client.focus();
+          }
         }
       }
+
       if (self.clients.openWindow) {
         return self.clients.openWindow(targetUrl);
       }
@@ -286,24 +279,24 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-// ── Notification close (user swiped or OS dismissed) ──────────────────────────
+// ── Notification Dismissed by OS or User Swipe ────────────────────────────────
 self.addEventListener('notificationclose', (event) => {
   event.waitUntil(
     (async () => {
       try {
         const remaining = await self.registration.getNotifications();
-        const count = remaining.length;
-        inMemoryBadge = count;
-        if ('setAppBadge' in self.navigator) {
-          if (count > 0) await self.navigator.setAppBadge(count);
-          else if ('clearAppBadge' in self.navigator) await self.navigator.clearAppBadge();
+        if (remaining.length === 0) {
+          await clearAndResetBadge();
+        } else {
+          await setStoredBadgeCount(remaining.length);
+          await applyBadge(remaining.length);
         }
-      } catch {}
+      } catch (e) {}
     })()
   );
 });
 
-// ── Push subscription change (browser rotated endpoint) ───────────────────────
+// ── Subscription Endpoint Rotation Handler ────────────────────────────────────
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(
     (async () => {
@@ -325,7 +318,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
   );
 });
 
-// ── Messages from the app ─────────────────────────────────────────────────────
+// ── Messages from the Client App ──────────────────────────────────────────────
 self.addEventListener('message', (event) => {
   const data = event.data || {};
 
@@ -335,30 +328,25 @@ self.addEventListener('message', (event) => {
   }
 
   if (data.type === 'CLEAR_BADGE') {
-    inMemoryBadge = 0;
-    event.waitUntil(
-      (async () => {
-        try {
-          if ('clearAppBadge' in self.navigator) {
-            await self.navigator.clearAppBadge();
-          }
-        } catch {}
-      })()
-    );
+    event.waitUntil(clearAndResetBadge());
     return;
   }
 
   if (data.type === 'SET_BADGE') {
     const count = Number(data.count) || 0;
-    inMemoryBadge = count;
-    event.waitUntil(applyBadge(count));
+    event.waitUntil(
+      (async () => {
+        await setStoredBadgeCount(count);
+        await applyBadge(count);
+      })()
+    );
     return;
   }
 
   if (data.type === 'GET_BADGE') {
     event.waitUntil(
       (async () => {
-        const count = await computeBadgeCount();
+        const count = await getStoredBadgeCount();
         event.ports[0]?.postMessage({ count });
       })()
     );

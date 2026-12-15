@@ -29,21 +29,47 @@ export async function POST(req: NextRequest) {
       : LIVE_PRODUCTION_URL;
 
     const json = await req.json().catch(() => ({}));
-    const title = json.title || '🔔 Vincollins Academic Alert';
-    const body = json.body || json.message || 'New coursework has been posted.';
-    const relativeUrl = json.url || '/student/assignments';
+    const type = json.type || json.notification_type || 'general';
 
-    // Always supply absolute URL for mobile OS banner handling
+    // Type-specific fallback defaults
+    const defaultTitles: Record<string, string> = {
+      assignment: '📚 New Assignment Published',
+      exam: '📝 New Exam Scheduled',
+      exam_graded: '📊 CBT Exam Result Released',
+      report_card: '🎓 Academic Report Card Published',
+      announcement: '📢 School Announcement',
+      general: '🔔 Vincollins Portal Alert',
+    };
+
+    const defaultUrls: Record<string, string> = {
+      assignment: '/student/assignments',
+      exam: '/student/exams',
+      exam_graded: '/student/exams',
+      report_card: '/student/report-card',
+      announcement: '/student/announcements',
+      general: '/student',
+    };
+
+    const title = json.title || defaultTitles[type] || 'Vincollins College';
+    const body = json.body || json.message || 'New academic coursework has been posted.';
+    const relativeUrl = json.url || json.link || defaultUrls[type] || '/student';
+
+    // Supply absolute URL for mobile OS banner handling
     const absoluteUrl = relativeUrl.startsWith('http')
       ? relativeUrl
       : `${origin}${relativeUrl}`;
 
-    const tag = json.tag || `academic-assignment-${Date.now()}`;
+    const tag = json.tag || `vincollins-${type}-${Date.now()}`;
 
     // 1. Fetch all registered devices from push_subscriptions
-    const { data: subs, error: dbError } = await supabase
-      .from('push_subscriptions')
-      .select('id, endpoint, p256dh, auth');
+    let query = supabase.from('push_subscriptions').select('id, endpoint, p256dh, auth, user_id');
+
+    // Optional target user filtering
+    if (json.userId) {
+      query = query.eq('user_id', json.userId);
+    }
+
+    const { data: subs, error: dbError } = await query;
 
     if (dbError) {
       return NextResponse.json({ success: false, error: dbError.message }, { status: 500 });
@@ -63,6 +89,7 @@ export async function POST(req: NextRequest) {
       title,
       body,
       url: absoluteUrl,
+      type,
       tag,
       icon: `${origin}/favicon.ico`,
       badge: `${origin}/favicon.ico`,
@@ -73,6 +100,7 @@ export async function POST(req: NextRequest) {
     const deadIds: string[] = [];
     const dispatchErrors: any[] = [];
 
+    // Push to all registered devices concurrently
     await Promise.all(
       subs.map(async (row) => {
         try {
@@ -81,7 +109,7 @@ export async function POST(req: NextRequest) {
             keys: { p256dh: row.p256dh, auth: row.auth },
           };
           await webpush.sendNotification(pushSubscription, payload, {
-            TTL: 60 * 60 * 24, // Keep queued in push servers for 24h if phone is asleep
+            TTL: 60 * 60 * 24, // Keep queued in push servers for 24 hours if device is asleep
             urgency: 'high',
           });
           deliveredCount++;
@@ -99,7 +127,7 @@ export async function POST(req: NextRequest) {
       })
     );
 
-    // Clean up expired devices from database
+    // Clean up expired device subscriptions from the database
     if (deadIds.length > 0) {
       await supabase.from('push_subscriptions').delete().in('id', deadIds);
     }
@@ -107,6 +135,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       origin,
+      type,
       totalDevicesInDB: subs.length,
       deliveredTo: deliveredCount,
       failed: dispatchErrors.length,
@@ -128,8 +157,9 @@ export async function GET(req: NextRequest) {
       method: 'POST',
       body: JSON.stringify({
         title: '🔔 Vincollins Live Production Alert',
-        body: 'Web Push and chime alert broadcast verified on your live domain.',
+        body: 'Web Push, badging, and audio chime broadcast verified across all devices.',
         url: '/student/assignments',
+        type: 'general',
       }),
     })
   );

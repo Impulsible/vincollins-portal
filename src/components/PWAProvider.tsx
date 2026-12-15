@@ -473,7 +473,17 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     if (typeof navigator !== 'undefined' && 'clearAppBadge' in navigator) {
       (navigator as any).clearAppBadge().catch(() => {});
     }
+    if (navigator.serviceWorker?.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_BADGE' });
+    }
   }, []);
+
+  // Clear badge when the user focuses or returns to the active window
+  useEffect(() => {
+    const handleFocus = () => clearBadge();
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [clearBadge]);
 
   // 3. Service Worker Lifecycle and Push Event Listener
   useEffect(() => {
@@ -538,9 +548,9 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
     }
   }, [playChimeSound, syncPushSubscription]);
 
-  // 4. Supabase Realtime Listener (Fall-through trigger for instant updates)
-  // Unique channel name per effect run prevents the "cannot add postgres_changes
-  // callbacks after subscribe()" race under React 18 StrictMode double-invocation.
+  // 4. Supabase Realtime Fallback Listener
+  // NOTE: This does NOT call showNotification! The SW handles the OS popup.
+  // This solely provides real-time in-app toast & audio for currently open tabs.
   useEffect(() => {
     const channelName = `assignments-realtime-${Date.now()}-${Math.random()
       .toString(36)
@@ -554,28 +564,8 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
         (payload) => {
           const newAssignment = payload.new as any;
           playChimeSound();
-
-          if ('setAppBadge' in navigator) {
-            (navigator as any).setAppBadge().catch(() => {});
-          }
-
-          if ('Notification' in window && Notification.permission === 'granted') {
-            if ('serviceWorker' in navigator) {
-              navigator.serviceWorker.ready.then((reg) => {
-                reg.showNotification(`📚 ${newAssignment.title || 'New Assignment'}`, {
-                  body: `${newAssignment.subject || 'Coursework'} is now published.`,
-                  icon: '/favicon.ico',
-                  badge: '/favicon.ico',
-                  tag: `assignment-${newAssignment.id || Date.now()}`,
-                  requireInteraction: true,
-                  data: { url: '/student/assignments' },
-                });
-              });
-            }
-          }
-
-          toast.success(`New Assignment: ${newAssignment.title || 'Published'}`, {
-            description: `${newAssignment.subject || 'Coursework'} is now available.`,
+          toast.success(`📚 New Assignment: ${newAssignment.title || 'Published'}`, {
+            description: `${newAssignment.subject || 'Coursework'} has been posted.`,
             duration: 7000,
           });
         }
@@ -645,8 +635,9 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title: customTitle || '🔔 Vincollins School Alert',
-            body: customBody || 'Web Push and audio chime verified on this device.',
+            body: customBody || 'Web Push, audio chime, and badging verified on this device.',
             url: '/student/assignments',
+            type: 'assignment',
             tag: `vincollins-test-${Date.now()}`,
           }),
         });
@@ -691,7 +682,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
 
       setPushSuccess(true);
       setTimeout(() => setShowPushBanner(false), 2000);
-      toast.success('Live notifications and sound chimes active!');
+      toast.success('Live notifications, sound chimes, and badging active!');
       return true;
     } catch (err) {
       console.error('[PWA] Error activating push notifications:', err);
