@@ -1,17 +1,28 @@
 {
+  "id": "/",
   "name": "Vincollins College Portal",
   "short_name": "Vincollins",
   "description": "Comprehensive School Management System with CBT Platform",
-  "start_url": "/?launch=app",
+  "start_url": "/student",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone",
+    "minimal-ui",
+    "browser"
+  ],
+  "orientation": "any",
   "background_color": "#0A2472",
   "theme_color": "#0A2472",
   "categories": ["education"],
   "lang": "en-NG",
   "dir": "ltr",
   "gcm_sender_id": "103953800507",
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
+  "handle_links": "preferred",
   "icons": [
     {
       "src": "/images/icons/icon-192.png",

@@ -61,12 +61,17 @@ export async function POST(req: NextRequest) {
 
     const tag = json.tag || `vincollins-${type}-${Date.now()}`;
 
-    // 1. Fetch all registered devices from push_subscriptions
+    // 1. Fetch registered devices
     let query = supabase.from('push_subscriptions').select('id, endpoint, p256dh, auth, user_id');
 
-    // Optional target user filtering
+    // Target a specific recipient if provided
     if (json.userId) {
       query = query.eq('user_id', json.userId);
+    }
+
+    // Exclude the sender's own device (e.g., teacher creating the assignment)
+    if (json.excludeUserId) {
+      query = query.neq('user_id', json.excludeUserId);
     }
 
     const { data: subs, error: dbError } = await query;
@@ -81,7 +86,7 @@ export async function POST(req: NextRequest) {
         origin,
         totalDevicesInDB: 0,
         deliveredTo: 0,
-        message: 'No devices have registered yet. Visit /student/settings on your device and click Enable.',
+        message: 'No recipient devices registered yet.',
       });
     }
 
@@ -91,8 +96,8 @@ export async function POST(req: NextRequest) {
       url: absoluteUrl,
       type,
       tag,
-      icon: `${origin}/favicon.ico`,
-      badge: `${origin}/favicon.ico`,
+      icon: `${origin}/images/icons/icon-192.png`,
+      badge: `${origin}/images/icons/icon-192.png`,
       timestamp: Date.now(),
     });
 
@@ -100,7 +105,7 @@ export async function POST(req: NextRequest) {
     const deadIds: string[] = [];
     const dispatchErrors: any[] = [];
 
-    // Push to all registered devices concurrently
+    // Push to all eligible registered devices concurrently
     await Promise.all(
       subs.map(async (row) => {
         try {
@@ -119,7 +124,7 @@ export async function POST(req: NextRequest) {
             statusCode: err.statusCode,
             message: err.message,
           });
-          // Remove dead or unsubscribed tokens (410 Gone / 404 Not Found)
+          // Prune dead subscriptions (410 Gone / 404 Not Found)
           if (err.statusCode === 410 || err.statusCode === 404) {
             deadIds.push(row.id);
           }
@@ -127,7 +132,7 @@ export async function POST(req: NextRequest) {
       })
     );
 
-    // Clean up expired device subscriptions from the database
+    // Clean up expired devices from database
     if (deadIds.length > 0) {
       await supabase.from('push_subscriptions').delete().in('id', deadIds);
     }

@@ -1,17 +1,18 @@
-// public/sw.js - Vincollins Academic Portal Service Worker v15
+// public/sw.js - Vincollins Academic Portal Service Worker v16
 // Features:
 //  - Persistent IndexedDB badge accumulator (1, 2, 3...) across background sleep cycles
-//  - Single OS banner per push (no duplicates)
-//  - Type-aware routing for Assignments, Exams, CBT Grades, Report Cards, Announcements
-//  - Crystal audio chime and toast relay to active tabs
-//  - Never intercepts API or Supabase routes (prevents 503 drops)
+//  - PWA standalone window prioritization (routes directly into installed app shell)
+//  - Staff tab isolation (prevents clobbering teacher's creation tab in Edge)
+//  - Single native OS banner per push alert
+//  - Two-tone synthesized audio chime relay to active tabs
+//  - Bypass for Supabase and /api/ requests (prevents 503 gateway drops)
 
-const CACHE_NAME = 'vincollins-sw-v15';
+const CACHE_NAME = 'vincollins-sw-v16';
 const LIVE_PRODUCTION_URL = 'https://vincollins-portal.vercel.app';
 const DB_NAME = 'vincollins_badge_db';
 const STORE_NAME = 'badge_store';
 
-// ── IndexedDB Persistent Badge Helpers ────────────────────────────────────────
+// ── Persistent IndexedDB Badge Helpers ────────────────────────────────────────
 function openBadgeDB() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
@@ -115,32 +116,32 @@ self.addEventListener('fetch', (event) => {
 // ── Universal Notification Types ──────────────────────────────────────────────
 const NOTIFICATION_TYPES = {
   assignment: {
-    icon: '/favicon.ico',
+    icon: '/images/icons/icon-192.png',
     url: '/student/assignments',
     actionTitle: 'View Assignment',
   },
   exam: {
-    icon: '/favicon.ico',
+    icon: '/images/icons/icon-192.png',
     url: '/student/exams',
     actionTitle: 'View Exam',
   },
   exam_graded: {
-    icon: '/favicon.ico',
+    icon: '/images/icons/icon-192.png',
     url: '/student/exams',
     actionTitle: 'View Results',
   },
   report_card: {
-    icon: '/favicon.ico',
+    icon: '/images/icons/icon-192.png',
     url: '/student/report-card',
     actionTitle: 'View Report Card',
   },
   announcement: {
-    icon: '/favicon.ico',
+    icon: '/images/icons/icon-192.png',
     url: '/student/announcements',
     actionTitle: 'Read Notice',
   },
   general: {
-    icon: '/favicon.ico',
+    icon: '/images/icons/icon-192.png',
     url: '/student',
     actionTitle: 'Open Portal',
   },
@@ -158,7 +159,7 @@ function resolveNotificationType(rawType) {
   return 'general';
 }
 
-// ── Push Event (Closed or Open App Native Notification) ────────────────────────
+// ── Push Event Handler (Pops when App is Closed or Open) ──────────────────────
 self.addEventListener('push', (event) => {
   let data = {};
   if (event.data) {
@@ -207,16 +208,16 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     (async () => {
-      // 1. Close any stale notification with identical tag
+      // 1. Close any duplicate notification with the exact same tag
       try {
         const existing = await self.registration.getNotifications({ tag });
         existing.forEach((n) => n.close());
       } catch (e) {}
 
-      // 2. Show native OS notification (Works when app is closed, locked, or backgrounded)
+      // 2. Display native OS banner
       await self.registration.showNotification(title, notificationOptions);
 
-      // 3. Increment badge persistently (1, 2, 3...)
+      // 3. Increment badge counter persistently (1, 2, 3...)
       const badgeCount = await incrementAndApplyBadge();
 
       // 4. Relay event to all open tabs for chime sound + Sonner toast
@@ -239,7 +240,7 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// ── Notification Click ─────────────────────────────────────────────────────────
+// ── Notification Click Handler (Focuses Standalone PWA First) ─────────────────
 self.addEventListener('notificationclick', (event) => {
   const notification = event.notification;
   notification.close();
@@ -249,13 +250,13 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
+  const origin = self.location.origin || LIVE_PRODUCTION_URL;
   const targetUrl =
     notification.data?.url ||
-    `${self.location.origin || LIVE_PRODUCTION_URL}/student`;
+    `${origin}/student`;
 
   event.waitUntil(
     (async () => {
-      // Clear badge count upon user opening notification
       await clearAndResetBadge();
 
       const clientList = await self.clients.matchAll({
@@ -263,15 +264,25 @@ self.addEventListener('notificationclick', (event) => {
         includeUncontrolled: true,
       });
 
+      // 1. Look for an existing student/standalone window (never hijack staff/admin tabs)
       for (const client of clientList) {
+        const clientUrl = new URL(client.url, origin);
+
+        // Skip teacher/staff/admin tabs so their active work is never interrupted
+        if (clientUrl.pathname.startsWith('/staff') || clientUrl.pathname.startsWith('/admin')) {
+          continue;
+        }
+
+        // If a student window or standalone PWA client exists, navigate and bring to front
         if ('focus' in client) {
-          if (client.url === targetUrl || client.url.includes('/student')) {
+          if (client.url.includes('/student')) {
             client.navigate(targetUrl);
             return client.focus();
           }
         }
       }
 
+      // 2. If no student window is active, open the target URL inside the installed PWA
       if (self.clients.openWindow) {
         return self.clients.openWindow(targetUrl);
       }
@@ -279,7 +290,7 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-// ── Notification Dismissed by OS or User Swipe ────────────────────────────────
+// ── Notification Dismissed Handler ────────────────────────────────────────────
 self.addEventListener('notificationclose', (event) => {
   event.waitUntil(
     (async () => {
@@ -312,13 +323,13 @@ self.addEventListener('pushsubscriptionchange', (event) => {
           body: JSON.stringify({ subscription: sub.toJSON() }),
         });
       } catch (err) {
-        console.error('[SW] Subscription refresh failed:', err);
+        console.error('[SW] Push subscription rotation failed:', err);
       }
     })()
   );
 });
 
-// ── Messages from the Client App ──────────────────────────────────────────────
+// ── App Message Listener ──────────────────────────────────────────────────────
 self.addEventListener('message', (event) => {
   const data = event.data || {};
 

@@ -1,10 +1,10 @@
-'use client'
+'use client';
 
-import { useState, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { supabase } from '@/lib/supabase'
-import { toast } from 'sonner'
+import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+import { toast } from 'sonner';
 import {
   ArrowLeft,
   Upload,
@@ -23,35 +23,36 @@ import {
   Beaker,
   Palette,
   Briefcase,
-  Users
-} from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
+  Users,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { cn } from '@/lib/utils'
+} from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+import { usePWA } from '@/components/PWAProvider';
 
 interface ClassOption {
-  id: string
-  name: string
+  id: string;
+  name: string;
 }
 
 interface SubjectOption {
-  id: string
-  name: string
+  id: string;
+  name: string;
 }
 
 const DEFAULT_CLASSES = [
   'JSS 1', 'JSS 2', 'JSS 3',
   'SSS 1', 'SSS 2', 'SSS 3',
-]
+];
 
 const DEFAULT_SUBJECTS = [
   // General / Core
@@ -87,7 +88,7 @@ const DEFAULT_SUBJECTS = [
 
   // Additional JSS Creative & Religious
   'Music (JSS)', 'History (JSS)', 'CRS (JSS)', 'Security Education (JSS)',
-]
+];
 
 // Subject to Department heuristic mapping
 const SUBJECT_DEPARTMENT_MAP: Record<string, 'Science' | 'Commercial' | 'Art' | 'General'> = {
@@ -159,61 +160,65 @@ const SUBJECT_DEPARTMENT_MAP: Record<string, 'Science' | 'Commercial' | 'Art' | 
   'Basic Technology (Pre-Voc)': 'Science',
   'Entrepreneurship': 'Commercial',
   'Technical Drawing (Pre-Voc)': 'Science',
-}
+};
 
 const DEPARTMENTS = [
   { id: 'General', label: 'General / All Streams', icon: Users, desc: 'All students in class take this' },
   { id: 'Science', label: 'Science', icon: Beaker, desc: 'Physics, Chemistry, Biology, etc.' },
   { id: 'Art', label: 'Art / Humanities', icon: Palette, desc: 'Literature, Government, CRS/IRS, etc.' },
   { id: 'Commercial', label: 'Commercial', icon: Briefcase, desc: 'Accounting, Commerce, Office Practice, etc.' },
-]
+];
 
 function isValidUUID(str: string | null | undefined): boolean {
-  if (!str) return false
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str)
+  if (!str) return false;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str);
 }
 
 export default function CreateAssignmentPage() {
-  const router = useRouter()
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { playChime } = usePWA();
 
-  const [loading, setLoading] = useState(false)
-  const [classes, setClasses] = useState<ClassOption[]>([])
-  const [subjects, setSubjects] = useState<SubjectOption[]>([])
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
-  const [currentUserName, setCurrentUserName] = useState<string>('')
+  const [loading, setLoading] = useState(false);
+  const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentUserName, setCurrentUserName] = useState<string>('');
 
   // Form State
-  const [title, setTitle] = useState('')
-  const [selectedClasses, setSelectedClasses] = useState<string[]>([])
-  const [department, setDepartment] = useState<'General' | 'Science' | 'Art' | 'Commercial'>('General')
-  const [subject, setSubject] = useState('')
-  const [dueDate, setDueDate] = useState('')
-  const [totalPoints, setTotalPoints] = useState('20')
-  const [term, setTerm] = useState('FIRST')
-  const [sessionYear, setSessionYear] = useState('2024/2025')
+  const [title, setTitle] = useState('');
+  const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
+  const [department, setDepartment] = useState<'General' | 'Science' | 'Art' | 'Commercial'>('General');
+  const [subject, setSubject] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [totalPoints, setTotalPoints] = useState('20');
+  const [term, setTerm] = useState('FIRST');
+  const [sessionYear, setSessionYear] = useState('2024/2025');
 
   // Assignment Body & Pasted Content
-  const [instructions, setInstructions] = useState('')
-  const [assignmentContent, setAssignmentContent] = useState('')
+  const [instructions, setInstructions] = useState('');
+  const [assignmentContent, setAssignmentContent] = useState('');
 
   // File Upload State
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [uploadProgress, setUploadProgress] = useState(0)
-  const [isUploading, setIsUploading] = useState(false)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [isUploading, setIsUploading] = useState(false);
 
   // Determines if any selected class is Senior Secondary (SSS)
   const hasSeniorSecondary = selectedClasses.some((cls) => {
-    const upper = cls.toUpperCase()
-    return upper.includes('SSS') || upper.includes('SS ') || upper.startsWith('SS')
-  })
+    const upper = cls.toUpperCase();
+    return upper.includes('SSS') || upper.includes('SS ') || upper.startsWith('SS');
+  });
 
   useEffect(() => {
     async function init() {
       try {
-        const { data: { user } } = await supabase.auth.getUser()
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
         if (user) {
-          setCurrentUserId(user.id)
+          setCurrentUserId(user.id);
           const metaName =
             user.user_metadata?.full_name ||
             user.user_metadata?.name ||
@@ -221,18 +226,18 @@ export default function CreateAssignmentPage() {
               ? `${user.user_metadata.first_name} ${user.user_metadata.last_name || ''}`.trim()
               : '') ||
             user.email?.split('@')[0] ||
-            ''
-          setCurrentUserName(metaName)
+            '';
+          setCurrentUserName(metaName);
 
           const { data: profile } = await supabase
             .from('profiles')
             .select('full_name, name')
             .eq('id', user.id)
-            .maybeSingle()
+            .maybeSingle();
 
           if (profile) {
-            const pName = profile.full_name || profile.name
-            if (pName) setCurrentUserName(pName)
+            const pName = profile.full_name || profile.name;
+            if (pName) setCurrentUserName(pName);
           }
         }
 
@@ -240,24 +245,24 @@ export default function CreateAssignmentPage() {
         const { data: classData } = await supabase
           .from('classes')
           .select('id, name')
-          .order('name')
+          .order('name');
 
         if (classData && classData.length > 0) {
-          setClasses(classData)
+          setClasses(classData);
         } else {
-          setClasses(DEFAULT_CLASSES.map((name, i) => ({ id: `c-${i}`, name })))
+          setClasses(DEFAULT_CLASSES.map((name, i) => ({ id: `c-${i}`, name })));
         }
 
         // Fetch subjects
         const { data: subjectData } = await supabase
           .from('subjects')
           .select('id, name')
-          .order('name')
+          .order('name');
 
         if (subjectData && subjectData.length > 0) {
-          setSubjects(subjectData)
+          setSubjects(subjectData);
         } else {
-          setSubjects(DEFAULT_SUBJECTS.map((name, i) => ({ id: `s-${i}`, name })))
+          setSubjects(DEFAULT_SUBJECTS.map((name, i) => ({ id: `s-${i}`, name })));
         }
 
         // Fetch current term settings
@@ -266,27 +271,27 @@ export default function CreateAssignmentPage() {
           .select('current_term, current_session')
           .order('created_at', { ascending: false })
           .limit(1)
-          .maybeSingle()
+          .maybeSingle();
 
         if (settings) {
-          if (settings.current_term) setTerm(settings.current_term)
-          if (settings.current_session) setSessionYear(settings.current_session)
+          if (settings.current_term) setTerm(settings.current_term);
+          if (settings.current_session) setSessionYear(settings.current_session);
         }
       } catch (err) {
-        console.error('Initialization error:', err)
+        console.error('Initialization error:', err);
       }
     }
-    init()
-  }, [])
+    init();
+  }, []);
 
   // Auto-set department when subject changes
   const handleSubjectChange = (val: string) => {
-    setSubject(val)
-    const suggestedDept = SUBJECT_DEPARTMENT_MAP[val]
+    setSubject(val);
+    const suggestedDept = SUBJECT_DEPARTMENT_MAP[val];
     if (suggestedDept) {
-      setDepartment(suggestedDept)
+      setDepartment(suggestedDept);
     }
-  }
+  };
 
   // Class Toggle Helper
   const toggleClass = (className: string) => {
@@ -294,8 +299,8 @@ export default function CreateAssignmentPage() {
       prev.includes(className)
         ? prev.filter((c) => c !== className)
         : [...prev, className]
-    )
-  }
+    );
+  };
 
   // Quick Content Insertion Templates
   const applyTemplate = (type: 'questions' | 'essay' | 'instructions') => {
@@ -303,67 +308,67 @@ export default function CreateAssignmentPage() {
       setAssignmentContent((prev) =>
         (prev ? prev + '\n\n' : '') +
         `INSTRUCTIONS: Answer all questions carefully.\n\n1. Explain the primary principles of ...\n2. Differentiate between ... and ...\n3. Calculate the following ...\n4. Briefly summarize your findings.`
-      )
+      );
     } else if (type === 'essay') {
       setAssignmentContent((prev) =>
         (prev ? prev + '\n\n' : '') +
         `ESSAY TOPIC:\nIn not more than 350 words, discuss the impact of ... on modern society.\n\nKey Grading Criteria:\n- Organization & Clarity (5 marks)\n- Depth of Argument (10 marks)\n- Proper Grammar & References (5 marks)`
-      )
+      );
     } else if (type === 'instructions') {
       setInstructions(
         `Please submit your completed solutions before the stated deadline. You may write your answers directly or attach a clear handwritten snapshot or PDF document.`
-      )
+      );
     }
-    toast.success('Template applied')
-  }
+    toast.success('Template applied');
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+    const file = e.target.files?.[0];
+    if (!file) return;
 
     if (file.size > 50 * 1024 * 1024) {
-      toast.error('File size cannot exceed 50MB')
-      return
+      toast.error('File size cannot exceed 50MB');
+      return;
     }
 
-    setSelectedFile(file)
-  }
+    setSelectedFile(file);
+  };
 
   const removeFile = () => {
-    setSelectedFile(null)
-    if (fileInputRef.current) fileInputRef.current.value = ''
-  }
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   // Resilient Insert: Strips missing columns dynamically if PostgREST schema cache warns
   const executeResilientInsert = async (initialPayload: Record<string, any>) => {
-    const payload = { ...initialPayload }
+    const payload = { ...initialPayload };
 
     for (let attempt = 0; attempt < 8; attempt++) {
       const { data, error } = await supabase
         .from('assignments')
         .insert([payload])
         .select()
-        .single()
+        .single();
 
-      if (!error) return { data, error: null }
+      if (!error) return { data, error: null };
 
-      console.warn(`[Assignment Insert Attempt ${attempt + 1}] Error:`, error)
-      const errMsg = error.message || ''
+      console.warn(`[Assignment Insert Attempt ${attempt + 1}] Error:`, error);
+      const errMsg = error.message || '';
 
       // 1. PostgREST column missing
-      const postgrestMatch = errMsg.match(/Could not find the '([^']+)' column/)
+      const postgrestMatch = errMsg.match(/Could not find the '([^']+)' column/);
       if (postgrestMatch && postgrestMatch[1]) {
-        delete payload[postgrestMatch[1]]
-        continue
+        delete payload[postgrestMatch[1]];
+        continue;
       }
 
       // 2. PostgreSQL column missing
       const pgMatch =
         errMsg.match(/column "([^"]+)" of relation/) ||
-        errMsg.match(/column "([^"]+)" does not exist/)
+        errMsg.match(/column "([^"]+)" does not exist/);
       if (pgMatch && pgMatch[1]) {
-        delete payload[pgMatch[1]]
-        continue
+        delete payload[pgMatch[1]];
+        continue;
       }
 
       // 3. Array type mismatch on 'classes' column
@@ -372,23 +377,23 @@ export default function CreateAssignmentPage() {
         (errMsg.includes('array') || errMsg.includes('type') || errMsg.includes('malformed'))
       ) {
         if (Array.isArray(payload.classes)) {
-          payload.classes = payload.classes.join(', ')
-          continue
+          payload.classes = payload.classes.join(', ');
+          continue;
         } else {
-          delete payload.classes
-          continue
+          delete payload.classes;
+          continue;
         }
       }
 
       // 4. Invalid UUID syntax (for class_id or subject_id)
       if (errMsg.toLowerCase().includes('invalid input syntax for type uuid')) {
         if (payload.class_id) {
-          delete payload.class_id
-          continue
+          delete payload.class_id;
+          continue;
         }
         if (payload.subject_id) {
-          delete payload.subject_id
-          continue
+          delete payload.subject_id;
+          continue;
         }
       }
 
@@ -397,135 +402,136 @@ export default function CreateAssignmentPage() {
         errMsg.toLowerCase().includes('attachment_urls') ||
         errMsg.toLowerCase().includes('attachment_names')
       ) {
-        delete payload.attachment_urls
-        delete payload.attachment_names
-        continue
+        delete payload.attachment_urls;
+        delete payload.attachment_names;
+        continue;
       }
 
-      return { data: null, error }
+      return { data: null, error };
     }
 
-    return { data: null, error: new Error('Failed to insert assignment after retry attempts') }
-  }
+    return { data: null, error: new Error('Failed to insert assignment after retry attempts') };
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+    e.preventDefault();
 
     if (!title.trim()) {
-      toast.error('Please enter an assignment title')
-      return
+      toast.error('Please enter an assignment title');
+      return;
     }
     if (selectedClasses.length === 0) {
-      toast.error('Please select at least one target class')
-      return
+      toast.error('Please select at least one target class');
+      return;
     }
     if (!subject) {
-      toast.error('Please select a subject')
-      return
+      toast.error('Please select a subject');
+      return;
     }
     if (!dueDate) {
-      toast.error('Please specify a due date and time')
-      return
+      toast.error('Please specify a due date and time');
+      return;
     }
     if (!assignmentContent.trim() && !selectedFile && !instructions.trim()) {
-      toast.error('Please paste assignment questions or attach a coursework file')
-      return
+      toast.error('Please paste assignment questions or attach a coursework file');
+      return;
     }
 
-    let isoDueDate: string
+    let isoDueDate: string;
     try {
-      isoDueDate = new Date(dueDate).toISOString()
+      isoDueDate = new Date(dueDate).toISOString();
     } catch {
-      toast.error('Invalid due date provided')
-      return
+      toast.error('Invalid due date provided');
+      return;
     }
 
-    setLoading(true)
+    setLoading(true);
 
     try {
-      let userId = currentUserId
+      let userId = currentUserId;
       if (!userId) {
-        const { data: { user } } = await supabase.auth.getUser()
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
         if (user) {
-          userId = user.id
-          setCurrentUserId(user.id)
+          userId = user.id;
+          setCurrentUserId(user.id);
         }
       }
 
-      let uploadedFileUrl: string | null = null
-      let uploadedFileName: string | null = null
+      let uploadedFileUrl: string | null = null;
+      let uploadedFileName: string | null = null;
 
       // Upload file to Supabase Storage if attached
       if (selectedFile) {
-        setIsUploading(true)
-        setUploadProgress(25)
+        setIsUploading(true);
+        setUploadProgress(25);
 
-        const safeFileName = selectedFile.name.replace(/[^a-zA-Z0-9.-]/g, '_')
-        const filePath = `assignments/${userId || 'staff'}/${Date.now()}_${safeFileName}`
+        const safeFileName = selectedFile.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+        const filePath = `assignments/${userId || 'staff'}/${Date.now()}_${safeFileName}`;
 
-        let uploadError: any = null
-        let bucketName = 'assignment-files'
+        let uploadError: any = null;
+        let bucketName = 'assignment-files';
 
         const { error: err1 } = await supabase.storage
           .from(bucketName)
           .upload(filePath, selectedFile, {
             cacheControl: '3600',
             upsert: false,
-          })
+          });
 
         if (err1) {
-          console.warn(`Upload to ${bucketName} failed, falling back to 'assignments':`, err1)
-          bucketName = 'assignments'
+          bucketName = 'assignments';
           const { error: err2 } = await supabase.storage
             .from(bucketName)
             .upload(filePath, selectedFile, {
               cacheControl: '3600',
               upsert: false,
-            })
-          uploadError = err2
+            });
+          uploadError = err2;
         }
 
         if (uploadError) {
-          console.error('File upload failed:', uploadError)
-          toast.error(`File upload failed: ${uploadError.message || 'Storage error'}`)
-          setLoading(false)
-          setIsUploading(false)
-          return
+          console.error('File upload failed:', uploadError);
+          toast.error(`File upload failed: ${uploadError.message || 'Storage error'}`);
+          setLoading(false);
+          setIsUploading(false);
+          return;
         }
 
-        setUploadProgress(85)
+        setUploadProgress(85);
         const { data: publicUrlData } = supabase.storage
           .from(bucketName)
-          .getPublicUrl(filePath)
+          .getPublicUrl(filePath);
 
-        uploadedFileUrl = publicUrlData.publicUrl
-        uploadedFileName = selectedFile.name
+        uploadedFileUrl = publicUrlData.publicUrl;
+        uploadedFileName = selectedFile.name;
       }
 
-      setUploadProgress(95)
+      setUploadProgress(95);
 
       // Merge questions into description
-      const descriptionParts: string[] = []
+      const descriptionParts: string[] = [];
       if (instructions.trim()) {
-        descriptionParts.push(instructions.trim())
+        descriptionParts.push(instructions.trim());
       }
       if (assignmentContent.trim()) {
         descriptionParts.push(
           instructions.trim()
             ? `--- ASSIGNMENT CONTENT / QUESTIONS ---\n${assignmentContent.trim()}`
             : assignmentContent.trim()
-        )
+        );
       }
-      const combinedDescription = descriptionParts.join('\n\n')
+      const combinedDescription = descriptionParts.join('\n\n');
 
-      const primaryClass = selectedClasses[0] || ''
-      const matchedClass = classes.find((c) => c.name === primaryClass)
-      const matchedSubject = subjects.find((s) => s.name === subject)
+      const primaryClass = selectedClasses[0] || '';
+      const matchedClass = classes.find((c) => c.name === primaryClass);
+      const matchedSubject = subjects.find((s) => s.name === subject);
 
-      // Final Department to save (Department applies to Senior Secondary, otherwise 'General')
-      const targetDepartment = hasSeniorSecondary ? department : 'General'
+      // Final Department to save (applies to Senior Secondary, otherwise 'General')
+      const targetDepartment = hasSeniorSecondary ? department : 'General';
 
-      // STRICT PAYLOAD MATCHING DATABASE SCHEMA
+      // Strict payload matching database schema
       const payload: Record<string, any> = {
         title: title.trim(),
         description: combinedDescription,
@@ -541,53 +547,54 @@ export default function CreateAssignmentPage() {
         status: 'published',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
-      }
+      };
 
       if (userId) {
-        payload.created_by = userId
+        payload.created_by = userId;
       }
 
       if (currentUserName) {
-        payload.created_by_name = currentUserName
+        payload.created_by_name = currentUserName;
       }
 
       if (matchedClass && isValidUUID(matchedClass.id)) {
-        payload.class_id = matchedClass.id
+        payload.class_id = matchedClass.id;
       }
 
       if (matchedSubject && isValidUUID(matchedSubject.id)) {
-        payload.subject_id = matchedSubject.id
+        payload.subject_id = matchedSubject.id;
       }
 
       if (uploadedFileUrl) {
-        payload.file_url = uploadedFileUrl
-        payload.file_count = 1
-        payload.attachment_urls = [uploadedFileUrl]
-        payload.attachment_names = uploadedFileName ? [uploadedFileName] : []
+        payload.file_url = uploadedFileUrl;
+        payload.file_count = 1;
+        payload.attachment_urls = [uploadedFileUrl];
+        payload.attachment_names = uploadedFileName ? [uploadedFileName] : [];
       } else {
-        payload.file_count = 0
-        payload.attachment_urls = []
-        payload.attachment_names = []
+        payload.file_count = 0;
+        payload.attachment_urls = [];
+        payload.attachment_names = [];
       }
 
-      const { error: insertErr } = await executeResilientInsert(payload)
+      const { data: insertedData, error: insertErr } = await executeResilientInsert(payload);
 
       if (insertErr) {
-        throw insertErr
+        throw insertErr;
       }
 
-      // ==============================================================
-      // 🚀 DISPATCH REAL LIVE PUSH NOTIFICATION TO ALL SUBSCRIBED DEVICES
-      // ==============================================================
-      let pushDevicesCount = 0
+      // Play local confirmation chime
+      playChime();
+
+      // Dispatch Web Push to student devices (excluding sender's user ID)
+      let pushDevicesCount = 0;
       try {
         const formattedDue = new Date(dueDate).toLocaleDateString('en-US', {
           month: 'short',
           day: 'numeric',
           hour: 'numeric',
           minute: '2-digit',
-        })
-        const deptText = hasSeniorSecondary && department !== 'General' ? ` (${department} Dept)` : ''
+        });
+        const deptText = hasSeniorSecondary && department !== 'General' ? ` (${department} Dept)` : '';
 
         const pushRes = await fetch('/api/push/send', {
           method: 'POST',
@@ -596,44 +603,44 @@ export default function CreateAssignmentPage() {
             title: `📚 New Assignment: ${title.trim()}`,
             body: `${subject ? `[${subject}] ` : ''}${selectedClasses.join(', ')}${deptText} • Due: ${formattedDue}`,
             url: '/student/assignments',
-            tag: `assignment-${Date.now()}`,
-            icon: '/favicon.ico',
-            badge: '/favicon.ico',
-            data: { url: '/student/assignments' }
+            type: 'assignment',
+            tag: `assignment-${insertedData?.id || Date.now()}`,
+            excludeUserId: userId || undefined,
           }),
-        })
+          keepalive: true,
+        });
 
         if (pushRes.ok) {
-          const pushData = await pushRes.json().catch(() => ({}))
-          pushDevicesCount = pushData.deliveredTo || 0
+          const pushData = await pushRes.json().catch(() => ({}));
+          pushDevicesCount = pushData.deliveredTo || 0;
         }
       } catch (pushErr) {
-        console.warn('[Push Notification] Failed to broadcast to students:', pushErr)
+        console.warn('[Push Notification] Failed to broadcast to students:', pushErr);
       }
 
-      const deptLabel = hasSeniorSecondary && department !== 'General' ? ` (${department} Dept)` : ''
-      const deviceMsg = pushDevicesCount > 0 ? ` & sent to ${pushDevicesCount} device(s)!` : '!'
-      toast.success(`Assignment published to ${selectedClasses.join(', ')}${deptLabel}${deviceMsg}`)
-      router.push('/staff/assignments')
+      const deptLabel = hasSeniorSecondary && department !== 'General' ? ` (${department} Dept)` : '';
+      const deviceMsg = pushDevicesCount > 0 ? ` & sent to ${pushDevicesCount} device(s)!` : '!';
+      toast.success(`Assignment published to ${selectedClasses.join(', ')}${deptLabel}${deviceMsg}`);
+      router.push('/staff/assignments');
     } catch (err: any) {
-      console.error('Assignment creation failed:', err)
-      toast.error(err.message || 'Failed to publish assignment')
+      console.error('Assignment creation failed:', err);
+      toast.error(err.message || 'Failed to publish assignment');
     } finally {
-      setLoading(false)
-      setIsUploading(false)
+      setLoading(false);
+      setIsUploading(false);
     }
-  }
+  };
 
-  // Split classes into Junior and Senior sets for cleaner selection
+  // Split classes into Junior, Senior, and Other sets
   const juniorClasses = classes.filter(
     (c) => c.name.toUpperCase().startsWith('JSS') || c.name.toUpperCase().startsWith('JS')
-  )
+  );
   const seniorClasses = classes.filter(
     (c) => c.name.toUpperCase().startsWith('SSS') || c.name.toUpperCase().startsWith('SS')
-  )
+  );
   const otherClasses = classes.filter(
     (c) => !juniorClasses.some((jc) => jc.id === c.id) && !seniorClasses.some((sc) => sc.id === c.id)
-  )
+  );
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-20">
@@ -750,7 +757,6 @@ export default function CreateAssignmentPage() {
           </div>
 
           <div className="space-y-4">
-            {/* Junior Classes */}
             {juniorClasses.length > 0 && (
               <div>
                 <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
@@ -758,7 +764,7 @@ export default function CreateAssignmentPage() {
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {juniorClasses.map((cls) => {
-                    const isSelected = selectedClasses.includes(cls.name)
+                    const isSelected = selectedClasses.includes(cls.name);
                     return (
                       <button
                         key={cls.id}
@@ -774,13 +780,12 @@ export default function CreateAssignmentPage() {
                         {isSelected && <Check className="h-3.5 w-3.5" />}
                         {cls.name}
                       </button>
-                    )
+                    );
                   })}
                 </div>
               </div>
             )}
 
-            {/* Senior Classes */}
             {seniorClasses.length > 0 && (
               <div>
                 <div className="flex items-center gap-1.5 mb-2">
@@ -791,7 +796,7 @@ export default function CreateAssignmentPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {seniorClasses.map((cls) => {
-                    const isSelected = selectedClasses.includes(cls.name)
+                    const isSelected = selectedClasses.includes(cls.name);
                     return (
                       <button
                         key={cls.id}
@@ -807,13 +812,12 @@ export default function CreateAssignmentPage() {
                         {isSelected && <Check className="h-3.5 w-3.5" />}
                         {cls.name}
                       </button>
-                    )
+                    );
                   })}
                 </div>
               </div>
             )}
 
-            {/* Any uncategorized classes */}
             {otherClasses.length > 0 && (
               <div>
                 <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
@@ -821,7 +825,7 @@ export default function CreateAssignmentPage() {
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {otherClasses.map((cls) => {
-                    const isSelected = selectedClasses.includes(cls.name)
+                    const isSelected = selectedClasses.includes(cls.name);
                     return (
                       <button
                         key={cls.id}
@@ -837,14 +841,13 @@ export default function CreateAssignmentPage() {
                         {isSelected && <Check className="h-3.5 w-3.5" />}
                         {cls.name}
                       </button>
-                    )
+                    );
                   })}
                 </div>
               </div>
             )}
           </div>
 
-          {/* Departmental Filter: Visible whenever an SSS class is selected */}
           {hasSeniorSecondary && (
             <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3 bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-xl border">
               <div className="flex items-center justify-between">
@@ -861,8 +864,8 @@ export default function CreateAssignmentPage() {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {DEPARTMENTS.map((dept) => {
-                  const Icon = dept.icon
-                  const isSelected = department === dept.id
+                  const Icon = dept.icon;
+                  const isSelected = department === dept.id;
                   return (
                     <button
                       key={dept.id}
@@ -884,7 +887,7 @@ export default function CreateAssignmentPage() {
                         <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">{dept.desc}</p>
                       </div>
                     </button>
-                  )
+                  );
                 })}
               </div>
             </div>
@@ -901,7 +904,6 @@ export default function CreateAssignmentPage() {
               </h2>
             </div>
 
-            {/* Quick Templates */}
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[11px] text-slate-400 flex items-center gap-1">
                 <Sparkles className="h-3 w-3 text-amber-500" /> Insert:
@@ -1113,5 +1115,5 @@ export default function CreateAssignmentPage() {
         </div>
       </form>
     </div>
-  )
+  );
 }
