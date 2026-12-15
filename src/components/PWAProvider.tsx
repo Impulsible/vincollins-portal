@@ -539,9 +539,15 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   }, [playChimeSound, syncPushSubscription]);
 
   // 4. Supabase Realtime Listener (Fall-through trigger for instant updates)
+  // Unique channel name per effect run prevents the "cannot add postgres_changes
+  // callbacks after subscribe()" race under React 18 StrictMode double-invocation.
   useEffect(() => {
+    const channelName = `assignments-realtime-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+
     const channel = supabase
-      .channel('public:assignments-realtime-global')
+      .channel(channelName)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'assignments' },
@@ -577,7 +583,11 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      try {
+        supabase.removeChannel(channel);
+      } catch (err) {
+        console.warn('[PWA] Realtime channel cleanup:', err);
+      }
     };
   }, [playChimeSound]);
 
