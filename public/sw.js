@@ -1,6 +1,6 @@
-// public/sw.js — Vincollins PWA Service Worker v3
+// public/sw.js — Vincollins PWA Service Worker v4 (With Web Push & Badging)
 
-const CACHE_VERSION = 'v3'
+const CACHE_VERSION = 'v4'
 const STATIC_CACHE  = `vincollins-static-${CACHE_VERSION}`
 const DYNAMIC_CACHE = `vincollins-dynamic-${CACHE_VERSION}`
 const IMAGE_CACHE   = `vincollins-images-${CACHE_VERSION}`
@@ -70,27 +70,17 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
 
-  // Skip non-GET requests
   if (request.method !== 'GET') return
-
-  // Skip chrome-extension and non-http(s)
   if (!url.protocol.startsWith('http')) return
 
-  // ── CRITICAL: Never intercept the PWA start_url launch ───────────────────
-  // /?launch=app is set by manifest start_url.
-  // If the SW serves a cached response here (e.g. a cached /portal page),
-  // the splash screen never sees a fresh "/" and routes to the wrong place.
-  // Always go to network so TwoStageSplashScreen's decision logic runs fresh.
   if (url.pathname === '/' && url.searchParams.get('launch') === 'app') {
-    console.log('[SW] start_url launch detected — bypassing cache')
     event.respondWith(
       fetch(request).catch(() =>
-        // If genuinely offline, serve cached "/" without the param
         caches.match('/').then(
           (cached) =>
             cached ??
             new Response('Offline', {
-              status:  503,
+              status: 503,
               headers: { 'Content-Type': 'text/plain' },
             })
         )
@@ -99,29 +89,24 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Skip network-only patterns (auth, supabase, API, HMR)
   if (NETWORK_ONLY_PATTERNS.some((pattern) => pattern.test(request.url))) {
     return
   }
 
-  // Images / static assets — stale-while-revalidate
   if (STALE_WHILE_REVALIDATE_PATTERNS.some((p) => p.test(request.url))) {
     event.respondWith(staleWhileRevalidate(request, IMAGE_CACHE))
     return
   }
 
-  // HTML navigation — network first, offline fallback
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstWithOfflineFallback(request))
     return
   }
 
-  // Everything else — network first
   event.respondWith(networkFirst(request, DYNAMIC_CACHE))
 })
 
 // ── Strategies ────────────────────────────────────────────────────────────────
-
 async function networkFirst(request, cacheName) {
   try {
     const response = await fetch(request)
@@ -137,7 +122,7 @@ async function networkFirst(request, cacheName) {
 }
 
 async function staleWhileRevalidate(request, cacheName) {
-  const cache  = await caches.open(cacheName)
+  const cache = await caches.open(cacheName)
   const cached = await cache.match(request)
 
   const fetchPromise = fetch(request)
@@ -159,15 +144,12 @@ async function networkFirstWithOfflineFallback(request) {
     }
     return response
   } catch {
-    // 1. Try cached version of this exact page
     const cached = await caches.match(request)
     if (cached) return cached
 
-    // 2. Try pre-cached offline page
     const offline = await caches.match('/offline.html')
     if (offline) return offline
 
-    // 3. Inline fallback
     return new Response(
       `<!DOCTYPE html>
 <html lang="en">
@@ -190,19 +172,14 @@ async function networkFirstWithOfflineFallback(request) {
         background: white; color: #0A2472; border: none;
         padding: 0.75rem 2rem; border-radius: 9999px;
         font-size: 1rem; font-weight: 600; cursor: pointer;
-        transition: opacity 0.2s;
       }
-      button:hover { opacity: 0.9; }
     </style>
   </head>
   <body>
     <div class="box">
       <div class="icon">📡</div>
       <h1>No Connection</h1>
-      <p>
-        Vincollins Portal needs an internet connection.<br />
-        Please check your network and try again.
-      </p>
+      <p>Vincollins Portal needs an internet connection.<br />Please check your network and try again.</p>
       <button onclick="window.location.reload()">Try Again</button>
     </div>
   </body>
@@ -212,11 +189,116 @@ async function networkFirstWithOfflineFallback(request) {
   }
 }
 
+// ── PUSH NOTIFICATIONS ────────────────────────────────────────────────────────
+self.addEventListener('push', (event) => {
+  if (!event.data) return
+
+  let payload = {
+    title: 'Vincollins College',
+    body: 'You have a new update.',
+    url: '/',
+    tag: 'vincollins-notification',
+    badgeCount: 1,
+  }
+
+  try {
+    payload = { ...payload, ...event.data.json() }
+  } catch {
+    payload.body = event.data.text()
+  }
+
+  const options = {
+    body: payload.body,
+    icon: payload.icon || '/favicon.png',
+    badge: payload.badge || '/favicon.png',
+    vibrate: [120, 80, 120, 80, 240],
+    tag: payload.tag || 'vincollins-update',
+    renotify: true,
+    data: {
+      url: payload.url || '/',
+      timestamp: Date.now(),
+    },
+    actions: [
+      { action: 'open', title: 'View Now' },
+      { action: 'dismiss', title: 'Dismiss' },
+    ],
+  }
+
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(payload.title, options),
+      // Update Native App Icon Badge (Phone & Laptop Taskbar)
+      'setAppBadge' in navigator
+        ? navigator.setAppBadge(payload.badgeCount ?? 1).catch(() => {})
+        : Promise.resolve(),
+    ])
+  )
+})
+
+// ── NOTIFICATION CLICK ────────────────────────────────────────────────────────
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+
+  if (event.action === 'dismiss') return
+
+  const targetUrl = event.notification.data?.url || '/'
+
+  event.waitUntil(
+    (async () => {
+      // Clear app badge when notification is opened
+      if ('clearAppBadge' in navigator) {
+        navigator.clearAppBadge().catch(() => {})
+      }
+
+      // If an existing window/tab is open, focus it and navigate
+      const windowClients = await clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      })
+
+      for (const client of windowClients) {
+        if ('focus' in client) {
+          await client.focus()
+          if ('navigate' in client) {
+            return client.navigate(targetUrl)
+          }
+        }
+      }
+
+      // Otherwise open a new window
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl)
+      }
+    })()
+  )
+})
+
+// ── PUSH SUBSCRIPTION CHANGE ──────────────────────────────────────────────────
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    self.registration.pushManager
+      .subscribe(event.oldSubscription.options)
+      .then((subscription) => {
+        return fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscription }),
+        })
+      })
+      .catch((err) => console.error('[SW] Subscription refresh failed:', err))
+  )
+})
+
 // ── Messages ──────────────────────────────────────────────────────────────────
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') {
-    console.log('[SW] Skip waiting — updating now')
     self.skipWaiting()
+  }
+
+  if (event.data?.type === 'CLEAR_BADGE') {
+    if ('clearAppBadge' in navigator) {
+      navigator.clearAppBadge().catch(() => {})
+    }
   }
 
   if (event.data?.type === 'GET_VERSION') {

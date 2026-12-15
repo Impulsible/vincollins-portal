@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { useReactToPrint } from 'react-to-print'
 import {
   Loader2, Printer, Download, ArrowLeft, Calendar, Award, TrendingUp, TrendingDown,
-  School, Mail, Phone, User, Sparkles, LayoutDashboard, FileX, Lock, RefreshCw,
+  School, User, Sparkles, LayoutDashboard, FileX, Lock, RefreshCw,
   ShieldCheck, CheckCircle2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,7 @@ const SUBJECT_NAME_MAP: Record<string, string> = {
   'PHE': 'PHE',
   'English': 'English Language',
   'Eng': 'English Language',
+  'English Studies': 'English Studies',
   'Math': 'Mathematics',
   'Maths': 'Mathematics',
   'Agric': 'Agricultural Science',
@@ -34,8 +35,9 @@ const SUBJECT_NAME_MAP: Record<string, string> = {
   'ICT': 'Information Technology',
   'Comp Sci': 'Information Technology',
   'Computer Science': 'Information Technology',
-  'CRK': 'CRS',
-  'Christian Religious Knowledge': 'CRS',
+  'CRK': 'Christian Religious Studies',
+  'CRS': 'Christian Religious Studies',
+  'Christian Religious Knowledge': 'Christian Religious Studies',
   'Civic': 'Civic Education',
   'Govt': 'Government',
   'Lit': 'Literature in English',
@@ -103,7 +105,7 @@ const DEFAULT_SCHOOL: SchoolSettings = {
   address: '7/9 Lawani Street, off Ishaga Rd, Surulere, Lagos',
   phone: '+234 912 1155 554',
   email: 'vincollinscollege@gmail.com',
-  motto: 'Geared Towards Excellence',
+  motto: 'Geared Towards Success',
 }
 
 // ── Grade Scales ─────────────────────────────────────────────────────────────
@@ -210,7 +212,7 @@ export default function StudentReportCardPage() {
           page-break-inside: avoid !important;
           break-inside: avoid !important;
         }
-        .bg-blue-800, .bg-blue-700, .bg-blue-600, .bg-royal-header {
+        .bg-blue-800, .bg-blue-700, .bg-blue-600 {
           background-color: #1e40af !important;
           color: #ffffff !important;
         }
@@ -462,8 +464,8 @@ export default function StudentReportCardPage() {
         'Biology': 7, 'Agricultural Science': 8, 'Basic Technology': 9,
         'Economics': 10, 'Geography': 11, 'Social Studies': 12, 'Civic Education': 13,
         'Government': 14, 'History': 15, 'Commerce': 16, 'Financial Accounting': 17,
-        'Business Studies': 18, 'Literature in English': 19, 'CRS': 20, 'CCA': 21,
-        'Creative Arts': 21, 'Music': 22, 'Yoruba': 23, 'French': 23,
+        'Business Studies': 18, 'Literature in English': 19, 'Christian Religious Studies': 20, 'CRS': 20,
+        'CCA': 21, 'Creative Arts': 21, 'Music': 22, 'Yoruba': 23, 'French': 23,
         'Data Processing': 24, 'Information Technology': 25, 'Home Economics': 26,
         'PHE': 27, 'Security Education': 28,
       }
@@ -588,7 +590,7 @@ export default function StudentReportCardPage() {
   const ratings = generateRatings()
   const fmtNextTerm = nextTermDate
     ? new Date(nextTermDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })
-    : 'To be announced'
+    : '11 January 2027'
 
   const bestSubject = subjects.length > 0 ? subjects.reduce((a, b) => (a.total > b.total ? a : b)) : null
   const worstSubject = subjects.length > 0 ? subjects.reduce((a, b) => (a.total < b.total ? a : b)) : null
@@ -788,7 +790,7 @@ export default function StudentReportCardPage() {
         </div>
       )}
 
-      {/* ══ REPORT CARD DOCUMENT (MOBILE-FIRST RESPONSIVE + STRICT A4 PRINT) ═ */}
+      {/* ══ REPORT CARD DOCUMENT (MATCHING IMAGES 2 & 3 PIXEL-PERFECTLY) ══════ */}
       {hasReport && (
         <div
           ref={printRef}
@@ -816,14 +818,14 @@ export default function StudentReportCardPage() {
             <div className="absolute bottom-1 left-1 w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 border-b-2 border-l-2 border-[#b45309] pointer-events-none" />
             <div className="absolute bottom-1 right-1 w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 border-b-2 border-r-2 border-[#b45309] pointer-events-none" />
 
-            {/* ── SCHOOL HEADER (LOCKED RESPONSIVE MOBILE SIZING) ── */}
+            {/* ── SCHOOL HEADER (AS SHOWN IN IMAGE 2) ── */}
             <div className={cn(
               "border-b-2 border-[#0f2444] dark:border-blue-800",
               isDense ? "pb-1.5 mb-1.5 print:pb-1.5 print:mb-1.5" : "pb-2 mb-2 sm:pb-3 sm:mb-3"
             )}>
               <div className="flex flex-row items-center justify-between gap-1.5 sm:gap-3.5">
 
-                {/* School Logo Frame (Fixed Dimensions Prevent Mobile Blown-Up Bug) */}
+                {/* School Logo Frame */}
                 <div className="shrink-0 w-11 h-11 sm:w-16 sm:h-16 print:w-12 print:h-12 border-2 border-blue-900 dark:border-blue-700 rounded bg-blue-50/50 dark:bg-blue-950/30 p-0.5 sm:p-1 flex items-center justify-center overflow-hidden">
                   {school.logo_url ? (
                     <img
@@ -836,7 +838,7 @@ export default function StudentReportCardPage() {
                   )}
                 </div>
 
-                {/* School Title & Report Headline (Center Auto-Fit) */}
+                {/* School Title & Academic Performance Report Header */}
                 <div className="flex-1 text-center min-w-0 px-0.5">
                   <h1 className="font-extrabold uppercase text-[#0f2444] dark:text-blue-300 tracking-tight sm:tracking-wide text-[11px] xs:text-[13px] sm:text-lg md:text-xl print:text-base leading-tight truncate">
                     {school.name}
@@ -852,7 +854,7 @@ export default function StudentReportCardPage() {
                   </div>
 
                   <p className="text-[7px] xs:text-[8px] sm:text-[9.5px] print:text-[8px] italic text-amber-700 dark:text-amber-500 font-semibold truncate">
-                    "{school.motto}"
+                    "{school.motto || 'Geared Towards Success'}"
                   </p>
 
                   <div className="border-t border-slate-200 dark:border-blue-900/50 mt-0.5 pt-0.5">
@@ -860,13 +862,13 @@ export default function StudentReportCardPage() {
                       Academic Performance Report
                     </h2>
                     <p className="text-[7.5px] xs:text-[8.5px] sm:text-[9.5px] print:text-[8px] font-bold text-slate-700 dark:text-slate-300">
-                      {selectedYear} &bull; {termLabel}
+                      Academic Session: {selectedYear} &bull; {termLabel}
                     </p>
                   </div>
                 </div>
 
-                {/* Student Passport Photo (Fixed Dimensions) */}
-                <div className="shrink-0 relative w-11 h-14 sm:w-16 sm:h-20 print:w-12 print:h-16 border-2 border-amber-600/90 rounded overflow-hidden bg-slate-100 dark:bg-slate-800 shadow-xs flex items-center justify-center">
+                {/* ── STUDENT PASSPORT PHOTO WITH VERIFIED INK WATERMARK (IMAGE 2) ── */}
+                <div className="shrink-0 relative w-12 h-16 sm:w-16 sm:h-20 print:w-12 print:h-16 border-2 border-amber-600/90 rounded-sm overflow-hidden bg-slate-100 dark:bg-slate-800 shadow-xs flex items-center justify-center">
                   {student.photo_url ? (
                     <img
                       src={student.photo_url}
@@ -879,28 +881,33 @@ export default function StudentReportCardPage() {
                       <span className="text-[6.5px] sm:text-[7.5px] uppercase tracking-wider font-bold mt-0.5">Photo</span>
                     </div>
                   )}
-                  <div className="absolute -bottom-1.5 -right-1.5 w-7 h-7 sm:w-9 sm:h-9 border border-blue-900/60 dark:border-blue-400/80 rounded-full flex flex-col items-center justify-center bg-blue-900/10 backdrop-blur-[0.5px] pointer-events-none rotate-[-20deg]">
-                    <span className="text-[3.5px] sm:text-[4.5px] font-black tracking-tight text-blue-950 dark:text-blue-200 uppercase leading-none">VERIFIED</span>
-                    <ShieldCheck className="h-1.5 w-1.5 text-blue-900 dark:text-blue-300" />
+
+                  {/* Watermark Verified Seal over Passport Corner (Matching Image 2) */}
+                  <div className="absolute -bottom-1.5 -right-1.5 w-7 h-7 sm:w-9 sm:h-9 print:w-7 print:h-7 rounded-full border border-blue-900/80 dark:border-blue-400/90 flex flex-col items-center justify-center bg-blue-900/20 backdrop-blur-[0.5px] pointer-events-none rotate-[-22deg] select-none shadow-xs">
+                    <div className="w-[88%] h-[88%] rounded-full border border-dashed border-blue-900/90 dark:border-blue-300/90 flex flex-col items-center justify-center p-0.5">
+                      <span className="text-[3px] sm:text-[4px] print:text-[3px] font-black tracking-tight text-blue-950 dark:text-blue-100 uppercase leading-none">VERIFIED</span>
+                      <ShieldCheck className="h-1.5 w-1.5 sm:h-2 sm:w-2 print:h-1.5 print:w-1.5 text-blue-900 dark:text-blue-200 mt-0.2" />
+                    </div>
                   </div>
                 </div>
+
               </div>
             </div>
 
-            {/* ── STUDENT DETAILS METADATA ── */}
+            {/* ── STUDENT DETAILS METADATA BAR ── */}
             <div className={cn(
               "grid grid-cols-2 gap-x-2 sm:gap-x-4 gap-y-0.5 text-[8.5px] xs:text-[9.5px] sm:text-xs print:text-[8.5px]",
               isDense ? "mb-1.5 print:mb-1" : "mb-2 sm:mb-3"
             )}>
               <div className="flex items-baseline gap-1 py-0.2 min-w-0">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 text-[8px] xs:text-[9px] sm:text-[11px]">Name:</span>
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 text-[8px] xs:text-[9px] sm:text-[11px]">Student Name:</span>
                 <span className="flex-1 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.2 uppercase truncate">
                   {fullName}
                 </span>
               </div>
 
               <div className="flex items-baseline gap-1 py-0.2 min-w-0">
-                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 text-[8px] xs:text-[9px] sm:text-[11px]">Adm No:</span>
+                <span className="font-bold text-slate-600 dark:text-slate-400 shrink-0 text-[8px] xs:text-[9px] sm:text-[11px]">Admission No:</span>
                 <span className="flex-1 font-bold text-slate-900 dark:text-slate-100 border-b border-dotted border-slate-400 pb-0.2 truncate">
                   {displayAdmissionNo}
                 </span>
@@ -931,7 +938,7 @@ export default function StudentReportCardPage() {
               {/* LEFT COLUMN: SCORES TABLE & REMARKS WITH AUTHENTIC SEAL */}
               <div className={cn("min-w-0", isDense ? "space-y-1.5 sm:space-y-2 print:space-y-1.5" : "space-y-2 sm:space-y-3")}>
 
-                {/* Scores Table (Optimized Percentages to Never Cut Off Remark on Mobile) */}
+                {/* Scores Table */}
                 <div className="border border-blue-900 dark:border-blue-800 rounded-sm overflow-hidden print:border-blue-900 w-full">
                   <table className={cn(
                     "w-full border-collapse table-fixed",
@@ -1048,7 +1055,7 @@ export default function StudentReportCardPage() {
                   </div>
                 </div>
 
-                {/* Principal Remark with Concentric Official Stamped Seal */}
+                {/* ── PRINCIPAL'S REMARK WITH OFFICIAL STAMPED SEAL (AS IN IMAGE 3) ── */}
                 <div className="border border-blue-300 dark:border-blue-900/60 rounded-sm overflow-hidden bg-white dark:bg-slate-900 relative print:border-blue-300">
                   <div className={cn(
                     "bg-blue-800 text-white font-bold flex items-center gap-1 print:bg-blue-800",
@@ -1058,34 +1065,41 @@ export default function StudentReportCardPage() {
                     <span>PRINCIPAL'S REMARK &amp; ENDORSEMENT</span>
                   </div>
                   <div className={cn(
-                    "italic leading-snug text-slate-800 dark:text-slate-200 break-words pr-14 xs:pr-18 font-medium",
+                    "italic leading-snug text-slate-800 dark:text-slate-200 break-words pr-16 xs:pr-20 font-medium",
                     isDense ? "p-1.5 text-[8.5px] xs:text-[9px] print:text-[8.5px] min-h-[32px]" : "p-2 text-[9.5px] sm:text-[10.5px] min-h-[40px]"
                   )}>
-                    {principalComment || 'Good results, encouraged to sustain focus and continuous academic excellence.'}
+                    {principalComment || 'Strong achievement! Keep up the commendable focus and academic discipline.'}
                   </div>
 
-                  {/* Embossed Verification Seal */}
-                  <div className="absolute right-1 bottom-1 pointer-events-none select-none rotate-[-12deg] opacity-95 print:opacity-100">
+                  {/* ── CONCENTRIC OFFICIAL STAMPED SEAL (IMAGE 3) ── */}
+                  <div className="absolute right-1.5 bottom-1 pointer-events-none select-none rotate-[-10deg] opacity-95 print:opacity-100 z-10">
                     <div className={cn(
-                      "rounded-full border-2 border-dashed border-blue-800 dark:border-blue-400 p-0.5 flex items-center justify-center bg-blue-50/20 backdrop-blur-[0.5px]",
-                      isDense ? "w-11 h-11 xs:w-13 xs:h-13 sm:w-15 sm:h-15 print:w-11 print:h-11" : "w-13 h-13 sm:w-16 sm:h-16"
+                      "rounded-full border-[1.5px] border-dashed border-[#1e40af] dark:border-blue-400 p-[2px] flex items-center justify-center bg-white/90 dark:bg-slate-900/90 shadow-xs",
+                      isDense ? "w-[52px] h-[52px] xs:w-[58px] xs:h-[58px] print:w-[52px] print:h-[52px]" : "w-[58px] h-[58px] sm:w-[68px] sm:h-[68px] print:w-[56px] print:h-[56px]"
                     )}>
-                      <div className="w-full h-full rounded-full border border-blue-800 dark:border-blue-400 flex flex-col items-center justify-center text-center p-0.2">
-                        <ShieldCheck className={cn("text-blue-800 dark:text-blue-300 leading-none", isDense ? "h-2 w-2" : "h-3 w-3")} />
-                        <span className="text-[4px] xs:text-[5px] font-black tracking-wider text-blue-900 dark:text-blue-200 uppercase leading-none mt-0.2">
+                      <div className="w-full h-full rounded-full border-[1.2px] border-[#1e40af] dark:border-blue-400 flex flex-col items-center justify-center text-center p-0.5">
+                        <ShieldCheck className={cn("text-[#1e40af] dark:text-blue-300 stroke-[2.2]", isDense ? "h-2 w-2" : "h-2.5 w-2.5 sm:h-3 sm:w-3")} />
+                        <span className="text-[4px] xs:text-[4.5px] sm:text-[5.2px] font-black tracking-wider text-[#0f2444] dark:text-blue-200 uppercase leading-none mt-0.5">
                           VINCOLLINS
                         </span>
-                        <span className="text-[3.5px] xs:text-[4px] font-extrabold text-amber-700 dark:text-amber-400 tracking-tight leading-none">
+                        <span className="text-[3.5px] xs:text-[4px] sm:text-[4.8px] font-black tracking-wider text-[#0f2444] dark:text-blue-200 uppercase leading-tight">
+                          COLLEGE
+                        </span>
+                        <span className="text-[3px] xs:text-[3.5px] sm:text-[4px] font-extrabold text-[#d97706] dark:text-amber-400 tracking-tight leading-none my-0.2">
                           ★ VERIFIED ★
+                        </span>
+                        <span className="text-[2.8px] xs:text-[3.2px] sm:text-[3.8px] font-bold text-[#1e40af] dark:text-blue-300 tracking-widest uppercase leading-none">
+                          OFFICIAL SEAL
                         </span>
                       </div>
                     </div>
                   </div>
 
+                  {/* Endorsement Status Bar */}
                   <div className="px-1.5 py-0.5 text-[7.5px] xs:text-[8px] sm:text-[8.5px] print:text-[7.5px] text-slate-500 dark:text-slate-400 border-t border-blue-100 dark:border-blue-900/40 flex items-center justify-between print:border-blue-100">
                     <span>Signed: <strong className="text-slate-800 dark:text-slate-200">School Administrator</strong></span>
-                    <span className="text-blue-700 dark:text-blue-300 font-bold uppercase tracking-wider pr-12 xs:pr-16">
-                      Approved
+                    <span className="text-[#1e40af] dark:text-blue-300 font-extrabold uppercase tracking-wider pr-14 xs:pr-18">
+                      APPROVED RECORD
                     </span>
                   </div>
                 </div>
