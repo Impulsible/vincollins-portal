@@ -11,6 +11,7 @@
   "categories": ["education"],
   "lang": "en-NG",
   "dir": "ltr",
+  "gcm_sender_id": "103953800507",
   "icons": [
     {
       "src": "/images/icons/icon-192.png",
