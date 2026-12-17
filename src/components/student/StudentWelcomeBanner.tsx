@@ -2,10 +2,10 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import {
+import { 
   GraduationCap, Award, TrendingUp, Clock, CheckCircle2, BookOpen,
   AlertCircle, Timer, Quote, Globe2
 } from 'lucide-react'
@@ -45,27 +45,11 @@ interface StudentWelcomeBannerProps {
 
 const STORAGE_KEY = 'student_session_start'
 
-// Class-level fallback ONLY (used when student_term_progress has no row).
-// JSS: 17 (CRS optional, excluded by default); SS: 10 (senior subjects).
 const getSubjectCountByClassLevel = (className: string): number => {
   if (!className) return 0
-  const normalizedClass = className.trim().toUpperCase().replace(/[\s.]/g, '')
-  if (
-    normalizedClass.includes('JSS1') ||
-    normalizedClass.includes('JSS2') ||
-    normalizedClass.includes('JSS3') ||
-    normalizedClass.includes('JS1') ||
-    normalizedClass.includes('JS2') ||
-    normalizedClass.includes('JS3')
-  ) return 17
-  if (
-    normalizedClass.includes('SS1') ||
-    normalizedClass.includes('SS2') ||
-    normalizedClass.includes('SS3') ||
-    normalizedClass.includes('SSS1') ||
-    normalizedClass.includes('SSS2') ||
-    normalizedClass.includes('SSS3')
-  ) return 10
+  const normalizedClass = className.trim().toUpperCase().replace(/\s/g, '')
+  if (normalizedClass.includes('JSS1') || normalizedClass.includes('JSS2') || normalizedClass.includes('JSS3')) return 18
+  if (normalizedClass.includes('SS1') || normalizedClass.includes('SS2') || normalizedClass.includes('SS3')) return 10
   return 0
 }
 
@@ -201,6 +185,40 @@ async function getGradeFromDB(percentage: number): Promise<{ grade: string; colo
   return { grade: 'F', color: 'text-red-400', description: 'Fail' }
 }
 
+async function getSubjectCountFromDB(className: string): Promise<number> {
+  if (!className) return 0
+  
+  const classCount = getSubjectCountByClassLevel(className)
+  if (classCount > 0) return classCount
+
+  const cacheKey = `class_subj_count_${className}`
+  if (typeof window !== 'undefined') {
+    const cached = sessionStorage.getItem(cacheKey)
+    if (cached) return Number(cached)
+  }
+
+  try {
+    const { data: exams, error: examsError } = await supabase
+      .from('exams')
+      .select('subject')
+      .eq('class', className)
+      .not('subject', 'is', null)
+
+    if (!examsError && exams && exams.length > 0) {
+      const uniqueSubjects = new Set(exams.map((e: any) => e.subject))
+      if (uniqueSubjects.size > 0) {
+        if (typeof window !== 'undefined') {
+          sessionStorage.setItem(cacheKey, String(uniqueSubjects.size))
+        }
+        return uniqueSubjects.size
+      }
+    }
+  } catch {
+    // Ignore error
+  }
+  return 0
+}
+
 function formatSessionDuration(totalSeconds: number): string {
   const h = Math.floor(totalSeconds / 3600)
   const m = Math.floor((totalSeconds % 3600) / 60)
@@ -216,9 +234,10 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
   const [sessionStart, setSessionStart] = useState<Date | null>(null)
   const [avatarError, setAvatarError] = useState(false)
   const [liveStats, setLiveStats] = useState<StudentStats | null>(stats)
+  const [subjectCount, setSubjectCount] = useState<number>(0)
   const [langIndex, setLangIndex] = useState<number>(0)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
-
+  
   const refreshTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   const firstName = getFirstName(profile?.full_name || 'Student')
@@ -228,63 +247,39 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
 
   useEffect(() => { setLiveStats(stats) }, [stats])
 
-  // Authoritative term progress from DB (17/18 for JSS, 10 for SS, etc.)
+  useEffect(() => {
+    if (profile?.class) {
+      getSubjectCountFromDB(profile.class).then(setSubjectCount).catch(() => {
+        setSubjectCount(getSubjectCountByClassLevel(profile.class))
+      })
+    }
+  }, [profile?.class])
+
+  // Unified Realtime channel (single connection per student)
   useEffect(() => {
     if (!profile?.id) return
-    let cancelled = false
 
-    const loadTermProgress = async () => {
-      const { data, error } = await supabase
-        .from('student_term_progress')
-        .select('average_score, total_subjects, completed_exams, progress_percentage, grade, term, session_year, updated_at')
-        .eq('student_id', profile.id)
-        .eq('term', 'first')
-        .eq('session_year', '2026/2027')
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-
-      if (cancelled || error || !data) return
-
-      setLiveStats((prev) => ({
-        ...(prev || {}),
-        averageScore: Number(data.average_score ?? 0),
-        completedExams: Number(data.completed_exams ?? 0),
-        totalSubjects: Number(data.total_subjects ?? 0),
-        currentGrade: data.grade ?? prev?.currentGrade ?? 'A',
-      }))
-    }
-
-    loadTermProgress()
-
-    const channel = supabase
-      .channel(`banner-term-progress-${profile.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'student_term_progress', filter: `student_id=eq.${profile.id}` },
-        () => loadTermProgress()
-      )
-      .subscribe()
-
-    return () => {
-      cancelled = true
-      supabase.removeChannel(channel)
-    }
-  }, [profile?.id])
-
-  // Parent realtime refresh
-  useEffect(() => {
-    if (!profile?.id) return
     const handleDebouncedRefresh = () => {
       if (refreshTimeoutRef.current) clearTimeout(refreshTimeoutRef.current)
-      refreshTimeoutRef.current = setTimeout(() => onRefresh?.(), 2000)
+      refreshTimeoutRef.current = setTimeout(() => {
+        onRefresh?.()
+      }, 2000)
     }
 
     const channel = supabase
       .channel(`student-stats-${profile.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_attempts', filter: `student_id=eq.${profile.id}` }, handleDebouncedRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'ca_scores', filter: `student_id=eq.${profile.id}` }, handleDebouncedRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'report_cards', filter: `student_id=eq.${profile.id}` }, handleDebouncedRefresh)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'exam_attempts',
+        filter: `student_id=eq.${profile.id}`
+      }, handleDebouncedRefresh)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'ca_scores',
+        filter: `student_id=eq.${profile.id}`
+      }, handleDebouncedRefresh)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'report_cards',
+        filter: `student_id=eq.${profile.id}`
+      }, handleDebouncedRefresh)
       .subscribe()
 
     return () => {
@@ -296,6 +291,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
   useEffect(() => {
     setMounted(true)
     setCurrentTime(new Date())
+    
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
       setSessionStart(new Date(stored))
@@ -304,6 +300,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
       localStorage.setItem(STORAGE_KEY, start.toISOString())
       setSessionStart(start)
     }
+
     const timer = setInterval(() => setCurrentTime(new Date()), 1000)
     return () => clearInterval(timer)
   }, [])
@@ -385,18 +382,11 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
     return `Session ${formatSessionDuration(totalSeconds)}`
   }, [currentTime, sessionStart])
 
+  const totalSubjects = liveStats?.totalSubjects || subjectCount || getSubjectCountByClassLevel(studentClass) || 0
   const completedExams = liveStats?.completedExams ?? 0
   const averageScore = liveStats?.averageScore ?? 0
   const availableExams = liveStats?.availableExams ?? 0
   const pendingTheoryCount = liveStats?.pendingTheoryCount ?? 0
-
-  // Never hardcode: DB totalSubjects wins; else completedExams; else class-level (17 JSS / 10 SS)
-  const totalSubjects =
-    liveStats?.totalSubjects && liveStats.totalSubjects > 0
-      ? liveStats.totalSubjects
-      : completedExams > 0
-        ? completedExams
-        : (getSubjectCountByClassLevel(studentClass) || 0)
 
   const [gradeInfo, setGradeInfo] = useState<{ grade: string; color: string; description: string }>({
     grade: 'N/A', color: 'text-slate-400', description: ''
@@ -431,7 +421,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
   }
 
   return (
-    <motion.div
+    <motion.div 
       initial={prefersReducedMotion ? false : { opacity: 0, y: -12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
@@ -443,6 +433,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
 
       <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-5 md:gap-6">
         <div className="flex-1 w-full min-w-0">
+          
           {/* Top Meta Row */}
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-3">
             <span className="text-[11px] sm:text-xs font-medium bg-white/10 px-2.5 py-1 rounded-full backdrop-blur-sm text-slate-200 border border-white/10">
@@ -592,6 +583,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
       {/* Stats Cards */}
       <div className="relative z-10 mt-5 pt-4 border-t border-slate-700/60">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          
           <div className="group cursor-default bg-white/5 border border-slate-700/50 rounded-xl p-3 hover:bg-white/10 transition-colors">
             <div className="flex items-center justify-between mb-1">
               <p className={cn("text-2xl md:text-3xl font-bold transition-colors", availableExams > 0 ? "text-white group-hover:text-emerald-300" : "text-slate-500")}>
