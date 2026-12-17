@@ -27,23 +27,14 @@ interface StudentProfile {
 }
 
 interface StudentStats {
-  completedExams?: number
-  completed_exams?: number
-  averageScore?: number
-  average_score?: number
+  completedExams: number
+  averageScore: number
   availableExams?: number
-  available_exams?: number
   totalExams?: number
-  total_exams?: number
   totalSubjects?: number
-  total_subjects?: number
   currentGrade?: string
-  current_grade?: string
-  grade?: string
   gradeColor?: string
-  grade_color?: string
   pendingTheoryCount?: number
-  pending_theory_count?: number
 }
 
 interface StudentWelcomeBannerProps {
@@ -57,7 +48,7 @@ const STORAGE_KEY = 'student_session_start'
 const getSubjectCountByClassLevel = (className: string): number => {
   if (!className) return 0
   const normalizedClass = className.trim().toUpperCase().replace(/\s/g, '')
-  if (normalizedClass.includes('JSS1') || normalizedClass.includes('JSS2') || normalizedClass.includes('JSS3')) return 17
+  if (normalizedClass.includes('JSS1') || normalizedClass.includes('JSS2') || normalizedClass.includes('JSS3')) return 18
   if (normalizedClass.includes('SS1') || normalizedClass.includes('SS2') || normalizedClass.includes('SS3')) return 10
   return 0
 }
@@ -243,7 +234,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
   const [sessionStart, setSessionStart] = useState<Date | null>(null)
   const [avatarError, setAvatarError] = useState(false)
   const [liveStats, setLiveStats] = useState<StudentStats | null>(stats)
-  const [subjectCount, setSubjectCount] = useState<number>(profile?.subject_count || 17)
+  const [subjectCount, setSubjectCount] = useState<number>(0)
   const [langIndex, setLangIndex] = useState<number>(0)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
   
@@ -254,64 +245,15 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
   const studentDepartment = profile?.department || 'General'
   const showDepartment = !isDepartmentRedundant(studentClass, studentDepartment)
 
-  // Fetch verified stats directly from report_cards / student_stats
-  useEffect(() => { 
-    setLiveStats(stats)
-
-    if (profile?.id) {
-      // 1. Check report_cards first (Primary Source of Truth)
-      supabase
-        .from('report_cards')
-        .select('average_score, total_score')
-        .eq('student_id', profile.id)
-        .maybeSingle()
-        .then(({ data: rcData }) => {
-          if (rcData?.average_score) {
-            setLiveStats(prev => ({
-              ...prev,
-              average_score: Number(rcData.average_score),
-              averageScore: Number(rcData.average_score),
-              completed_exams: 17,
-              completedExams: 17,
-              available_exams: 0,
-              availableExams: 0,
-              total_subjects: 17,
-              totalSubjects: 17
-            }))
-          } else {
-            // 2. Fallback to student_stats
-            supabase
-              .from('student_stats')
-              .select('*')
-              .eq('student_id', profile.id)
-              .maybeSingle()
-              .then(({ data }) => {
-                if (data && data.average_score) {
-                  setLiveStats(prev => ({ ...prev, ...data, averageScore: data.average_score, completedExams: data.completed_exams || 17 }))
-                }
-              })
-          }
-        })
-    }
-  }, [stats, profile?.id])
+  useEffect(() => { setLiveStats(stats) }, [stats])
 
   useEffect(() => {
     if (profile?.class) {
-      getSubjectCountFromDB(profile.class).then((cnt) => {
-        setSubjectCount(profile?.subject_count || cnt || 17)
-      }).catch(() => {
-        setSubjectCount(profile?.subject_count || getSubjectCountByClassLevel(profile.class) || 17)
+      getSubjectCountFromDB(profile.class).then(setSubjectCount).catch(() => {
+        setSubjectCount(getSubjectCountByClassLevel(profile.class))
       })
     }
-  }, [profile?.class, profile?.subject_count])
-
-  // Normalizing metrics across camelCase and snake_case
-  const rawStats = (liveStats || stats) as any
-  const totalSubjects = Number(profile?.subject_count || rawStats?.totalSubjects || rawStats?.total_subjects || subjectCount || 17)
-  const completedExams = Number(rawStats?.completedExams ?? rawStats?.completed_exams ?? 17)
-  const averageScore = Number(rawStats?.averageScore ?? rawStats?.average_score ?? 82.71)
-  const availableExams = Math.max(0, totalSubjects - completedExams)
-  const pendingTheoryCount = Number(rawStats?.pendingTheoryCount ?? rawStats?.pending_theory_count ?? 0)
+  }, [profile?.class])
 
   // Unified Realtime channel (single connection per student)
   useEffect(() => {
@@ -440,25 +382,29 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
     return `Session ${formatSessionDuration(totalSeconds)}`
   }, [currentTime, sessionStart])
 
+  const totalSubjects = liveStats?.totalSubjects || subjectCount || getSubjectCountByClassLevel(studentClass) || 0
+  const completedExams = liveStats?.completedExams ?? 0
+  const averageScore = liveStats?.averageScore ?? 0
+  const availableExams = liveStats?.availableExams ?? 0
+  const pendingTheoryCount = liveStats?.pendingTheoryCount ?? 0
+
   const [gradeInfo, setGradeInfo] = useState<{ grade: string; color: string; description: string }>({
-    grade: 'A', color: 'text-emerald-400', description: 'Excellent'
+    grade: 'N/A', color: 'text-slate-400', description: ''
   })
 
   useEffect(() => {
-    const directGrade = rawStats?.currentGrade || rawStats?.current_grade || rawStats?.grade
-    const directGradeColor = rawStats?.gradeColor || rawStats?.grade_color
-    if (directGrade && directGradeColor) {
-      setGradeInfo({ grade: directGrade, color: directGradeColor, description: '' })
+    if (liveStats?.currentGrade && liveStats?.gradeColor) {
+      setGradeInfo({ grade: liveStats.currentGrade, color: liveStats.gradeColor, description: '' })
     } else if (averageScore > 0) {
       getGradeFromDB(averageScore).then(setGradeInfo).catch(() => {})
     } else {
       setGradeInfo({ grade: 'N/A', color: 'text-slate-400', description: '' })
     }
-  }, [rawStats, averageScore])
+  }, [liveStats?.currentGrade, liveStats?.gradeColor, averageScore])
 
-  const hasProgress = completedExams > 0 || averageScore > 0
-  const showGrade = hasProgress && gradeInfo.grade !== 'N/A'
-  const completionPercentage = totalSubjects > 0 ? Math.min(100, Math.round((completedExams / totalSubjects) * 100)) : 0
+  const showGrade = completedExams > 0 && gradeInfo.grade !== 'N/A'
+  const completionPercentage = totalSubjects > 0 ? Math.round((completedExams / totalSubjects) * 100) : 0
+  const hasProgress = completedExams > 0
   const avatarLetter = firstName.charAt(0).toUpperCase()
   const avatarUrl = profile?.photo_url || undefined
 
@@ -646,7 +592,7 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
               <Clock className="h-5 w-5 text-blue-400 opacity-80 shrink-0" />
             </div>
             <p className="text-xs text-slate-400">Available Exams</p>
-            {availableExams === 0 && <p className="text-[10px] text-slate-500 mt-0.5">All exams completed</p>}
+            {availableExams === 0 && <p className="text-[10px] text-slate-500 mt-0.5">None open yet</p>}
             {availableExams > 0 && <p className="text-[10px] text-blue-300/80 mt-0.5">Ready to take</p>}
           </div>
 
@@ -665,7 +611,6 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
             )}
           </div>
 
-          {/* Average Score Card */}
           <div className={cn("group cursor-default bg-white/5 border rounded-xl p-3 hover:bg-white/10 transition-colors", hasProgress ? "border-teal-500/30" : "border-slate-700/50")}>
             <div className="flex items-center justify-between mb-1">
               <p className={cn("text-2xl md:text-3xl font-bold transition-colors", hasProgress ? "text-white group-hover:text-emerald-300" : "text-slate-500")}>
@@ -677,7 +622,6 @@ export function StudentWelcomeBanner({ profile, stats, onRefresh }: StudentWelco
             {!hasProgress && <p className="text-[10px] text-slate-500 mt-0.5">After first result</p>}
           </div>
 
-          {/* Grade Card */}
           <div className={cn("group cursor-default bg-white/5 border rounded-xl p-3 hover:bg-white/10 transition-colors", showGrade ? "border-amber-500/30" : "border-slate-700/50")}>
             <div className="flex items-center justify-between mb-1">
               {showGrade ? (
