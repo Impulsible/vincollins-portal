@@ -24,11 +24,10 @@ import {
   ChevronRight as ChevronRightIcon, Sparkles, Shield, RotateCcw,
   Edit3, Archive, Send, User, Trash2, X, PenTool, HelpCircle,
   Hash, Timer, Target, Layers, Hourglass, Image as ImageIcon,
-  UserCheck, UserPlus, Ban, AlertTriangle,
+  UserCheck, UserPlus, Ban, AlertTriangle, ShieldCheck,
 } from 'lucide-react'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
-
 interface TheorySubQuestion {
   text: string
   marks: number
@@ -121,7 +120,6 @@ interface ExamAttempt {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
@@ -159,33 +157,18 @@ const extractDept = (cls: string): 'science' | 'arts' | 'commercial' | null => {
 
 /**
  * THE UNIVERSAL MATCHER.
- *
- * Given an exam's class and the full student list, return the students
+ * Given an exam's class and the full student list, returns the students
  * who belong in that exam's attendance checklist.
- *
- *   exam.class = "JSS 1"           → all JSS 1 students
- *   exam.class = "SS1"             → all SS1 students (Arts + Science + Commercial)
- *   exam.class = "SS1 Science"     → only SS1 Science students
- *   exam.class = "SS1 Arts"        → only SS1 Arts students
- *   exam.class = "SS1 Commercial"  → only SS1 Commercial students
- *   exam.class = "SS3"             → all SS3 students
- *
- * Case-insensitive, whitespace-insensitive, robust to "SS1", "SS 1", "ss1".
  */
 const matchStudentsByExamClass = (examClass: string, students: Student[]): Student[] => {
   const examYear = extractYear(examClass)
   const examDept = extractDept(examClass)
-
   if (!examYear) return []
-
   return students.filter(s => {
-    // Must match the year first
     if (extractYear(s.class) !== examYear) return false
-    // If exam specifies a department, student must be in that department
     if (examDept) {
       return extractDept(s.class) === examDept
     }
-    // No department specified → include everyone in that year
     return true
   })
 }
@@ -200,7 +183,6 @@ const getExamDept = (exam: Exam): string => {
 }
 
 const CLASS_ORDER = ['JSS 1', 'JSS 2', 'JSS 3', 'SS 1', 'SS 2', 'SS 3']
-
 const DEPT_OPTIONS = [
   { value: 'all', label: 'All Departments' },
   { value: 'All Students', label: 'All Students' },
@@ -369,7 +351,6 @@ export default function AdminExamsPage() {
   const [profile, setProfile]       = useState<any>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [currentTermInfo, setCurrentTermInfo] = useState<{ term: string; session_year: string } | null>(null)
-
   const [activeTab, setActiveTab]           = useState<'pending' | 'approved' | 'published' | 'archived'>('pending')
   const [searchQuery, setSearchQuery]       = useState('')
   const [selectedClass, setSelectedClass]   = useState('all')
@@ -378,18 +359,18 @@ export default function AdminExamsPage() {
   const [expandedClasses, setExpandedClasses] = useState<Set<string>>(new Set(CLASS_ORDER))
 
   // Modals
-  const [selectedExam, setSelectedExam]       = useState<Exam | null>(null)
-  const [showPreview, setShowPreview]         = useState(false)
-  const [showApprove, setShowApprove]         = useState(false)
+  const [selectedExam, setSelectedExam]         = useState<Exam | null>(null)
+  const [showPreview, setShowPreview]           = useState(false)
+  const [showApprove, setShowApprove]           = useState(false)
   const [showPublishModal, setShowPublishModal] = useState(false)
   const [showAdmitLateModal, setShowAdmitLateModal] = useState(false)
-  const [showBlockModal, setShowBlockModal]   = useState(false)
-  const [showReject, setShowReject]           = useState(false)
-  const [showRetry, setShowRetry]             = useState(false)
-  const [showReturn, setShowReturn]           = useState(false)
-  const [showArchive, setShowArchive]         = useState(false)
-  const [showDelete, setShowDelete]           = useState(false)
-  const [showExtraTime, setShowExtraTime]     = useState(false)
+  const [showBlockModal, setShowBlockModal]     = useState(false)
+  const [showReject, setShowReject]             = useState(false)
+  const [showRetry, setShowRetry]               = useState(false)
+  const [showReturn, setShowReturn]             = useState(false)
+  const [showArchive, setShowArchive]           = useState(false)
+  const [showDelete, setShowDelete]             = useState(false)
+  const [showExtraTime, setShowExtraTime]       = useState(false)
 
   // Form states
   const [rejectionReason, setRejectionReason] = useState('')
@@ -400,7 +381,7 @@ export default function AdminExamsPage() {
   const [classStudents, setClassStudents]     = useState<Student[]>([])
   const [loadingAttendance, setLoadingAttendance] = useState(false)
   const [attendanceSearch, setAttendanceSearch]   = useState('')
-  const [attendanceTouched, setAttendanceTouched] = useState(false)
+  const [, setAttendanceTouched] = useState(false)
 
   // Late / Absent
   const [absentStudentsList, setAbsentStudentsList] = useState<Student[]>([])
@@ -440,6 +421,7 @@ export default function AdminExamsPage() {
   const [currentTheoryIdx, setCurrentTheoryIdx]     = useState(0)
 
   const mountedRef = useRef(true)
+
   useEffect(() => {
     mountedRef.current = true
     return () => { mountedRef.current = false }
@@ -470,6 +452,7 @@ export default function AdminExamsPage() {
 
       const creatorIds = Array.from(new Set((data || []).map((e: any) => e.created_by).filter(Boolean)))
       let teacherMap: Record<string, string> = {}
+
       if (creatorIds.length > 0) {
         const { data: teachers } = await supabase.from('profiles').select('id, full_name').in('id', creatorIds)
         teacherMap = (teachers || []).reduce((acc: any, t: any) => { acc[t.id] = t.full_name; return acc }, {})
@@ -505,7 +488,6 @@ export default function AdminExamsPage() {
       const { data } = await supabase.from('exams').select('questions, theory_questions, has_theory').eq('id', exam.id).single()
       let qs: any[] = typeof data?.questions === 'string' ? JSON.parse(data.questions) : (data?.questions || [])
       let tqs: any[] = typeof data?.theory_questions === 'string' ? JSON.parse(data.theory_questions) : (data?.theory_questions || [])
-
       if (!Array.isArray(qs) || qs.length === 0) {
         const { data: objRes } = await supabase.from('questions').select('*').eq('exam_id', exam.id).order('order_index', { ascending: true })
         if (objRes && objRes.length > 0) qs = objRes
@@ -514,7 +496,6 @@ export default function AdminExamsPage() {
         const { data: thRes } = await supabase.from('theory_questions').select('*').eq('exam_id', exam.id).order('order_index', { ascending: true })
         if (thRes && thRes.length > 0) tqs = thRes
       }
-
       if (!mountedRef.current) return
       setExamQs(Array.isArray(qs) ? qs : [])
       setTheoryQs(Array.isArray(tqs) ? tqs : [])
@@ -538,7 +519,6 @@ export default function AdminExamsPage() {
       const { error } = await supabase.from('exams').update({
         status: 'approved', approved_at: now, approved_by: profile?.id || null, review_notes: null,
       }).eq('id', selectedExam.id)
-
       if (error) {
         const msg = (error.message || '').toLowerCase()
         if (msg.includes('approved_at') || msg.includes('column') || error.code === 'PGRST204') {
@@ -548,10 +528,11 @@ export default function AdminExamsPage() {
           throw error
         }
       }
-
-      toast.success(`Exam "${selectedExam.title}" approved! It is ready to be published.`)
-      setShowApprove(false); setSelectedExam(null)
-      await loadExams(); setActiveTab('approved')
+      toast.success(`Exam "${selectedExam.title}" approved! Ready to be published.`)
+      setShowApprove(false)
+      setSelectedExam(null)
+      await loadExams()
+      setActiveTab('approved')
     } catch (err: any) {
       toast.error(err.message || 'Approval failed')
     } finally { setProcessing(false) }
@@ -571,22 +552,10 @@ export default function AdminExamsPage() {
         .eq('role', 'student')
         .eq('is_active', true)
         .order('full_name', { ascending: true })
-
       if (error) throw error
-
       const allActive = (data || []) as Student[]
-
-      // Use the universal matcher — handles "SS1" (all), "SS1 Science" (dept),
-      // "SS1 Arts" (dept), "SS1 Commercial" (dept), "JSS 1" (all), etc.
       const matched = matchStudentsByExamClass(exam.class || '', allActive)
-
       if (matched.length === 0) {
-        console.warn('[publish] No students matched', {
-          examClass: exam.class,
-          examYear: extractYear(exam.class || ''),
-          examDept: extractDept(exam.class || ''),
-          availableClasses: Array.from(new Set(allActive.map(s => s.class))),
-        })
         toast.error(
           `No active students found for "${exam.class}". ` +
           `Available classes: ${Array.from(new Set(allActive.map(s => s.class))).join(', ') || '(none)'}`
@@ -594,10 +563,7 @@ export default function AdminExamsPage() {
         if (mountedRef.current) setClassStudents([])
         return
       }
-
-      // Everyone in the matched set starts as PRESENT. Admin unchecks the absent ones.
       const withSelection = matched.map(s => ({ ...s, selected: true }))
-
       if (!mountedRef.current) return
       setClassStudents(withSelection)
     } catch (err: any) {
@@ -618,12 +584,10 @@ export default function AdminExamsPage() {
       toast.error('No students marked present. Tick at least one student, or reject the exam.')
       return
     }
-
     const excludedIds = classStudents
       .filter(s => !s.selected)
       .map(s => s.id)
       .filter(id => UUID_RE.test(id))
-
     setProcessing(true)
     try {
       const { term, session_year } = await fetchCurrentTerm()
@@ -641,15 +605,14 @@ export default function AdminExamsPage() {
       }
       const { error } = await supabase.from('exams').update(payload).eq('id', selectedExam.id)
       if (error) throw error
-
       toast.success(
         `Published! Live for ${presentCount} present student${presentCount !== 1 ? 's' : ''}` +
-        (excludedIds.length > 0
-          ? ` (${excludedIds.length} absent excluded).`
-          : ' (all present).')
+        (excludedIds.length > 0 ? ` (${excludedIds.length} absent excluded).` : ' (all present).')
       )
-      setShowPublishModal(false); setSelectedExam(null)
-      await loadExams(); setActiveTab('published')
+      setShowPublishModal(false)
+      setSelectedExam(null)
+      await loadExams()
+      setActiveTab('published')
     } catch (err: any) {
       toast.error(`Publishing failed: ${err.message || 'unknown error'}. Exam was NOT published.`)
     } finally { setProcessing(false) }
@@ -663,7 +626,9 @@ export default function AdminExamsPage() {
     try {
       const excludedIds = (exam.excluded_student_ids || []).filter(id => UUID_RE.test(id))
       if (excludedIds.length === 0) {
-        setAbsentStudentsList([]); setLoadingAbsentStudents(false); return
+        setAbsentStudentsList([])
+        setLoadingAbsentStudents(false)
+        return
       }
       const { data, error } = await supabase.from('profiles').select('id, full_name, class, email').in('id', excludedIds)
       if (error) throw error
@@ -687,7 +652,8 @@ export default function AdminExamsPage() {
       const { error } = await supabase.from('exams').update({ excluded_student_ids: updatedExcluded }).eq('id', selectedExam.id)
       if (error) throw error
       toast.success(`Admitted ${admittedIds.length} student(s) to CBT hall. Existing attempts remain unaffected!`)
-      setShowAdmitLateModal(false); setSelectedExam(null)
+      setShowAdmitLateModal(false)
+      setSelectedExam(null)
       await loadExams()
     } catch (err: any) {
       toast.error(err.message || 'Failed to admit students')
@@ -705,7 +671,6 @@ export default function AdminExamsPage() {
       const { data: rawAttempts, error } = await supabase.from('exam_attempts').select('*')
         .eq('exam_id', exam.id).order('created_at', { ascending: false })
       if (error) throw error
-
       const studentIds = Array.from(new Set((rawAttempts || []).map((a: any) => a.student_id).filter((id: any) => UUID_RE.test(String(id)))))
       let profileMap: Record<string, any> = {}
       if (studentIds.length > 0) {
@@ -727,35 +692,34 @@ export default function AdminExamsPage() {
 
   const handleConfirmBlock = async () => {
     if (!selectedExam || blockSelectedIds.size === 0) {
-      toast.error('Select at least one student to block/terminate.'); return
+      toast.error('Select at least one student to block/terminate.')
+      return
     }
     setProcessing(true)
     try {
       const ids = Array.from(blockSelectedIds).filter(id => UUID_RE.test(id))
       const attemptsToTerminate = blockCandidates.filter(a => ids.includes(a.student_id)).map(a => a.id)
-
       if (attemptsToTerminate.length > 0) {
         const { error: termErr } = await supabase.from('exam_attempts')
           .update({ status: 'terminated', submitted_at: new Date().toISOString() })
           .in('id', attemptsToTerminate)
         if (termErr) throw termErr
       }
-
       const currentExcluded = (selectedExam.excluded_student_ids || []).filter(id => UUID_RE.test(id))
       const updatedExcluded = Array.from(new Set([...currentExcluded, ...ids]))
       const { error: examErr } = await supabase.from('exams')
         .update({ excluded_student_ids: updatedExcluded }).eq('id', selectedExam.id)
       if (examErr) throw examErr
-
       toast.success(`Blocked & terminated ${ids.length} student(s). They can no longer continue or re-enter.`)
-      setShowBlockModal(false); setSelectedExam(null)
+      setShowBlockModal(false)
+      setSelectedExam(null)
       await loadExams()
     } catch (err: any) {
       toast.error(err.message || 'Failed to block students')
     } finally { setProcessing(false) }
   }
 
-  // ── REJECT / RETURN / ARCHIVE / DELETE ─────────────────────────────────
+  // ── REJECT / RETURN / ARCHIVE / DELETE WITH SCORE PROTECTION ───────────
   const handleReject = async () => {
     if (!selectedExam || !rejectionReason.trim()) return
     setProcessing(true)
@@ -765,7 +729,10 @@ export default function AdminExamsPage() {
       }).eq('id', selectedExam.id)
       if (error) throw error
       toast.success('Exam sent back to teacher for revision')
-      setShowReject(false); setSelectedExam(null); setRejectionReason(''); loadExams()
+      setShowReject(false)
+      setSelectedExam(null)
+      setRejectionReason('')
+      loadExams()
     } catch (err: any) { toast.error(err.message) }
     finally { setProcessing(false) }
   }
@@ -779,7 +746,10 @@ export default function AdminExamsPage() {
       }).eq('id', selectedExam.id)
       if (error) throw error
       toast.success('Exam returned to teacher draft mode')
-      setShowReturn(false); setSelectedExam(null); setReturnReason(''); loadExams()
+      setShowReturn(false)
+      setSelectedExam(null)
+      setReturnReason('')
+      loadExams()
     } catch (err: any) { toast.error(err.message) }
     finally { setProcessing(false) }
   }
@@ -792,43 +762,91 @@ export default function AdminExamsPage() {
         is_archived: true, is_active: false, is_published: false, status: 'archived'
       }).eq('id', selectedExam.id)
       if (error) throw error
-      toast.success('Exam archived')
-      setShowArchive(false); setSelectedExam(null); loadExams()
+      toast.success('Exam safely archived. All student scores, CAs, and attempts remain intact.')
+      setShowArchive(false)
+      setSelectedExam(null)
+      loadExams()
     } catch (err: any) { toast.error(err.message) }
     finally { setProcessing(false) }
   }
 
+  /**
+   * CRITICAL SAFEGUARD:
+   * Strictly prevents deleting exams from destroying student attempts,
+   * continuous assessment (ca_scores), objective scores, percentages, or theory grades.
+   */
   const handleDelete = async () => {
     if (!selectedExam) return
     setProcessing(true)
     const examIdToDelete = selectedExam.id
     const examTitle = selectedExam.title
-    try {
-      // student_answers has no attempt_id — link via (exam_id, student_id).
-      await supabase.from('student_answers').delete().eq('exam_id', examIdToDelete)
-      await supabase.from('exam_attempts').delete().eq('exam_id', examIdToDelete)
-      await supabase.from('ca_scores').delete().eq('exam_id', examIdToDelete)
 
-      const { error } = await supabase.from('exams').delete().eq('id', examIdToDelete)
-      if (error) throw error
+    try {
+      // 1. Check if there are any student attempts or CA scores linked to this exam
+      const [{ count: attemptCount }, { count: caCount }] = await Promise.all([
+        supabase
+          .from('exam_attempts')
+          .select('id', { count: 'exact', head: true })
+          .eq('exam_id', examIdToDelete),
+        supabase
+          .from('ca_scores')
+          .select('id', { count: 'exact', head: true })
+          .eq('exam_id', examIdToDelete),
+      ])
+
+      const hasAttempts = (attemptCount ?? 0) > 0
+      const hasCa = (caCount ?? 0) > 0
+
+      if (hasAttempts || hasCa) {
+        // SCORE INTEGRITY SHIELD: Never destroy academic records.
+        // Convert to safe archive so student scores, reports, and CAs remain intact.
+        const { error: archErr } = await supabase
+          .from('exams')
+          .update({
+            is_archived: true,
+            status: 'archived',
+            is_published: false,
+            is_active: false,
+          })
+          .eq('id', examIdToDelete)
+
+        if (archErr) throw archErr
+
+        toast.success(
+          `"${examTitle}" contains student scores (${attemptCount || 0} attempt(s) / ${caCount || 0} CA record(s)). Safely archived to preserve all student grades!`
+        )
+      } else {
+        // No student records exist; safe to permanently delete draft/unused exam without touching score tables
+        const { error: delErr } = await supabase
+          .from('exams')
+          .delete()
+          .eq('id', examIdToDelete)
+
+        if (delErr) {
+          // Fallback to archive if other database foreign keys exist
+          await supabase.from('exams').update({
+            is_archived: true,
+            status: 'archived',
+            is_published: false,
+            is_active: false,
+          }).eq('id', examIdToDelete)
+          toast.success(`"${examTitle}" was safely archived to protect database relationships.`)
+        } else {
+          toast.success(`"${examTitle}" deleted permanently.`)
+        }
+      }
 
       if (!mountedRef.current) return
       setExams(prev => prev.filter(e => e.id !== examIdToDelete))
-      toast.success(`"${examTitle}" deleted permanently`)
-      setShowDelete(false); setSelectedExam(null)
+      setShowDelete(false)
+      setSelectedExam(null)
       await loadExams()
     } catch (err: any) {
-      console.error('Delete Error:', err)
-      try {
-        await supabase.from('exams').update({
-          is_archived: true, status: 'archived', is_published: false, is_active: false
-        }).eq('id', examIdToDelete)
-        toast.success('Exam had linked references and was safely archived.')
-        setShowDelete(false); setSelectedExam(null); await loadExams()
-      } catch (archiveErr: any) {
-        toast.error(archiveErr.message || 'Failed to delete exam')
-      }
-    } finally { setProcessing(false) }
+      console.error('Safe Exam Deletion Error:', err)
+      toast.error(err.message || 'Failed to process exam deletion')
+    } finally {
+      if (mountedRef.current) setProcessing(false)
+    }
   }
 
   const handleUnarchive = async (exam: Exam) => {
@@ -861,21 +879,18 @@ export default function AdminExamsPage() {
         .from('profiles').select('id, full_name, class, admission_number')
         .eq('role', 'student').eq('is_active', true).order('class').order('full_name')
       if (studentsError) throw studentsError
-
       const allStu = (students || []) as Student[]
       if (!mountedRef.current) return
       setAllStudents(allStu)
-
-      const grouped: Record<string, Student[]> = {}
+      const groupedStudents: Record<string, Student[]> = {}
       allStu.forEach(s => {
         const cls = extractYear(s.class) || 'Unassigned'
-        if (!grouped[cls]) grouped[cls] = []
-        grouped[cls].push(s)
+        if (!groupedStudents[cls]) groupedStudents[cls] = []
+        groupedStudents[cls].push(s)
       })
-      setStudentsByClass(grouped)
-
+      setStudentsByClass(groupedStudents)
       const examClass = extractYear(exam.class)
-      setRetrySelectedClass(grouped[examClass] ? examClass : (Object.keys(grouped)[0] || ''))
+      setRetrySelectedClass(groupedStudents[examClass] ? examClass : (Object.keys(groupedStudents)[0] || ''))
       setExpandedRetryClasses(new Set([examClass]))
 
       const { data: attempts } = await supabase.from('exam_attempts').select('student_id').eq('exam_id', exam.id)
@@ -899,39 +914,37 @@ export default function AdminExamsPage() {
     try {
       let deletedCount = 0
       let targetLabel = ''
-
       const classStudentIds = retryScope === 'class'
         ? (studentsByClass[retrySelectedClass] || []).map(s => s.id)
         : Array.from(selectedStudentIds)
-
       if (classStudentIds.length === 0) {
         toast.error(retryScope === 'class' ? `No students found in ${retrySelectedClass}` : 'No students selected')
-        setProcessing(false); return
+        setProcessing(false)
+        return
       }
-
       targetLabel = retryScope === 'class'
         ? `${retrySelectedClass} (${classStudentIds.length} students)`
         : `${classStudentIds.length} selected student(s)`
 
-      // student_answers has no attempt_id — delete by (exam_id, student_id).
+      // Clean individual student answers & attempts for re-entry (never touches ca_scores)
       await supabase.from('student_answers').delete().eq('exam_id', selectedExam.id).in('student_id', classStudentIds)
-
       const { data: deletedData, error } = await supabase
         .from('exam_attempts').delete().eq('exam_id', selectedExam.id).in('student_id', classStudentIds).select('id')
       if (error) throw error
       deletedCount = deletedData?.length || 0
 
-      // Clear excluded status so retried students can re-enter.
+      // Clear excluded status so retried students can enter test hall
       const currentExcluded = (selectedExam.excluded_student_ids || []).filter(id => UUID_RE.test(id))
       const updatedExcluded = currentExcluded.filter(id => !classStudentIds.includes(id))
       await supabase.from('exams').update({
         is_active: true, is_published: true, status: 'published', excluded_student_ids: updatedExcluded,
       }).eq('id', selectedExam.id)
 
-      if (deletedCount === 0) toast.info(`No active attempts found for ${targetLabel}.`)
+      if (deletedCount === 0) toast.info(`No active attempts found for ${targetLabel}. Ready for new attempt.`)
       else toast.success(`Cleared ${deletedCount} attempt(s) for ${targetLabel}. Students can retake now.`)
-
-      setShowRetry(false); setSelectedExam(null); setSelectedStudentIds(new Set())
+      setShowRetry(false)
+      setSelectedExam(null)
+      setSelectedStudentIds(new Set())
       loadExams()
     } catch (err: any) {
       toast.error(err.message || 'Failed to reset exam attempts')
@@ -951,7 +964,6 @@ export default function AdminExamsPage() {
       const { data: rawAttempts, error } = await supabase.from('exam_attempts').select('*')
         .eq('exam_id', exam.id).order('created_at', { ascending: false })
       if (error) throw error
-
       const studentIds = Array.from(new Set((rawAttempts || []).map((a: any) => a.student_id).filter((id: any) => UUID_RE.test(String(id)))))
       let profileMap: Record<string, any> = {}
       if (studentIds.length > 0) {
@@ -981,19 +993,17 @@ export default function AdminExamsPage() {
         .select('id, status, is_auto_submitted, extra_time_minutes, time_remaining_seconds')
         .eq('id', selectedAttemptId).single()
       if (fetchErr || !attempt) throw new Error('Attempt not found')
-
       const isTerminal = (TERMINAL_ATTEMPT_STATUSES as readonly string[]).includes(String(attempt.status))
       const wasAutoSubmitted = attempt.is_auto_submitted === true
       if (isTerminal || wasAutoSubmitted) {
         toast.error(`Cannot grant extra time: session is already ${attempt.status}. Only live in-progress tests can be extended.`)
-        setProcessing(false); return
+        setProcessing(false)
+        return
       }
-
       const currentExtra = attempt.extra_time_minutes || 0
       const currentSeconds = attempt.time_remaining_seconds || 0
       const newExtra = currentExtra + minutes
       const addedSeconds = minutes * 60
-
       const { error } = await supabase.from('exam_attempts').update({
         extra_time_minutes: newExtra,
         time_remaining_seconds: currentSeconds + addedSeconds,
@@ -1001,7 +1011,6 @@ export default function AdminExamsPage() {
         status: 'in_progress',
       }).eq('id', selectedAttemptId)
       if (error) throw error
-
       const attemptData = extraTimeAttempts.find(a => a.id === selectedAttemptId)
       const studentName = attemptData?.profiles?.full_name || 'Student'
       toast.success(`Granted +${minutes} extra minutes to ${studentName}! Timer is extended live.`)
@@ -1403,6 +1412,7 @@ export default function AdminExamsPage() {
               <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 hidden sm:block">Awaiting approval</p>
             </div>
           </button>
+
           <button
             onClick={() => setActiveTab('approved')}
             className={cn(
@@ -1422,6 +1432,7 @@ export default function AdminExamsPage() {
               <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 hidden sm:block">Ready to publish</p>
             </div>
           </button>
+
           <button
             onClick={() => setActiveTab('published')}
             className={cn(
@@ -1441,6 +1452,7 @@ export default function AdminExamsPage() {
               <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 hidden sm:block">CBT ongoing</p>
             </div>
           </button>
+
           <button
             onClick={() => setActiveTab('archived')}
             className={cn(
@@ -1741,6 +1753,7 @@ export default function AdminExamsPage() {
                           </button>
                         </div>
                       </div>
+
                       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-4 shadow-sm">
                         <QuestionContent
                           text={examQs[currentQIdx]?.question || examQs[currentQIdx]?.question_text || 'Question text missing'}
@@ -1808,6 +1821,7 @@ export default function AdminExamsPage() {
                           </button>
                         </div>
                       </div>
+
                       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-4 shadow-sm">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
@@ -1893,13 +1907,12 @@ export default function AdminExamsPage() {
                     <DialogDescription className="text-xs dark:text-slate-400">
                       <strong className="text-slate-700 dark:text-slate-200">{selectedExam?.class}</strong> students are listed below.
                       Everyone is marked <strong className="text-emerald-700 dark:text-emerald-300">present</strong> by default —
-                      uncheck the absent ones and they will be blocked.
+                      uncheck absent students to block entry.
                     </DialogDescription>
                   </div>
                 </div>
               </DialogHeader>
             </div>
-
             <div className="px-5 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <input
                 type="text"
@@ -1933,7 +1946,6 @@ export default function AdminExamsPage() {
                 </button>
               </div>
             </div>
-
             <div className="p-5 overflow-y-auto max-h-96 space-y-2 flex-1">
               {loadingAttendance ? (
                 <div className="text-center py-8">
@@ -1983,7 +1995,6 @@ export default function AdminExamsPage() {
                 ))
               )}
             </div>
-
             <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={() => setShowPublishModal(false)} className="dark:bg-slate-800 dark:border-slate-700">Cancel</Button>
               <Button
@@ -2072,10 +2083,9 @@ export default function AdminExamsPage() {
               </div>
               <DialogTitle className="dark:text-white">Block / Terminate Student(s)</DialogTitle>
               <DialogDescription className="dark:text-slate-400">
-                Instantly block a student's attempt and prevent re-entry into <strong className="text-slate-700 dark:text-slate-200">{selectedExam?.title}</strong>. Use for cheating or unauthorized remote access.
+                Instantly block a student's attempt and prevent re-entry into <strong className="text-slate-700 dark:text-slate-200">{selectedExam?.title}</strong>.
               </DialogDescription>
             </DialogHeader>
-
             <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
               <Search className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
               <input
@@ -2085,7 +2095,6 @@ export default function AdminExamsPage() {
                 className="text-xs outline-none w-full bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
               />
             </div>
-
             <div className="flex-1 overflow-y-auto max-h-[380px] space-y-1.5">
               {loadingBlockCandidates ? (
                 <div className="py-10 text-center">
@@ -2133,7 +2142,6 @@ export default function AdminExamsPage() {
                 })
               )}
             </div>
-
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={() => setShowBlockModal(false)} disabled={processing} className="dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200">Cancel</Button>
               <Button className="bg-rose-600 hover:bg-rose-700 text-white" onClick={handleConfirmBlock} disabled={processing || blockSelectedIds.size === 0}>
@@ -2143,23 +2151,35 @@ export default function AdminExamsPage() {
           </DialogContent>
         </Dialog>
 
-        {/* DELETE MODAL */}
+        {/* SAFE DELETE / ARCHIVE MODAL (SCORE PROTECTED) */}
         <Dialog open={showDelete} onOpenChange={setShowDelete}>
           <DialogContent className="max-w-md dark:bg-slate-900 dark:border-slate-800">
             <DialogHeader>
               <div className="h-11 w-11 rounded-xl bg-red-100 dark:bg-red-500/20 flex items-center justify-center mb-2">
                 <Trash2 className="h-5 w-5 text-red-600 dark:text-red-400" />
               </div>
-              <DialogTitle className="dark:text-white">Delete Exam Permanently</DialogTitle>
-              <DialogDescription className="dark:text-slate-400">This action cannot be undone.</DialogDescription>
+              <DialogTitle className="dark:text-white">Delete / Archive Exam</DialogTitle>
+              <DialogDescription className="dark:text-slate-400">
+                Remove <strong>{selectedExam?.title}</strong> from active management.
+              </DialogDescription>
             </DialogHeader>
-            <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-lg p-3 text-sm text-red-800 dark:text-red-200">
-              <p>You are about to delete <strong>{selectedExam?.title}</strong>. All associated student attempts, answers and CA scores will be removed.</p>
+
+            <div className="bg-emerald-50/80 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl p-3.5 text-xs text-emerald-900 dark:text-emerald-200 space-y-1.5">
+              <div className="flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-300">
+                <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                <span>Score & CA Protection Active</span>
+              </div>
+              <p className="leading-relaxed">
+                All student scores, Continuous Assessment (CA) records, attempts, and answer submissions are strictly protected. If any student has taken this exam, it will be safely archived to preserve all academic marks intact.
+              </p>
             </div>
+
             <DialogFooter>
-              <Button variant="outline" onClick={() => setShowDelete(false)} disabled={processing} className="dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200">Cancel</Button>
-              <Button className="bg-red-600 hover:bg-red-700 text-white" onClick={handleDelete} disabled={processing}>
-                {processing ? <><Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Deleting...</> : 'Delete Permanently'}
+              <Button variant="outline" onClick={() => setShowDelete(false)} disabled={processing} className="dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200">
+                Cancel
+              </Button>
+              <Button className="bg-red-600 hover:bg-red-700 text-white font-semibold" onClick={handleDelete} disabled={processing}>
+                {processing ? <><Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Processing...</> : 'Confirm Delete / Safe Archive'}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -2174,10 +2194,9 @@ export default function AdminExamsPage() {
               </div>
               <DialogTitle className="dark:text-white">Allow Retake</DialogTitle>
               <DialogDescription className="dark:text-slate-400">
-                Reset attempts for <strong className="text-slate-700 dark:text-slate-200">{selectedExam?.title}</strong>.
+                Reset CBT test attempts for <strong className="text-slate-700 dark:text-slate-200">{selectedExam?.title}</strong>.
               </DialogDescription>
             </DialogHeader>
-
             <div className="space-y-3 flex-1 overflow-y-auto">
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -2350,7 +2369,6 @@ export default function AdminExamsPage() {
                 </>
               )}
             </div>
-
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={() => setShowRetry(false)} disabled={processing} className="dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200">Cancel</Button>
               <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={handleRetry} disabled={processing || loadingStudents}>
@@ -2372,7 +2390,6 @@ export default function AdminExamsPage() {
                 Extend live in-progress attempts for <strong className="text-slate-700 dark:text-slate-200">{selectedExam?.title}</strong>. Completed or graded attempts are protected.
               </DialogDescription>
             </DialogHeader>
-
             <div className="space-y-3 flex-1 overflow-y-auto">
               <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
                 <Search className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
@@ -2383,7 +2400,6 @@ export default function AdminExamsPage() {
                   className="text-xs outline-none w-full bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
               </div>
-
               {loadingAttempts ? (
                 <div className="py-10 text-center">
                   <Loader2 className="h-6 w-6 animate-spin text-orange-500 mx-auto mb-2" />
@@ -2429,7 +2445,6 @@ export default function AdminExamsPage() {
                       </div>
                     </div>
                   )}
-
                   {nonExtendableAttempts.length > 0 && (
                     <div>
                       <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">
@@ -2490,7 +2505,6 @@ export default function AdminExamsPage() {
                 </div>
               )}
             </div>
-
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={() => setShowExtraTime(false)} disabled={processing} className="dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200">Cancel</Button>
               <Button className="bg-orange-600 hover:bg-orange-700 text-white" onClick={handleGrantExtraTime} disabled={processing || !selectedAttemptId}>
@@ -2511,7 +2525,7 @@ export default function AdminExamsPage() {
               <DialogDescription className="dark:text-slate-400">This will move the exam to archived status.</DialogDescription>
             </DialogHeader>
             <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg p-3 text-sm text-slate-700 dark:text-slate-300">
-              <p><strong>{selectedExam?.title}</strong> will be hidden from the live view but preserved for records. You can restore it later from the Archived tab.</p>
+              <p><strong>{selectedExam?.title}</strong> will be hidden from the live view but all student scores and CA marks remain completely preserved. You can restore it later from the Archived tab.</p>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowArchive(false)} disabled={processing} className="dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200">Cancel</Button>

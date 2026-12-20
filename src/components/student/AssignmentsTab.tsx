@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -41,7 +41,11 @@ import {
   List as ListIcon,
   X,
   Layers,
+  BookOpen,
+  ChevronRight,
+  Sparkles,
 } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 // ============================================================================
 // Types
@@ -91,7 +95,6 @@ function parseStringArray(input: unknown): string[] {
 
   if (typeof input === 'string') {
     const trimmed = input.trim()
-    // JSON array: ["url1", "url2"]
     if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
       try {
         const parsed = JSON.parse(trimmed)
@@ -100,7 +103,6 @@ function parseStringArray(input: unknown): string[] {
         }
       } catch {}
     }
-    // PostgreSQL array: {url1,url2}
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
       return trimmed
         .slice(1, -1)
@@ -190,11 +192,11 @@ function getUrgencyInfo(dateString?: string) {
     return {
       label: 'Overdue',
       type: 'overdue' as const,
-      borderClass: 'border-l-rose-500 dark:border-l-rose-500',
+      borderClass: 'border-l-rose-500',
       badge: (
         <Badge
           variant="outline"
-          className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/50 text-[11px] font-medium gap-1 px-2 py-0.5"
+          className="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/50 text-[10px] sm:text-[11px] font-semibold gap-1 px-2 py-0.5"
         >
           <AlertCircle className="h-3 w-3" /> Overdue
         </Badge>
@@ -206,11 +208,11 @@ function getUrgencyInfo(dateString?: string) {
     return {
       label: 'Due Today',
       type: 'due-soon' as const,
-      borderClass: 'border-l-amber-500 dark:border-l-amber-500',
+      borderClass: 'border-l-amber-500',
       badge: (
         <Badge
           variant="outline"
-          className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-900/50 text-[11px] font-medium gap-1 px-2 py-0.5"
+          className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-900/50 text-[10px] sm:text-[11px] font-semibold gap-1 px-2 py-0.5"
         >
           <Clock className="h-3 w-3" /> Due Today
         </Badge>
@@ -222,11 +224,11 @@ function getUrgencyInfo(dateString?: string) {
     return {
       label: 'Due Soon',
       type: 'due-soon' as const,
-      borderClass: 'border-l-orange-500 dark:border-l-orange-500',
+      borderClass: 'border-l-orange-500',
       badge: (
         <Badge
           variant="outline"
-          className="bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-900/50 text-[11px] font-medium gap-1 px-2 py-0.5"
+          className="bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-900/50 text-[10px] sm:text-[11px] font-semibold gap-1 px-2 py-0.5"
         >
           <Clock className="h-3 w-3" /> Due Soon
         </Badge>
@@ -237,7 +239,7 @@ function getUrgencyInfo(dateString?: string) {
   return {
     label: 'Upcoming',
     type: 'upcoming' as const,
-    borderClass: 'border-l-emerald-500 dark:border-l-emerald-500',
+    borderClass: 'border-l-emerald-500',
     badge: null,
   }
 }
@@ -256,7 +258,7 @@ export function AssignmentsTab({
 
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedSubject, setSelectedSubject] = useState<string>('all')
-  const [selectedUrgency, setSelectedUrgency] = useState<'all' | 'due-soon' | 'overdue'>('all')
+  const [selectedUrgency, setSelectedUrgency] = useState<'all' | 'pending' | 'due-soon' | 'overdue' | 'submitted'>('all')
   const [sortBy, setSortBy] = useState<'due-asc' | 'due-desc' | 'created-desc' | 'points-desc'>('due-asc')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
 
@@ -284,17 +286,20 @@ export function AssignmentsTab({
   const metrics = useMemo(() => {
     let overdueCount = 0
     let dueSoonCount = 0
+    let submittedCount = 0
 
     allAssignments.forEach((a) => {
       const urgency = getUrgencyInfo(a.due_date)
       if (urgency?.type === 'overdue') overdueCount++
       if (urgency?.type === 'due-soon') dueSoonCount++
+      if (a.status === 'submitted' || a.status === 'graded') submittedCount++
     })
 
     return {
       total: allAssignments.length,
       overdue: overdueCount,
       dueSoon: dueSoonCount,
+      submitted: submittedCount,
     }
   }, [allAssignments])
 
@@ -302,7 +307,6 @@ export function AssignmentsTab({
   const filteredAssignments = useMemo(() => {
     return allAssignments
       .filter((assignment) => {
-        // Search query filter
         const query = searchQuery.toLowerCase().trim()
         const matchesQuery =
           !query ||
@@ -311,17 +315,18 @@ export function AssignmentsTab({
           assignment.description?.toLowerCase().includes(query) ||
           assignment.teacher_name?.toLowerCase().includes(query)
 
-        // Subject filter
         const matchesSubject =
           selectedSubject === 'all' ||
           assignment.subject?.toLowerCase() === selectedSubject.toLowerCase()
 
-        // Urgency status filter
         const urgency = getUrgencyInfo(assignment.due_date)
-        const matchesUrgency =
-          selectedUrgency === 'all' ||
-          (selectedUrgency === 'overdue' && urgency?.type === 'overdue') ||
-          (selectedUrgency === 'due-soon' && urgency?.type === 'due-soon')
+        const isSubmitted = assignment.status === 'submitted' || assignment.status === 'graded'
+
+        let matchesUrgency = true
+        if (selectedUrgency === 'overdue') matchesUrgency = urgency?.type === 'overdue' && !isSubmitted
+        if (selectedUrgency === 'due-soon') matchesUrgency = urgency?.type === 'due-soon' && !isSubmitted
+        if (selectedUrgency === 'pending') matchesUrgency = !isSubmitted
+        if (selectedUrgency === 'submitted') matchesUrgency = isSubmitted
 
         return matchesQuery && matchesSubject && matchesUrgency
       })
@@ -351,7 +356,7 @@ export function AssignmentsTab({
   }, [allAssignments, searchQuery, selectedSubject, selectedUrgency, sortBy])
 
   const formatDate = (dateString?: string) => {
-    if (!dateString) return 'No date set'
+    if (!dateString) return 'No deadline'
     try {
       const d = new Date(dateString)
       if (isNaN(d.getTime())) return 'Invalid date'
@@ -387,212 +392,292 @@ export function AssignmentsTab({
     <TooltipProvider delayDuration={150}>
       <motion.div
         key="assignments-tab"
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.25 }}
-        className={`w-full space-y-6 ${className}`}
+        transition={{ duration: 0.2 }}
+        className={cn('w-full space-y-4 sm:space-y-6', className)}
       >
-        {/* Top Header Section */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-slate-800">
-          <div>
+        {/* Top Header Banner */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                Assignments & Coursework
+              <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+                Assignments &amp; Coursework
               </h1>
               <Badge
                 variant="secondary"
-                className="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold px-2.5 py-0.5 border-none"
+                className="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold px-2 py-0.5 text-xs border-none"
               >
                 {allAssignments.length}
               </Badge>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Manage your tasks, homework, and submission deadlines across all classes.
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              Track your pending homework, submissions, and deadlines.
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
             <Button
               variant="default"
               size="sm"
               onClick={() => router.push('/student/assignments')}
-              className="h-9 px-3.5 text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm transition-all cursor-pointer"
+              className="h-8 sm:h-9 px-3 text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs cursor-pointer gap-1.5"
             >
-              <ExternalLink className="mr-1.5 h-4 w-4" />
-              Coursework Portal
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>Full Portal</span>
             </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={() => handleTabChange('overview')}
-              className="h-9 px-3 text-xs sm:text-sm border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="h-8 sm:h-9 px-3 text-xs sm:text-sm border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer gap-1"
             >
-              <ArrowLeft className="mr-1.5 h-4 w-4" />
-              Back
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Overview</span>
             </Button>
           </div>
         </div>
 
-        {/* Quick Metric Badges */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400">
-              <FileText className="h-4 w-4" />
-            </div>
+        {/* Responsive Metric Counters (2-col mobile, 4-col desktop) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+          <div
+            onClick={() => setSelectedUrgency('all')}
+            className={cn(
+              'p-3 sm:p-3.5 rounded-xl border bg-white dark:bg-slate-900 shadow-2xs flex items-center justify-between cursor-pointer transition-all active:scale-[0.98]',
+              selectedUrgency === 'all'
+                ? 'border-blue-500 ring-1 ring-blue-500/30'
+                : 'border-slate-200/80 dark:border-slate-800'
+            )}
+          >
             <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Total Tasks</p>
-              <p className="text-base font-bold text-slate-900 dark:text-slate-100">{metrics.total}</p>
+              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">
+                Total Tasks
+              </p>
+              <p className="text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                {metrics.total}
+              </p>
             </div>
+            <FileText className="h-5 w-5 text-blue-500 shrink-0" />
           </div>
 
-          <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400">
-              <Clock className="h-4 w-4" />
-            </div>
+          <div
+            onClick={() => setSelectedUrgency('due-soon')}
+            className={cn(
+              'p-3 sm:p-3.5 rounded-xl border bg-white dark:bg-slate-900 shadow-2xs flex items-center justify-between cursor-pointer transition-all active:scale-[0.98]',
+              selectedUrgency === 'due-soon'
+                ? 'border-amber-500 ring-1 ring-amber-500/30'
+                : 'border-slate-200/80 dark:border-slate-800'
+            )}
+          >
             <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Due Soon</p>
-              <p className="text-base font-bold text-amber-600 dark:text-amber-400">{metrics.dueSoon}</p>
+              <p className="text-[10px] sm:text-xs text-amber-600 dark:text-amber-400 font-semibold uppercase tracking-wider">
+                Due Soon
+              </p>
+              <p className="text-base sm:text-xl font-bold text-amber-600 dark:text-amber-400 mt-0.5">
+                {metrics.dueSoon}
+              </p>
             </div>
+            <Clock className="h-5 w-5 text-amber-500 shrink-0" />
           </div>
 
-          <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400">
-              <AlertCircle className="h-4 w-4" />
-            </div>
+          <div
+            onClick={() => setSelectedUrgency('overdue')}
+            className={cn(
+              'p-3 sm:p-3.5 rounded-xl border bg-white dark:bg-slate-900 shadow-2xs flex items-center justify-between cursor-pointer transition-all active:scale-[0.98]',
+              selectedUrgency === 'overdue'
+                ? 'border-rose-500 ring-1 ring-rose-500/30'
+                : 'border-slate-200/80 dark:border-slate-800'
+            )}
+          >
             <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Overdue</p>
-              <p className="text-base font-bold text-rose-600 dark:text-rose-400">{metrics.overdue}</p>
+              <p className="text-[10px] sm:text-xs text-rose-600 dark:text-rose-400 font-semibold uppercase tracking-wider">
+                Overdue
+              </p>
+              <p className="text-base sm:text-xl font-bold text-rose-600 dark:text-rose-400 mt-0.5">
+                {metrics.overdue}
+              </p>
             </div>
+            <AlertCircle className="h-5 w-5 text-rose-500 shrink-0" />
           </div>
 
-          <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400">
-              <Layers className="h-4 w-4" />
-            </div>
+          <div
+            onClick={() => setSelectedUrgency('submitted')}
+            className={cn(
+              'p-3 sm:p-3.5 rounded-xl border bg-white dark:bg-slate-900 shadow-2xs flex items-center justify-between cursor-pointer transition-all active:scale-[0.98]',
+              selectedUrgency === 'submitted'
+                ? 'border-emerald-500 ring-1 ring-emerald-500/30'
+                : 'border-slate-200/80 dark:border-slate-800'
+            )}
+          >
             <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Subjects</p>
-              <p className="text-base font-bold text-purple-600 dark:text-purple-400">{subjects.length}</p>
+              <p className="text-[10px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-semibold uppercase tracking-wider">
+                Turned In
+              </p>
+              <p className="text-base sm:text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                {metrics.submitted}
+              </p>
+            </div>
+            <CheckCircle2 className="h-5 w-5 text-emerald-500 shrink-0" />
+          </div>
+        </div>
+
+        {/* Mobile-Friendly Filter Toolbar */}
+        <div className="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2.5">
+          {/* Horizontal Snap Scroll Filter Chips */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none -mx-1 px-1">
+            <button
+              onClick={() => setSelectedUrgency('all')}
+              className={cn(
+                'px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0',
+                selectedUrgency === 'all'
+                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+              )}
+            >
+              All ({allAssignments.length})
+            </button>
+            <button
+              onClick={() => setSelectedUrgency('pending')}
+              className={cn(
+                'px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0',
+                selectedUrgency === 'pending'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 hover:bg-blue-100'
+              )}
+            >
+              To Do
+            </button>
+            <button
+              onClick={() => setSelectedUrgency('due-soon')}
+              className={cn(
+                'px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0',
+                selectedUrgency === 'due-soon'
+                  ? 'bg-amber-600 text-white shadow-xs'
+                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 hover:bg-amber-100'
+              )}
+            >
+              Due Soon ({metrics.dueSoon})
+            </button>
+            <button
+              onClick={() => setSelectedUrgency('overdue')}
+              className={cn(
+                'px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0',
+                selectedUrgency === 'overdue'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 hover:bg-rose-100'
+              )}
+            >
+              Overdue ({metrics.overdue})
+            </button>
+            <button
+              onClick={() => setSelectedUrgency('submitted')}
+              className={cn(
+                'px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0',
+                selectedUrgency === 'submitted'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100'
+              )}
+            >
+              Turned In ({metrics.submitted})
+            </button>
+          </div>
+
+          {/* Search + Dropdowns */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+              <Input
+                placeholder="Search coursework or teacher..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8.5 pr-8 h-8.5 text-xs bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <Select value={selectedSubject} onValueChange={setSelectedSubject}>
+                <SelectTrigger className="flex-1 sm:w-[130px] h-8.5 text-xs bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl">
+                  <SelectValue placeholder="All Subjects" />
+                </SelectTrigger>
+                <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+                  <SelectItem value="all" className="text-xs">All Subjects</SelectItem>
+                  {subjects.map((s) => (
+                    <SelectItem key={s} value={s} className="text-xs">
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
+                <SelectTrigger className="w-[125px] h-8.5 text-xs bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl">
+                  <SelectValue placeholder="Sort" />
+                </SelectTrigger>
+                <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+                  <SelectItem value="due-asc" className="text-xs">Due: Soonest</SelectItem>
+                  <SelectItem value="due-desc" className="text-xs">Due: Latest</SelectItem>
+                  <SelectItem value="created-desc" className="text-xs">Newest Added</SelectItem>
+                  <SelectItem value="points-desc" className="text-xs">Highest Marks</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {/* View Mode Toggle */}
+              <div className="hidden xs:flex items-center border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 rounded-xl p-0.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setViewMode('grid')}
+                  className={cn(
+                    'h-7 w-7 p-0 rounded-lg cursor-pointer',
+                    viewMode === 'grid'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs'
+                      : 'text-slate-400 hover:text-slate-600'
+                  )}
+                  aria-label="Grid view"
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setViewMode('list')}
+                  className={cn(
+                    'h-7 w-7 p-0 rounded-lg cursor-pointer',
+                    viewMode === 'list'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs'
+                      : 'text-slate-400 hover:text-slate-600'
+                  )}
+                  aria-label="List view"
+                >
+                  <ListIcon className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+
+              {isFiltering && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetFilters}
+                  className="h-8.5 px-2 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer shrink-0"
+                >
+                  <FilterX className="h-3.5 w-3.5 mr-1" />
+                  <span className="hidden xs:inline">Reset</span>
+                </Button>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Filter and Control Toolbar */}
-        <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60">
-          {/* Search Input */}
-          <div className="relative flex-1 min-w-[240px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <Input
-              placeholder="Search assignments by title, subject, or teacher..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-8 h-9 text-xs sm:text-sm bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
-                aria-label="Clear search"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Filter Dropdowns and Actions */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Subject Selector */}
-            <Select value={selectedSubject} onValueChange={setSelectedSubject}>
-              <SelectTrigger className="h-9 w-[130px] sm:w-[150px] text-xs bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700">
-                <SelectValue placeholder="All Subjects" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Subjects</SelectItem>
-                {subjects.map((sub) => (
-                  <SelectItem key={sub} value={sub}>
-                    {sub}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {/* Urgency Filter */}
-            <Select
-              value={selectedUrgency}
-              onValueChange={(val: 'all' | 'due-soon' | 'overdue') => setSelectedUrgency(val)}
-            >
-              <SelectTrigger className="h-9 w-[120px] text-xs bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="due-soon">Due Soon</SelectItem>
-                <SelectItem value="overdue">Overdue</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* Sort Selector */}
-            <Select
-              value={sortBy}
-              onValueChange={(val: 'due-asc' | 'due-desc' | 'created-desc' | 'points-desc') => setSortBy(val)}
-            >
-              <SelectTrigger className="h-9 w-[140px] text-xs bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700">
-                <SelectValue placeholder="Sort by" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="due-asc">Due: Soonest</SelectItem>
-                <SelectItem value="due-desc">Due: Latest</SelectItem>
-                <SelectItem value="created-desc">Newest Added</SelectItem>
-                <SelectItem value="points-desc">Highest Points</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* View Mode Toggle */}
-            <div className="flex items-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg p-0.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setViewMode('grid')}
-                className={`h-7.5 w-7.5 p-0 rounded-md cursor-pointer ${
-                  viewMode === 'grid'
-                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs'
-                    : 'text-slate-400 hover:text-slate-600'
-                }`}
-                aria-label="Grid view"
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setViewMode('list')}
-                className={`h-7.5 w-7.5 p-0 rounded-md cursor-pointer ${
-                  viewMode === 'list'
-                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs'
-                    : 'text-slate-400 hover:text-slate-600'
-                }`}
-                aria-label="List view"
-              >
-                <ListIcon className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-
-            {/* Clear Filters Button */}
-            {isFiltering && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleResetFilters}
-                className="h-9 px-2 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-              >
-                <FilterX className="h-3.5 w-3.5 mr-1" />
-                Reset
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Results Counter / Filter status */}
+        {/* Results Counter */}
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
           <span>
             Showing <strong className="text-slate-800 dark:text-slate-200">{filteredAssignments.length}</strong> of{' '}
@@ -603,10 +688,9 @@ export function AssignmentsTab({
           )}
         </div>
 
-        {/* Assignments Presentation (Grid or List) */}
+        {/* Assignments Presentation */}
         <AnimatePresence mode="popLayout">
           {filteredAssignments.length === 0 ? (
-            /* Empty State */
             <motion.div
               key="empty-state"
               initial={{ opacity: 0, scale: 0.98 }}
@@ -615,23 +699,23 @@ export function AssignmentsTab({
             >
               <Card className="border border-dashed border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/40 rounded-2xl">
                 <CardContent className="p-8 sm:p-12 text-center">
-                  <div className="w-14 h-14 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3">
-                    <FileText className="h-7 w-7 text-slate-400" />
+                  <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3">
+                    <FileText className="h-6 w-6 text-slate-400" />
                   </div>
-                  <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-1">
-                    No assignments found
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 mb-1">
+                    No coursework found
                   </h3>
-                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-sm mx-auto mb-4">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mb-3">
                     {isFiltering
                       ? 'No coursework matched your filter criteria. Try adjusting or resetting your search.'
-                      : 'You do not have any assignments assigned for your current classes.'}
+                      : 'You do not have any assignments published for your class right now.'}
                   </p>
                   {isFiltering && (
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={handleResetFilters}
-                      className="text-xs border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      className="text-xs h-8 cursor-pointer"
                     >
                       <FilterX className="mr-1.5 h-3.5 w-3.5" />
                       Clear all filters
@@ -642,36 +726,39 @@ export function AssignmentsTab({
             </motion.div>
           ) : (
             <div
-              className={
+              className={cn(
                 viewMode === 'grid'
-                  ? 'grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
-                  : 'space-y-3'
-              }
+                  ? 'grid gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+                  : 'space-y-2.5'
+              )}
               role="list"
-              aria-label="Assignments list"
             >
               {filteredAssignments.map((assignment, index) => {
                 const files = parseAttachments(assignment)
                 const urgency = getUrgencyInfo(assignment.due_date)
                 const marks = assignment.total_marks || assignment.total_points
                 const borderAccent = urgency?.borderClass || 'border-l-slate-300 dark:border-l-slate-700'
+                const isSubmitted = assignment.status === 'submitted' || assignment.status === 'graded'
 
                 return (
                   <motion.div
                     key={assignment.id || index}
                     layout
-                    initial={{ opacity: 0, y: 15 }}
+                    initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95 }}
-                    transition={{ duration: 0.2, delay: index * 0.03 }}
+                    transition={{ duration: 0.2, delay: index * 0.02 }}
                   >
                     <Card
-                      onClick={() => router.push(`/student/assignments?id=${assignment.id}`)}
-                      className={`group hover:shadow-md transition-all duration-200 border border-slate-200/80 dark:border-slate-800 border-l-4 ${borderAccent} bg-white dark:bg-slate-900 rounded-xl overflow-hidden cursor-pointer flex flex-col justify-between h-full`}
+                      onClick={() => router.push(`/student/assignments`)}
+                      className={cn(
+                        'group hover:shadow-md transition-all duration-200 border border-slate-200/80 dark:border-slate-800 border-l-4 bg-white dark:bg-slate-900 rounded-xl overflow-hidden cursor-pointer flex flex-col justify-between h-full',
+                        isSubmitted ? 'border-l-blue-500' : borderAccent
+                      )}
                     >
-                      <CardHeader className="p-4 pb-2.5">
+                      <CardHeader className="p-3.5 sm:p-4 pb-2">
                         <div className="flex items-start justify-between gap-2">
-                          <CardTitle className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-2 leading-snug">
+                          <CardTitle className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-2 leading-snug">
                             {assignment.title}
                           </CardTitle>
 
@@ -679,7 +766,7 @@ export function AssignmentsTab({
                             {assignment.subject && (
                               <Badge
                                 variant="secondary"
-                                className="text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-none px-2 py-0.5"
+                                className="text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-none px-2 py-0.5"
                               >
                                 {assignment.subject}
                               </Badge>
@@ -687,13 +774,13 @@ export function AssignmentsTab({
                           </div>
                         </div>
 
-                        {/* Urgency & Status Badge Row */}
-                        <div className="flex flex-wrap items-center gap-2 mt-2">
+                        {/* Status / Urgency Row */}
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
                           {urgency?.badge}
-                          {assignment.status === 'submitted' && (
+                          {isSubmitted && (
                             <Badge
                               variant="outline"
-                              className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 flex items-center gap-1 py-0 px-1.5"
+                              className="text-[10px] bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800 flex items-center gap-1 py-0 px-1.5 font-semibold"
                             >
                               <CheckCircle2 className="h-3 w-3" /> Submitted
                             </Badge>
@@ -701,40 +788,32 @@ export function AssignmentsTab({
                         </div>
                       </CardHeader>
 
-                      <CardContent className="p-4 pt-1 flex-1 flex flex-col justify-between space-y-3">
-                        {/* Description */}
+                      <CardContent className="p-3.5 sm:p-4 pt-1 flex-1 flex flex-col justify-between space-y-2.5">
                         <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
                           {assignment.description || 'No description provided.'}
                         </p>
 
-                        {/* Attachments Section */}
+                        {/* Attachment Pills */}
                         {files.length > 0 && (
-                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
-                            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 flex items-center gap-1">
-                              <Paperclip className="h-3 w-3" />
-                              {files.length} Attachment{files.length !== 1 ? 's' : ''}:
+                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
+                            <span className="text-[10px] font-medium text-slate-400 flex items-center gap-1">
+                              <Paperclip className="h-2.5 w-2.5" />
+                              {files.length} File{files.length !== 1 ? 's' : ''}:
                             </span>
-                            <div className="flex flex-wrap gap-1.5">
-                              {files.slice(0, 3).map((file, i) => (
-                                <Tooltip key={i}>
-                                  <TooltipTrigger asChild>
-                                    <div
-                                      onClick={(e) => handleDownloadFile(e, file.url)}
-                                      className="flex items-center gap-1.5 bg-slate-100/90 dark:bg-slate-800/70 hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-slate-200/60 dark:border-slate-700/60 hover:border-blue-200 dark:hover:border-blue-800/60 rounded-md px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-300 transition-all cursor-pointer"
-                                    >
-                                      {getFileIcon(file.extension)}
-                                      <span className="truncate max-w-[100px]">{file.name}</span>
-                                      <Download className="h-3 w-3 text-slate-400 hover:text-blue-600" />
-                                    </div>
-                                  </TooltipTrigger>
-                                  <TooltipContent side="top">
-                                    <p className="text-xs">Download {file.name}</p>
-                                  </TooltipContent>
-                                </Tooltip>
+                            <div className="flex flex-wrap gap-1">
+                              {files.slice(0, 2).map((file, i) => (
+                                <div
+                                  key={i}
+                                  onClick={(e) => handleDownloadFile(e, file.url)}
+                                  className="flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/80 hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-slate-200/80 dark:border-slate-700 rounded-lg px-2 py-0.5 text-[10px] text-slate-700 dark:text-slate-300 transition-all max-w-[130px] truncate"
+                                >
+                                  {getFileIcon(file.extension)}
+                                  <span className="truncate">{file.name}</span>
+                                </div>
                               ))}
-                              {files.length > 3 && (
-                                <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800/60 rounded px-1.5 py-0.5 self-center">
-                                  +{files.length - 3} more
+                              {files.length > 2 && (
+                                <span className="text-[10px] font-medium text-slate-400 bg-slate-100 dark:bg-slate-800 rounded px-1.5 py-0.5 self-center">
+                                  +{files.length - 2} more
                                 </span>
                               )}
                             </div>
@@ -742,25 +821,20 @@ export function AssignmentsTab({
                         )}
 
                         {/* Footer Meta Row */}
-                        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-2 mt-auto">
-                          <div className="flex items-center gap-1.5 font-medium">
-                            <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                            <span>Due: {formatDate(assignment.due_date)}</span>
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 gap-2 mt-auto">
+                          <div className="flex items-center gap-1 text-[11px] font-medium">
+                            <Calendar className="h-3 w-3 text-slate-400" />
+                            <span>{formatDate(assignment.due_date)}</span>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
                             {marks && (
-                              <div className="flex items-center gap-1 text-[11px] font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-full">
-                                <Award className="h-3 w-3 text-amber-500" />
-                                <span>{marks} pts</span>
-                              </div>
+                              <span className="flex items-center gap-1 text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded-md border border-amber-200/60 dark:border-amber-900/40">
+                                <Award className="h-2.5 w-2.5 text-amber-500" />
+                                {marks} pts
+                              </span>
                             )}
-                            {assignment.teacher_name && (
-                              <div className="flex items-center gap-1 text-[11px] text-slate-400" title={`Assigned by ${assignment.teacher_name}`}>
-                                <User className="h-3 w-3" />
-                                <span className="truncate max-w-[80px]">{assignment.teacher_name}</span>
-                              </div>
-                            )}
+                            <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-500 transition-colors" />
                           </div>
                         </div>
                       </CardContent>

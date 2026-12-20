@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import {
   Loader2, AlertTriangle, MonitorPlay, Activity, Shield, XCircle, CheckCircle2,
   RefreshCw, Search, Zap, ZapOff, MousePointer, Minimize2, StopCircle, Eye,
-  Archive, Trash2, FileDown, Timer, RotateCcw, Wifi, WifiOff, Clock
+  Trash2, FileDown, Timer, RotateCcw, Wifi, WifiOff, Clock, ShieldCheck
 } from 'lucide-react'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -88,14 +88,6 @@ interface ViolationEvent {
   created_at: string
 }
 
-const getCurrentSession = (): string => {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = now.getMonth() + 1
-  return month >= 9 ? `${year}/${year + 1}` : `${year - 1}/${year}`
-}
-const terms = ['First Term', 'Second Term', 'Third Term']
-
 const formatTime = (seconds: number) => {
   if (!seconds || seconds <= 0) return '0s'
   const h = Math.floor(seconds / 3600)
@@ -169,22 +161,19 @@ export default function LiveCbtMonitorPage() {
   const [isMounted, setIsMounted] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  // Concurrency + backoff
+  // Concurrency + backoff refs
   const isFetchingRef = useRef(false)
   const backoffRef = useRef(0)
   const refreshRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const realtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Clear Term dialog
+  // Clear Violations Dialog (SAFE - NEVER DELETES SCORES OR ATTEMPTS)
   const [showClearDialog, setShowClearDialog] = useState(false)
-  const [clearTerm, setClearTerm] = useState('First Term')
-  const [clearSession, setClearSession] = useState(getCurrentSession())
-  const [clearBeforeDate, setClearBeforeDate] = useState('')
-  const [clearAction, setClearAction] = useState<'archive' | 'delete' | 'archive_and_delete'>('archive_and_delete')
+  const [clearScope, setClearScope] = useState<'all' | 'active_only' | 'completed_only'>('all')
+  const [clearExamId, setClearExamId] = useState('all')
   const [clearConfirmText, setClearConfirmText] = useState('')
   const [isClearing, setIsClearing] = useState(false)
   const [clearPreviewCount, setClearPreviewCount] = useState<number | null>(null)
-  const [loadingPreview, setLoadingPreview] = useState(false)
 
   useEffect(() => { setIsMounted(true) }, [])
 
@@ -219,7 +208,6 @@ export default function LiveCbtMonitorPage() {
 
       const [activeRes, violRes, recentRes] = await Promise.all([activeP, violationsP, recentP])
 
-      // ─── TYPED MERGE (fixes GenericStringError TS errors) ───
       let combinedRows: any[] = []
       const anyErr = activeRes.error || violRes.error || recentRes.error
       if (anyErr) {
@@ -242,7 +230,6 @@ export default function LiveCbtMonitorPage() {
         ;((recentRes.data as any[]) || []).forEach((r: any) => { if (r?.id && !map.has(r.id)) map.set(r.id, r) })
         combinedRows = Array.from(map.values())
       }
-      // ─── END TYPED MERGE ───
 
       setErrorMessage(null)
       backoffRef.current = 0
@@ -358,7 +345,7 @@ export default function LiveCbtMonitorPage() {
       setViolationEvents(violations.slice(0, 100))
     } catch (err: any) {
       console.error('[Monitor] load error:', err?.message || err)
-      setErrorMessage(err?.message || 'Database connection error. Apply Step 1 SQL if columns are missing.')
+      setErrorMessage(err?.message || 'Database connection error.')
       backoffRef.current = Math.min(30, Math.max(5, backoffRef.current ? backoffRef.current * 2 : 5))
       if (refreshRef.current) { clearInterval(refreshRef.current); refreshRef.current = null }
       setTimeout(() => {
@@ -420,8 +407,7 @@ export default function LiveCbtMonitorPage() {
       const updated = liveStudents.find(s => s.id === selectedStudent.id)
       if (updated) setSelectedStudent(updated)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveStudents])
+  }, [liveStudents, selectedStudent, showDetailDialog])
 
   const allClasses = [...new Set(liveStudents.map(s => s.student_class).filter(c => c && c !== '—'))].sort()
   const allExams = [...new Map(liveStudents.map(s => [s.exam_id, `${s.exam_subject} — ${s.exam_title}`])).entries()]
@@ -446,6 +432,7 @@ export default function LiveCbtMonitorPage() {
     avgScore: doneList.length > 0 ? Math.round(doneList.reduce((sum, s) => sum + s.percentage, 0) / doneList.length) : 0
   }
 
+  // ─── Individual Actions ───
   const handleEndExam = async (attemptId: string, studentName: string) => {
     if (!confirm(`Force end exam for ${studentName}? They will be auto-submitted.`)) return
     try {
@@ -466,7 +453,7 @@ export default function LiveCbtMonitorPage() {
         tab_switches: 0, fullscreen_exits: 0, warnings: 0, unload_count: 0, last_activity: new Date().toISOString()
       }).eq('id', attemptId)
       if (error) throw error
-      toast.success('Violations cleared')
+      toast.success('Violations reset — scores protected')
       loadLiveData(true)
     } catch (e: any) { toast.error(e.message || 'Failed to reset') }
   }
@@ -482,14 +469,14 @@ export default function LiveCbtMonitorPage() {
   }
 
   const handleAllowRetake = async (attemptId: string, studentName: string) => {
-    if (!confirm(`Delete this attempt for ${studentName}? They will be able to retake the exam.`)) return
+    if (!confirm(`Allow retake for ${studentName}? This deletes this attempt so they can re-attempt.`)) return
     try {
       const { error } = await supabase.from('exam_attempts').delete().eq('id', attemptId)
       if (error) throw error
-      toast.success('Attempt deleted — student can retake')
+      toast.success('Attempt reset — student can retake')
       setShowDetailDialog(false)
       loadLiveData(true)
-    } catch (e: any) { toast.error(e.message || 'Failed to delete attempt') }
+    } catch (e: any) { toast.error(e.message || 'Failed to reset attempt') }
   }
 
   const handleExportCSV = () => {
@@ -510,81 +497,85 @@ export default function LiveCbtMonitorPage() {
     toast.success(`Exported ${filteredStudents.length} rows`)
   }
 
-  const fetchClearPreview = useCallback(async () => {
-    setLoadingPreview(true)
-    try {
-      let query = supabase.from('exam_attempts').select('id', { count: 'exact', head: true })
-      if (clearBeforeDate) query = query.lt('created_at', new Date(clearBeforeDate).toISOString())
-      const { count } = await query
-      setClearPreviewCount(count ?? 0)
-    } catch { setClearPreviewCount(null) }
-    finally { setLoadingPreview(false) }
-  }, [clearBeforeDate])
+  // ─── SAFE CLEAR VIOLATIONS ONLY (NEVER TOUCHES SCORES, CAs, OR ATTEMPTS) ───
+  const calculatePreviewCount = useCallback(() => {
+    const matching = liveStudents.filter(s => {
+      const hasViolations = s.tab_switches > 0 || s.fullscreen_exits > 0 || s.warnings > 0 || s.unload_count > 0 || s.is_auto_submitted
+      if (!hasViolations) return false
+      if (clearScope === 'active_only' && s.status !== 'in_progress') return false
+      if (clearScope === 'completed_only' && s.status === 'in_progress') return false
+      if (clearExamId !== 'all' && s.exam_id !== clearExamId) return false
+      return true
+    })
+    setClearPreviewCount(matching.length)
+  }, [liveStudents, clearScope, clearExamId])
 
-  useEffect(() => { if (showClearDialog) fetchClearPreview() }, [showClearDialog, fetchClearPreview])
+  useEffect(() => {
+    if (showClearDialog) calculatePreviewCount()
+  }, [showClearDialog, calculatePreviewCount])
 
-  const handleClearDirectFallback = async () => {
-    let query = supabase.from('exam_attempts').select('id').limit(1000)
-    if (clearBeforeDate) query = query.lt('created_at', new Date(clearBeforeDate).toISOString())
-    const { data: toClear, error } = await query
-    if (error) throw error
-    if (!toClear || toClear.length === 0) { toast.info('No matching records to clear'); return }
-    const ids = ((toClear as any[]) || []).map((r: any) => r.id)
-    let archived = 0, deleted = 0
-
-    if (clearAction === 'archive' || clearAction === 'archive_and_delete') {
-      const { data: full } = await supabase.from('exam_attempts').select('*').in('id', ids)
-      if (full && (full as any[]).length > 0) {
-        try {
-          const clean = (full as any[]).map(({ id, ...rest }: any) => ({ ...rest, original_attempt_id: id, archived_at: new Date().toISOString(), archived_term: clearTerm, archived_session: clearSession }))
-          const { error: archErr } = await supabase.from('exam_attempts_archive').insert(clean)
-          if (archErr) throw archErr
-          archived = clean.length
-        } catch {
-          if (clearAction === 'archive') throw new Error('Archive table missing. Run the Step 3 SQL to create exam_attempts_archive.')
-          toast.warning('Archive skipped (table missing) — proceeding to delete')
-        }
-      }
+  const handleClearAllViolations = async () => {
+    if (clearConfirmText !== 'CLEAR') {
+      toast.error('Please type CLEAR to confirm')
+      return
     }
-    if (clearAction === 'delete' || clearAction === 'archive_and_delete') {
-      for (let i = 0; i < ids.length; i += 100) {
-        const chunk = ids.slice(i, i + 100)
-        const { error: delErr } = await supabase.from('exam_attempts').delete().in('id', chunk)
-        if (delErr) throw delErr
-        deleted += chunk.length
-      }
-    }
-    toast.success(`Done • Archived: ${archived} • Deleted: ${deleted}`, { duration: 6000 })
-    setShowClearDialog(false); setClearConfirmText(''); await loadLiveData(true)
-  }
 
-  const handleClearTermRecords = async () => {
-    if (clearConfirmText !== 'CLEAR') { toast.error('Please type CLEAR to confirm'); return }
     setIsClearing(true)
     try {
-      try {
-        const response = await fetch('/api/admin/monitor/clear-term', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: clearAction, term: clearTerm, session: clearSession, before_date: clearBeforeDate || null, confirmation: 'CLEAR_TERM_RECORDS' })
-        })
-        if (response.ok) {
-          const data = await response.json()
-          toast.success(`✅ ${data.message} • Archived: ${data.archived} • Deleted: ${data.deleted}`, { duration: 6000 })
-          setShowClearDialog(false); setClearConfirmText(''); setClearBeforeDate('')
-          await loadLiveData(true); return
-        }
-        if (response.status !== 404) {
-          const data = await response.json().catch(() => ({} as any))
-          throw new Error(data.error || 'Clearance failed')
-        }
-      } catch (apiErr: any) {
-        if (apiErr?.message && !apiErr.message.includes('Failed to fetch') && !apiErr.message.includes('404') && !apiErr.message.includes('Not Found')) throw apiErr
+      // Find IDs of attempts to clear violations for
+      const targetStudents = liveStudents.filter(s => {
+        const hasViolations = s.tab_switches > 0 || s.fullscreen_exits > 0 || s.warnings > 0 || s.unload_count > 0 || s.is_auto_submitted
+        if (!hasViolations) return false
+        if (clearScope === 'active_only' && s.status !== 'in_progress') return false
+        if (clearScope === 'completed_only' && s.status === 'in_progress') return false
+        if (clearExamId !== 'all' && s.exam_id !== clearExamId) return false
+        return true
+      })
+
+      if (targetStudents.length === 0) {
+        toast.info('No matching violation records to clear')
+        setShowClearDialog(false)
+        return
       }
-      await handleClearDirectFallback()
-    } catch (error: any) {
-      console.error('Clear error:', error)
-      toast.error(error.message || 'Failed to clear term records')
-    } finally { setIsClearing(false) }
+
+      const targetIds = targetStudents.map(s => s.id)
+      let clearedCount = 0
+
+      // Execute UPDATE in chunks — NEVER DELETES ATTEMPTS OR SCORES
+      for (let i = 0; i < targetIds.length; i += 100) {
+        const chunk = targetIds.slice(i, i + 100)
+        const { error } = await supabase
+          .from('exam_attempts')
+          .update({
+            tab_switches: 0,
+            fullscreen_exits: 0,
+            warnings: 0,
+            unload_count: 0,
+            last_activity: new Date().toISOString()
+          })
+          .in('id', chunk)
+
+        if (error) throw error
+        clearedCount += chunk.length
+      }
+
+      // Also clean up any auxiliary exam_violations log table if present
+      try {
+        await supabase.from('exam_violations').delete().in('attempt_id', targetIds)
+      } catch {
+        // Table might not exist, ignore
+      }
+
+      toast.success(`✅ Cleared violations for ${clearedCount} student(s). All scores & CAs remain 100% intact.`, { duration: 6000 })
+      setShowClearDialog(false)
+      setClearConfirmText('')
+      await loadLiveData(true)
+    } catch (err: any) {
+      console.error('Clear violations error:', err)
+      toast.error(err.message || 'Failed to clear violations')
+    } finally {
+      setIsClearing(false)
+    }
   }
 
   if (!isMounted || loading) {
@@ -604,9 +595,8 @@ export default function LiveCbtMonitorPage() {
         <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 rounded-xl flex items-start gap-3">
           <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs text-amber-800 dark:text-amber-300">
-            <p className="font-semibold">Monitor could not fully load</p>
+            <p className="font-semibold">Monitor notice</p>
             <p className="mt-0.5">{errorMessage}</p>
-            <p className="mt-1 opacity-70">Backing off to avoid retry storms. Retry when ready.</p>
           </div>
           <Button size="sm" variant="outline" onClick={() => { backoffRef.current = 0; loadLiveData(false) }} className="ml-auto text-xs h-7">
             Retry Now
@@ -645,8 +635,8 @@ export default function LiveCbtMonitorPage() {
             <FileDown className="h-3.5 w-3.5 mr-1" />Export
           </Button>
           <Button variant="outline" size="sm" onClick={() => setShowClearDialog(true)}
-            className="h-8 text-xs border-red-300 dark:border-red-900/50 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30">
-            <Archive className="h-3.5 w-3.5 mr-1" />Clear Term Records
+            className="h-8 text-xs border-amber-300 dark:border-amber-900/50 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30">
+            <RotateCcw className="h-3.5 w-3.5 mr-1" />Clear All Violations
           </Button>
         </div>
       </div>
@@ -794,7 +784,7 @@ export default function LiveCbtMonitorPage() {
                                 </>
                               )}
                               {s.status !== 'in_progress' && (
-                                <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-red-600" title="Delete (allow retake)" onClick={() => handleAllowRetake(s.id, s.student_name)}>
+                                <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-red-600" title="Delete attempt (Allow Retake)" onClick={() => handleAllowRetake(s.id, s.student_name)}>
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </Button>
                               )}
@@ -886,67 +876,65 @@ export default function LiveCbtMonitorPage() {
         </Card>
       )}
 
-      {/* Clear Term Dialog */}
+      {/* Clear Violations Dialog (SAFE - NEVER TOUCHES SCORES) */}
       <Dialog open={showClearDialog} onOpenChange={open => { setShowClearDialog(open); if (!open) setClearConfirmText('') }}>
         <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
           <div className="shrink-0 px-6 pt-6 pb-4 border-b border-slate-200 dark:border-slate-800">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-red-600 dark:text-red-400"><Archive className="h-5 w-5" />Clear Term Records</DialogTitle>
-              <DialogDescription className="text-slate-500 dark:text-slate-400">Archive and/or delete previous term&apos;s exam records when a new term begins.</DialogDescription>
+              <DialogTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-400"><RotateCcw className="h-5 w-5" />Clear Exam Violations</DialogTitle>
+              <DialogDescription className="text-slate-500 dark:text-slate-400">
+                Reset proctoring flags, tab switches, and warnings across active or completed exams.
+              </DialogDescription>
             </DialogHeader>
           </div>
           <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
-            <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 rounded-lg p-3 text-xs text-blue-700 dark:text-blue-300 flex items-center justify-between">
-              <span>Matching records:</span>
-              <span className="font-bold text-sm">{loadingPreview ? '…' : clearPreviewCount ?? '—'}</span>
-            </div>
-            <div>
-              <Label className="text-xs text-slate-600 dark:text-slate-400">Term Being Cleared</Label>
-              <Select value={clearTerm} onValueChange={setClearTerm}>
-                <SelectTrigger className="h-9 mt-1 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"><SelectValue /></SelectTrigger>
-                <SelectContent className="bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
-                  {terms.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label className="text-xs text-slate-600 dark:text-slate-400">Academic Session</Label>
-              <Input value={clearSession} onChange={e => setClearSession(e.target.value)} placeholder="e.g. 2024/2025" className="h-9 mt-1 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" />
-            </div>
-            <div>
-              <Label className="text-xs text-slate-600 dark:text-slate-400">Clear Records Before (Optional)</Label>
-              <Input type="date" value={clearBeforeDate} onChange={e => setClearBeforeDate(e.target.value)} className="h-9 mt-1 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" />
-              <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Leave empty to clear ALL exam attempt records</p>
-            </div>
-            <div>
-              <Label className="text-xs text-slate-600 dark:text-slate-400">Action</Label>
-              <Select value={clearAction} onValueChange={(v: any) => setClearAction(v)}>
-                <SelectTrigger className="h-9 mt-1 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"><SelectValue /></SelectTrigger>
-                <SelectContent className="bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
-                  <SelectItem value="archive">Archive Only (keep original)</SelectItem>
-                  <SelectItem value="archive_and_delete">Archive &amp; Delete (recommended)</SelectItem>
-                  <SelectItem value="delete">Delete Only (permanent!)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-lg p-3">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
-                <div className="text-xs text-red-700 dark:text-red-300">
-                  <p className="font-semibold">This action cannot be undone!</p>
-                  <p className="mt-1">{loadingPreview ? 'Counting…' : `${clearPreviewCount ?? 0} record(s)`} {clearBeforeDate ? `before ${clearBeforeDate}` : '(ALL time)'} will be processed. {clearAction !== 'archive' && 'Deleted records cannot be recovered.'}</p>
-                </div>
+            <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 rounded-lg p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2.5">
+              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold">Scores &amp; CAs are 100% Protected</p>
+                <p className="mt-0.5 text-emerald-700 dark:text-emerald-400 text-[11px]">
+                  This operation only zeroes out tab switches and proctoring counters. It will <strong>never</strong> delete exam attempts, CA marks, or graded theory scores.
+                </p>
               </div>
             </div>
+
             <div>
-              <Label className="text-xs text-slate-600 dark:text-slate-400">Type <span className="font-mono font-bold text-red-600 dark:text-red-400">CLEAR</span> to confirm</Label>
+              <Label className="text-xs text-slate-600 dark:text-slate-400">Target Scope</Label>
+              <Select value={clearScope} onValueChange={(v: any) => setClearScope(v)}>
+                <SelectTrigger className="h-9 mt-1 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                  <SelectItem value="all">All Flagged Students (Active &amp; Completed)</SelectItem>
+                  <SelectItem value="active_only">Active Exams Only (In Progress)</SelectItem>
+                  <SelectItem value="completed_only">Completed Exams Only</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label className="text-xs text-slate-600 dark:text-slate-400">Filter by Exam (Optional)</Label>
+              <Select value={clearExamId} onValueChange={setClearExamId}>
+                <SelectTrigger className="h-9 mt-1 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                  <SelectItem value="all">All Exams</SelectItem>
+                  {allExams.map(([id, label]) => <SelectItem key={id} value={id}>{String(label).slice(0, 40)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg p-3 text-xs flex items-center justify-between">
+              <span className="text-slate-600 dark:text-slate-400">Students with violations to clear:</span>
+              <span className="font-bold text-sm text-slate-900 dark:text-white">{clearPreviewCount ?? 0}</span>
+            </div>
+
+            <div>
+              <Label className="text-xs text-slate-600 dark:text-slate-400">Type <span className="font-mono font-bold text-amber-600 dark:text-amber-400">CLEAR</span> to confirm</Label>
               <Input value={clearConfirmText} onChange={e => setClearConfirmText(e.target.value)} placeholder="CLEAR" className="h-9 mt-1 font-mono bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white" />
             </div>
           </div>
           <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 py-4 flex justify-end gap-2">
             <Button variant="outline" onClick={() => { setShowClearDialog(false); setClearConfirmText('') }} className="h-9 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300" disabled={isClearing}>Cancel</Button>
-            <Button variant="destructive" onClick={handleClearTermRecords} disabled={isClearing || clearConfirmText !== 'CLEAR'} className="h-9">
-              {isClearing ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Processing…</> : <><Archive className="h-4 w-4 mr-2" />Clear Records</>}
+            <Button onClick={handleClearAllViolations} disabled={isClearing || clearConfirmText !== 'CLEAR'} className="h-9 bg-amber-600 hover:bg-amber-700 text-white">
+              {isClearing ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Clearing…</> : <><RotateCcw className="h-4 w-4 mr-2" />Reset Violations</>}
             </Button>
           </div>
         </DialogContent>
@@ -1035,7 +1023,7 @@ export default function LiveCbtMonitorPage() {
                   </>
                 ) : (
                   <Button variant="outline" size="sm" className="text-red-600 border-red-200" onClick={() => handleAllowRetake(selectedStudent.id, selectedStudent.student_name)}>
-                    <Trash2 className="h-4 w-4 mr-2" />Delete (Allow Retake)
+                    <Trash2 className="h-4 w-4 mr-2" />Delete Attempt (Allow Retake)
                   </Button>
                 )}
               </div>

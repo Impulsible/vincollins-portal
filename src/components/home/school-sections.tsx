@@ -24,9 +24,9 @@ import {
 
 const sections = [
   {
-    title: 'Crèche/Playgroup',
+    title: 'Playgroup',
     ageRange: '0–3 years',
-    count: '22',
+    count: '22+',
     description:
       'A nurturing environment where our youngest learners develop through play-based activities, sensory experiences, and personalised attention in a safe, caring setting.',
     icon: Heart,
@@ -34,13 +34,13 @@ const sections = [
     bgLight: 'bg-rose-50 dark:bg-rose-950/40',
     image: '/images/hero-creche.jpeg',
     features: ['Safe Environment', 'Early Learning', 'Play-based', 'Sensory Play'],
-    slug: 'creche-playgroup',
-    stats: '22 Students',
+    slug: 'playgroup',
+    stats: '22+ Students',
   },
   {
     title: 'Nursery',
     ageRange: '3–5 years',
-    count: '54',
+    count: '54+',
     description:
       'Building foundational skills through structured activities, creative play, and social interaction, preparing children for a seamless transition to primary education.',
     icon: Sparkles,
@@ -49,12 +49,12 @@ const sections = [
     image: '/images/hero-nursery.jpg',
     features: ['Activities', 'Rhymes', 'Real-life Experiences', 'Social Skills'],
     slug: 'nursery',
-    stats: '54 Students',
+    stats: '54+ Students',
   },
   {
     title: 'Primary',
     ageRange: '5–11 years',
-    count: '65',
+    count: '65+',
     description:
       'Developing critical thinking and core academic skills through a comprehensive curriculum that balances traditional subjects with modern learning approaches.',
     icon: BookOpen,
@@ -63,12 +63,12 @@ const sections = [
     image: '/images/hero-primary.jpg',
     features: ['Core Skills', 'Critical Thinking', 'Character Building', 'STEM'],
     slug: 'primary',
-    stats: '65 Students',
+    stats: '65+ Students',
   },
   {
     title: 'College',
     ageRange: '11–16 years',
-    count: '51',
+    count: '51+',
     description:
       'Preparing students for future success with a challenging curriculum that develops leadership, independence, and academic excellence for higher education.',
     icon: GraduationCap,
@@ -77,7 +77,7 @@ const sections = [
     image: '/images/hero-college.jpeg',
     features: ['Balanced Curriculum', 'Future Ready', 'Leadership', 'Excellence'],
     slug: 'college',
-    stats: '51 Students',
+    stats: '51+ Students',
   },
 ]
 
@@ -134,7 +134,7 @@ export function SchoolSections() {
                     fill
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                     sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1280px) 25vw, 25vw"
-                    priority={section.title === 'Crèche/Playgroup' || section.title === 'Nursery'}
+                    priority={section.title === 'Playgroup' || section.title === 'Nursery'}
                     onError={() => handleImageError(section.title)}
                   />
 

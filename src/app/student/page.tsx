@@ -84,13 +84,61 @@ function parseClassDetails(rawClass: string | null | undefined): {
   let grade = "";
   const norm = clean.replace(/[^A-Z0-9]/g, "");
 
-  if (norm.includes("JSS1") || norm.includes("JS1")) grade = "JSS1";
-  else if (norm.includes("JSS2") || norm.includes("JS2")) grade = "JSS2";
-  else if (norm.includes("JSS3") || norm.includes("JS3")) grade = "JSS3";
-  else if (norm.includes("SSS1") || norm.includes("SS1")) grade = "SS1";
-  else if (norm.includes("SSS2") || norm.includes("SS2")) grade = "SS2";
-  else if (norm.includes("SSS3") || norm.includes("SS3")) grade = "SS3";
-  else grade = norm;
+  // Match JSS first so that JSS is NEVER parsed as SS
+  if (
+    norm.startsWith("JSS1") ||
+    norm.startsWith("JS1") ||
+    norm.includes("JSS1") ||
+    norm.includes("JS1") ||
+    clean.includes("JUNIOR SECONDARY 1") ||
+    clean.includes("BASIC 7")
+  ) {
+    grade = "JSS1";
+  } else if (
+    norm.startsWith("JSS2") ||
+    norm.startsWith("JS2") ||
+    norm.includes("JSS2") ||
+    norm.includes("JS2") ||
+    clean.includes("JUNIOR SECONDARY 2") ||
+    clean.includes("BASIC 8")
+  ) {
+    grade = "JSS2";
+  } else if (
+    norm.startsWith("JSS3") ||
+    norm.startsWith("JS3") ||
+    norm.includes("JSS3") ||
+    norm.includes("JS3") ||
+    clean.includes("JUNIOR SECONDARY 3") ||
+    clean.includes("BASIC 9")
+  ) {
+    grade = "JSS3";
+  } else if (
+    norm.startsWith("SSS1") ||
+    norm.startsWith("SS1") ||
+    norm.includes("SSS1") ||
+    norm.includes("SS1") ||
+    clean.includes("SENIOR SECONDARY 1")
+  ) {
+    grade = "SS1";
+  } else if (
+    norm.startsWith("SSS2") ||
+    norm.startsWith("SS2") ||
+    norm.includes("SSS2") ||
+    norm.includes("SS2") ||
+    clean.includes("SENIOR SECONDARY 2")
+  ) {
+    grade = "SS2";
+  } else if (
+    norm.startsWith("SSS3") ||
+    norm.startsWith("SS3") ||
+    norm.includes("SSS3") ||
+    norm.includes("SS3") ||
+    clean.includes("SENIOR SECONDARY 3")
+  ) {
+    grade = "SS3";
+  } else {
+    grade = norm;
+  }
 
   let stream: "SCIENCE" | "ART" | "COMMERCIAL" | "ALL" = "ALL";
   if (clean.includes("SCIENCE") || clean.includes("SCI")) stream = "SCIENCE";
@@ -102,8 +150,8 @@ function parseClassDetails(rawClass: string | null | undefined): {
 }
 
 /**
- * Builds a flexible SQL OR filter string that matches with or without spaces/dots:
- * e.g. "JSS 1", "JSS1", "JS 1", "J.S.S 1", "JSS 1A", etc.
+ * Builds a strict SQL filter with NO leading wildcards on SS classes
+ * to prevent JSS1/2/3 matching SS1/2/3.
  */
 function buildClassSqlFilter(rawClass: string | null | undefined): string {
   if (!rawClass) return "class.not.is.null";
@@ -111,19 +159,22 @@ function buildClassSqlFilter(rawClass: string | null | undefined): string {
 
   switch (grade) {
     case "JSS1":
-      return "class.ilike.%JSS%1%,class.ilike.%JS%1%,class.ilike.%J.S.S%1%,class.ilike.%JSS1%";
+      return "class.ilike.JSS%1%,class.ilike.JS%1%,class.ilike.J.S.S%1%,class.ilike.JSS1%,class.ilike.Junior Secondary 1%,class.ilike.Basic 7%";
     case "JSS2":
-      return "class.ilike.%JSS%2%,class.ilike.%JS%2%,class.ilike.%J.S.S%2%,class.ilike.%JSS2%";
+      return "class.ilike.JSS%2%,class.ilike.JS%2%,class.ilike.J.S.S%2%,class.ilike.JSS2%,class.ilike.Junior Secondary 2%,class.ilike.Basic 8%";
     case "JSS3":
-      return "class.ilike.%JSS%3%,class.ilike.%JS%3%,class.ilike.%J.S.S%3%,class.ilike.%JSS3%";
+      return "class.ilike.JSS%3%,class.ilike.JS%3%,class.ilike.J.S.S%3%,class.ilike.JSS3%,class.ilike.Junior Secondary 3%,class.ilike.Basic 9%";
     case "SS1":
-      return "class.ilike.%SS%1%,class.ilike.%SSS%1%,class.ilike.%S.S.S%1%,class.ilike.%SS1%";
+      // Notice: NO leading % wildcard here!
+      return "class.ilike.SS%1%,class.ilike.SSS%1%,class.ilike.S.S.S%1%,class.ilike.S.S%1%,class.ilike.SS1%,class.ilike.Senior Secondary 1%";
     case "SS2":
-      return "class.ilike.%SS%2%,class.ilike.%SSS%2%,class.ilike.%S.S.S%2%,class.ilike.%SS2%";
+      // Notice: NO leading % wildcard here!
+      return "class.ilike.SS%2%,class.ilike.SSS%2%,class.ilike.S.S.S%2%,class.ilike.S.S%2%,class.ilike.SS2%,class.ilike.Senior Secondary 2%";
     case "SS3":
-      return "class.ilike.%SS%3%,class.ilike.%SSS%3%,class.ilike.%S.S.S%3%,class.ilike.%SS3%";
+      // Notice: NO leading % wildcard here!
+      return "class.ilike.SS%3%,class.ilike.SSS%3%,class.ilike.S.S.S%3%,class.ilike.S.S%3%,class.ilike.SS3%,class.ilike.Senior Secondary 3%";
     default:
-      return `class.ilike.%${rawClass.trim()}%`;
+      return `class.ilike.${rawClass.trim()}%`;
   }
 }
 
@@ -207,7 +258,7 @@ function isAssignmentForStudent(
 const normYear = (c?: string | null): string => {
   const n = (c || "").toUpperCase().replace(/\s/g, "");
   for (const y of ["JSS1", "JSS2", "JSS3", "SS1", "SS2", "SS3"]) {
-    if (n.includes(y)) return y;
+    if (n.startsWith(y) || n.includes(y)) return y;
   }
   return n;
 };
@@ -346,6 +397,9 @@ async function buildDashboardData(params: {
 
   if (!userClass) return { data: null, isActive: isUserActive };
 
+  // Parse exact canonical student grade
+  const canonicalStudentGrade = parseClassDetails(userClass).grade;
+
   // Build resilient SQL filter that handles spaces, dots, and stream suffixes
   const classFilter = buildClassSqlFilter(userClass);
 
@@ -363,9 +417,9 @@ async function buildDashboardData(params: {
           .eq("role", "student")
           .eq("is_active", true)
           .neq("id", userId)
-          .or(classFilter) // ✅ FIX: Correctly finds JSS & SS classmates with any spacing
+          .or(classFilter)
           .order("full_name", { ascending: true })
-          .limit(40),
+          .limit(60),
         supabase
           .from("assignments")
           .select("*")
@@ -374,14 +428,23 @@ async function buildDashboardData(params: {
         supabase
           .from("notes")
           .select("id, title, subject, class, created_at")
-          .or(classFilter) // ✅ FIX: Correctly finds JSS & SS notes
+          .or(classFilter)
           .order("created_at", { ascending: false })
-          .limit(10),
+          .limit(20),
         fetchPublishedExams(userClass, department, term, session),
       ]);
 
-    classmates = classmatesRes.data || [];
-    notes = notesRes.data || [];
+    // Strict Client-Side Filter: Guarantees zero JSS in SS and vice-versa
+    classmates = (classmatesRes.data || []).filter((c: any) => {
+      if (!c.class) return false;
+      return parseClassDetails(c.class).grade === canonicalStudentGrade;
+    });
+
+    notes = (notesRes.data || []).filter((n: any) => {
+      if (!n.class) return false;
+      return parseClassDetails(n.class).grade === canonicalStudentGrade;
+    });
+
     exams = fetchedExams || [];
 
     const rawAssignments = assignmentsRes.data || [];
