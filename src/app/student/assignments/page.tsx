@@ -1129,7 +1129,7 @@ export default function StudentAssignmentsPage() {
                 <div className="space-y-4 text-xs sm:text-sm">
                   {selectedAssignment.description && (
                     <div className="space-y-1.5">
-                      <h4 className="font-bold text-slate-200 text-xs uppercase tracking-wider text-slate-400">
+                      <h4 className="font-bold text-slate-200 text-xs uppercase tracking-wider">
                         Overview
                       </h4>
                       <p className="text-slate-300 bg-slate-50 dark:bg-[#0E162E] p-3.5 rounded-xl border border-slate-100 dark:border-slate-800/80 whitespace-pre-wrap leading-relaxed text-xs">
@@ -1140,7 +1140,7 @@ export default function StudentAssignmentsPage() {
 
                   {selectedAssignment.instructions && (
                     <div className="space-y-1.5">
-                      <h4 className="font-bold text-slate-200 text-xs uppercase tracking-wider text-slate-400">
+                      <h4 className="font-bold text-slate-200 text-xs uppercase tracking-wider">
                         Instructions
                       </h4>
                       <p className="text-slate-300 bg-slate-50 dark:bg-[#0E162E] p-3.5 rounded-xl border border-slate-100 dark:border-slate-800/80 whitespace-pre-wrap leading-relaxed text-xs">
