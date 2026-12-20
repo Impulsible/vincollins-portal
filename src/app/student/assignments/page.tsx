@@ -23,6 +23,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from '@/components/ui/dialog'
 import {
   Tooltip,
@@ -74,7 +75,6 @@ import { format, isPast, differenceInDays } from 'date-fns'
 // ============================================================================
 // Types
 // ============================================================================
-
 interface StudentProfile {
   id: string
   full_name: string
@@ -127,11 +127,9 @@ interface ParsedAttachment {
 // ============================================================================
 // File Type Helpers
 // ============================================================================
-
 function parseStringArray(input: unknown): string[] {
   if (!input) return []
   if (Array.isArray(input)) return input.map((u) => String(u || '').trim()).filter(Boolean)
-
   if (typeof input === 'string') {
     const trimmed = input.trim()
     if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
@@ -156,13 +154,10 @@ function parseStringArray(input: unknown): string[] {
 
 function parseAttachments(assignment: Assignment): ParsedAttachment[] {
   if (!assignment) return []
-
   const urls = parseStringArray(assignment.attachment_urls)
   const names = parseStringArray(assignment.attachment_names)
-
   return urls.map((url, index) => {
     let name = names[index]
-
     if (!name) {
       try {
         const decoded = decodeURIComponent(url)
@@ -173,11 +168,9 @@ function parseAttachments(assignment: Assignment): ParsedAttachment[] {
         name = `Attachment ${index + 1}`
       }
     }
-
     if (!name || name.trim() === '') {
       name = `Attachment ${index + 1}`
     }
-
     const extension = name.split('.').pop()?.toLowerCase() || ''
     return { url, name, extension }
   })
@@ -186,37 +179,36 @@ function parseAttachments(assignment: Assignment): ParsedAttachment[] {
 function getFileIcon(extension: string) {
   switch (extension) {
     case 'pdf':
-      return <FileText className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+      return <FileText className="h-4 w-4 text-rose-500 shrink-0" />
     case 'doc':
     case 'docx':
     case 'txt':
-      return <FileText className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+      return <FileText className="h-4 w-4 text-blue-500 shrink-0" />
     case 'xls':
     case 'xlsx':
     case 'csv':
-      return <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+      return <FileSpreadsheet className="h-4 w-4 text-emerald-500 shrink-0" />
     case 'jpg':
     case 'jpeg':
     case 'png':
     case 'webp':
     case 'gif':
-      return <ImageIcon className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+      return <ImageIcon className="h-4 w-4 text-amber-500 shrink-0" />
     case 'zip':
     case 'rar':
     case 'json':
     case 'ts':
     case 'js':
     case 'py':
-      return <FileCode className="h-3.5 w-3.5 text-purple-500 shrink-0" />
+      return <FileCode className="h-4 w-4 text-purple-500 shrink-0" />
     default:
-      return <Paperclip className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+      return <Paperclip className="h-4 w-4 text-slate-400 dark:text-slate-500 shrink-0" />
   }
 }
 
 // ============================================================================
 // In-App Universal File Preview Modal
 // ============================================================================
-
 function FilePreviewModal({
   fileUrl,
   fileName,
@@ -229,7 +221,6 @@ function FilePreviewModal({
   const [textContent, setTextContent] = useState<string>('')
   const [loadingText, setLoadingText] = useState(false)
   const [textError, setTextError] = useState<string | null>(null)
-
   const ext = fileName.split('.').pop()?.toLowerCase() || ''
   const isImage = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext)
   const isPdf = ext === 'pdf'
@@ -287,7 +278,6 @@ function FilePreviewModal({
             </Button>
           </div>
         </DialogHeader>
-
         <div className="p-2.5 sm:p-4 overflow-auto max-h-[calc(92vh-70px)] bg-slate-50 dark:bg-slate-950 flex items-center justify-center min-h-[260px] sm:min-h-[420px]">
           {isImage && (
             <img
@@ -296,7 +286,6 @@ function FilePreviewModal({
               className="max-w-full max-h-[68vh] object-contain rounded-lg shadow-xs"
             />
           )}
-
           {isPdf && (
             <iframe
               src={`${fileUrl}#toolbar=0`}
@@ -304,14 +293,12 @@ function FilePreviewModal({
               title={fileName}
             />
           )}
-
           {isVideo && (
             <video controls className="w-full max-h-[68vh] rounded-lg shadow-xs bg-black">
               <source src={fileUrl} />
               Your browser does not support video playback.
             </video>
           )}
-
           {isAudio && (
             <div className="p-6 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 w-full max-w-sm">
               <Volume2 className="h-10 w-10 text-purple-500 mx-auto mb-2" />
@@ -321,7 +308,6 @@ function FilePreviewModal({
               </audio>
             </div>
           )}
-
           {isCodeOrText && (
             <div className="w-full">
               {loadingText ? (
@@ -338,7 +324,6 @@ function FilePreviewModal({
               )}
             </div>
           )}
-
           {isOffice && (
             <iframe
               src={`https://docs.google.com/viewer?url=${encodeURIComponent(fileUrl)}&embedded=true`}
@@ -346,7 +331,6 @@ function FilePreviewModal({
               title={fileName}
             />
           )}
-
           {!isImage && !isPdf && !isVideo && !isAudio && !isCodeOrText && !isOffice && (
             <div className="text-center py-10 px-4">
               <FileText className="h-10 w-10 text-slate-400 mx-auto mb-2" />
@@ -374,7 +358,6 @@ function FilePreviewModal({
 // ============================================================================
 // Main Page Component
 // ============================================================================
-
 export default function StudentAssignmentsPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
@@ -387,7 +370,6 @@ export default function StudentAssignmentsPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [subjectFilter, setSubjectFilter] = useState<string>('all')
   const [sortBy, setSortBy] = useState<'due-asc' | 'due-desc' | 'points-desc' | 'created-desc'>('due-asc')
-
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [availableSubjects, setAvailableSubjects] = useState<string[]>([])
 
@@ -428,7 +410,6 @@ export default function StudentAssignmentsPage() {
         .select('*')
         .eq('id', session.user.id)
         .maybeSingle()
-
       if (pErr) throw pErr
       if (!profileData || profileData.role !== 'student') {
         toast.error('Access restricted to student accounts')
@@ -443,7 +424,6 @@ export default function StudentAssignmentsPage() {
         .maybeSingle()
 
       const studentClass = profileData.class || ''
-
       const sProfile: StudentProfile = {
         id: profileData.id,
         full_name: profileData.full_name || 'Student',
@@ -464,13 +444,11 @@ export default function StudentAssignmentsPage() {
         .select('*')
         .order('created_at', { ascending: false })
         .limit(100)
-
       if (aError) throw aError
 
       const targetedAssignments = (rawAssignments || []).filter((a: any) =>
         isAssignmentForStudent(a, studentClass)
       )
-
       const assignmentIds = targetedAssignments.map((a: any) => a.id)
 
       // 3. Fetch Submissions
@@ -481,7 +459,6 @@ export default function StudentAssignmentsPage() {
           .select('*')
           .eq('student_id', sProfile.id)
           .in('assignment_id', assignmentIds)
-
         if (sErr) console.warn('Could not load submissions:', sErr)
         subData?.forEach((s: any) => submissionsMap.set(s.assignment_id, s))
       }
@@ -496,7 +473,6 @@ export default function StudentAssignmentsPage() {
           .from('profiles')
           .select('id, full_name, display_name')
           .in('id', teacherIds)
-
         if (tErr) console.warn('Could not load teacher names:', tErr)
         teachers?.forEach((t: any) => teacherMap.set(t.id, t.display_name || t.full_name))
       }
@@ -507,12 +483,10 @@ export default function StudentAssignmentsPage() {
         if (attachmentUrls.length === 0 && a.file_url) {
           attachmentUrls = [a.file_url]
         }
-
         let attachmentNames = parseStringArray(a.attachment_names)
         if (attachmentNames.length === 0 && a.file_name) {
           attachmentNames = [a.file_name]
         }
-
         return {
           id: String(a.id),
           title: a.title,
@@ -571,13 +545,11 @@ export default function StudentAssignmentsPage() {
         const isGraded = a.submission?.status === 'graded'
         const isSubmitted = !!a.submission && !isGraded
         const isPending = !a.submission && !isOverdue
-
         if (activeTab === 'pending' && !isPending) return false
         if (activeTab === 'submitted' && !isSubmitted) return false
         if (activeTab === 'graded' && !isGraded) return false
         if (activeTab === 'overdue' && !isOverdue) return false
         if (subjectFilter !== 'all' && a.subject !== subjectFilter) return false
-
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase()
           const matchesTitle = a.title.toLowerCase().includes(q)
@@ -628,11 +600,9 @@ export default function StudentAssignmentsPage() {
     try {
       const cleanFileName = selectedFile.name.replace(/[^a-zA-Z0-9.-]/g, '_')
       const filePath = `submissions/${selectedAssignment.id}/${profile.id}_${Date.now()}_${cleanFileName}`
-
       const { error: uploadError } = await supabase.storage
         .from('assignment-files')
         .upload(filePath, selectedFile, { upsert: true })
-
       if (uploadError) throw uploadError
 
       const {
@@ -640,7 +610,6 @@ export default function StudentAssignmentsPage() {
       } = supabase.storage.from('assignment-files').getPublicUrl(filePath)
 
       const nowIso = new Date().toISOString()
-
       const { error: dbError } = await supabase.from('assignment_submissions').insert({
         assignment_id: selectedAssignment.id,
         student_id: profile.id,
@@ -651,7 +620,6 @@ export default function StudentAssignmentsPage() {
         submitted_at: nowIso,
         status: 'submitted',
       })
-
       if (dbError) throw dbError
 
       if (selectedAssignment.created_by) {
@@ -754,7 +722,6 @@ export default function StudentAssignmentsPage() {
     <TooltipProvider delayDuration={150}>
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-300 overflow-x-hidden min-w-0">
         <Header user={formatProfileForHeader(profile)} onLogout={handleLogout} />
-
         <div className="flex flex-1">
           <StudentSidebar
             profile={profile}
@@ -764,14 +731,14 @@ export default function StudentAssignmentsPage() {
             activeTab="assignments"
             setActiveTab={() => {}}
           />
-
           <div
             className={cn(
               'flex-1 transition-all duration-300 overflow-x-hidden min-w-0',
               sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-72'
             )}
           >
-            <main className="min-h-[calc(100vh-64px)] pt-18 sm:pt-20 lg:pt-24 pb-32 sm:pb-20 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-3.5 sm:space-y-6">
+            {/* Main Content Area with Header Breathing Space */}
+            <main className="min-h-[calc(100vh-64px)] pt-20 sm:pt-24 lg:pt-28 pb-32 sm:pb-20 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-4 sm:space-y-6">
               
               {/* Breadcrumb Navigation */}
               <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
@@ -789,7 +756,7 @@ export default function StudentAssignmentsPage() {
               </div>
 
               {/* Mobile-First Page Header Banner */}
-              <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h1 className="text-lg sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2 truncate">
@@ -807,7 +774,6 @@ export default function StudentAssignmentsPage() {
                     Assigned to <strong className="text-emerald-600 dark:text-emerald-400">{profile?.class}</strong> • Upload work &amp; track grades
                   </p>
                 </div>
-
                 <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
                   <Button
                     variant="outline"
@@ -822,7 +788,7 @@ export default function StudentAssignmentsPage() {
                 </div>
               </div>
 
-              {/* Mobile-Optimized Metric KPI Grid (Horizontal snap on mobile, 5-col on desktop) */}
+              {/* Mobile-Optimized Metric KPI Grid */}
               <div className="grid grid-cols-2 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 sm:gap-3">
                 <Card
                   onClick={() => setActiveTab('all')}
@@ -845,7 +811,6 @@ export default function StudentAssignmentsPage() {
                     <FileText className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500/80 shrink-0" />
                   </CardContent>
                 </Card>
-
                 <Card
                   onClick={() => setActiveTab('pending')}
                   className={cn(
@@ -867,7 +832,6 @@ export default function StudentAssignmentsPage() {
                     <Clock className="h-5 w-5 sm:h-6 sm:w-6 text-amber-500/80 shrink-0" />
                   </CardContent>
                 </Card>
-
                 <Card
                   onClick={() => setActiveTab('submitted')}
                   className={cn(
@@ -889,7 +853,6 @@ export default function StudentAssignmentsPage() {
                     <CheckCircle className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500/80 shrink-0" />
                   </CardContent>
                 </Card>
-
                 <Card
                   onClick={() => setActiveTab('graded')}
                   className={cn(
@@ -911,7 +874,6 @@ export default function StudentAssignmentsPage() {
                     <Award className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-500/80 shrink-0" />
                   </CardContent>
                 </Card>
-
                 <Card
                   onClick={() => setActiveTab('overdue')}
                   className={cn(
@@ -950,7 +912,6 @@ export default function StudentAssignmentsPage() {
                   >
                     All ({stats.total})
                   </button>
-
                   <button
                     onClick={() => setActiveTab('pending')}
                     className={cn(
@@ -962,7 +923,6 @@ export default function StudentAssignmentsPage() {
                   >
                     To Do ({stats.pending})
                   </button>
-
                   <button
                     onClick={() => setActiveTab('submitted')}
                     className={cn(
@@ -974,7 +934,6 @@ export default function StudentAssignmentsPage() {
                   >
                     Turned In ({stats.submitted})
                   </button>
-
                   <button
                     onClick={() => setActiveTab('graded')}
                     className={cn(
@@ -986,7 +945,6 @@ export default function StudentAssignmentsPage() {
                   >
                     Graded ({stats.graded})
                   </button>
-
                   <button
                     onClick={() => setActiveTab('overdue')}
                     className={cn(
@@ -1020,7 +978,6 @@ export default function StudentAssignmentsPage() {
                       </button>
                     )}
                   </div>
-
                   <div className="flex items-center gap-2">
                     <Select value={subjectFilter} onValueChange={setSubjectFilter}>
                       <SelectTrigger className="flex-1 sm:w-[140px] h-9 text-xs bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl">
@@ -1035,7 +992,6 @@ export default function StudentAssignmentsPage() {
                         ))}
                       </SelectContent>
                     </Select>
-
                     <Select value={sortBy} onValueChange={(v: any) => setSortBy(v)}>
                       <SelectTrigger className="w-[130px] sm:w-[140px] h-9 text-xs bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl">
                         <SelectValue placeholder="Sort" />
@@ -1047,7 +1003,6 @@ export default function StudentAssignmentsPage() {
                         <SelectItem value="created-desc" className="text-xs">Newest Added</SelectItem>
                       </SelectContent>
                     </Select>
-
                     {isFiltering && (
                       <Button
                         variant="ghost"
@@ -1098,7 +1053,6 @@ export default function StudentAssignmentsPage() {
                       const isGraded = assignment.submission?.status === 'graded'
                       const isOverdue = !assignment.submission && isPast(new Date(assignment.due_date))
                       const files = parseAttachments(assignment)
-
                       const leftAccentClass = isGraded
                         ? 'border-l-emerald-500'
                         : assignment.submission
@@ -1130,13 +1084,11 @@ export default function StudentAssignmentsPage() {
                                     <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center shrink-0 text-blue-700 dark:text-blue-300 font-bold">
                                       <BookOpen className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
                                     </div>
-
                                     <div className="flex-1 min-w-0">
                                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
                                         <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate max-w-full">
                                           {assignment.title}
                                         </h3>
-
                                         {files.length > 0 && (
                                           <Badge
                                             variant="secondary"
@@ -1147,7 +1099,6 @@ export default function StudentAssignmentsPage() {
                                           </Badge>
                                         )}
                                       </div>
-
                                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
                                         <Badge
                                           variant="outline"
@@ -1204,7 +1155,6 @@ export default function StudentAssignmentsPage() {
                                       Due: {format(new Date(assignment.due_date), 'MMM dd, yyyy')}
                                     </p>
                                   </div>
-
                                   <div className="flex items-center gap-1.5 mt-0.5">
                                     <Button
                                       variant="outline"
@@ -1218,7 +1168,6 @@ export default function StudentAssignmentsPage() {
                                       <Eye className="h-3.5 w-3.5" />
                                       <span>Details</span>
                                     </Button>
-
                                     {!assignment.submission && (
                                       <Button
                                         size="sm"
@@ -1252,7 +1201,6 @@ export default function StudentAssignmentsPage() {
                                       </p>
                                     )}
                                   </div>
-
                                   <span className="text-xs font-black text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-900 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 shrink-0 w-fit">
                                     {Math.round((assignment.submission.score / assignment.total_marks) * 100)}%
                                   </span>
@@ -1270,79 +1218,138 @@ export default function StudentAssignmentsPage() {
           </div>
         </div>
 
-        {/* Assignment Details Dialog */}
+        {/* ==================================================================== */}
+        {/* Production-Grade Mobile-First Assignment Details Dialog              */}
+        {/* ==================================================================== */}
         <Dialog open={showDetailsDialog} onOpenChange={setShowDetailsDialog}>
-          <DialogContent className="max-w-2xl w-[94vw] max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-2xl">
+          <DialogContent className="max-w-2xl w-[94vw] max-h-[88vh] overflow-hidden flex flex-col rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-0 shadow-2xl">
             {selectedAssignment && (
               <>
-                <DialogHeader className="pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <DialogTitle className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <BookOpen className="h-5 w-5 text-emerald-600 shrink-0" />
-                    <span className="truncate">{selectedAssignment.title}</span>
-                  </DialogTitle>
-                  <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-                    {selectedAssignment.subject} • {selectedAssignment.total_marks} Marks • Instructor: {selectedAssignment.teacher_name}
-                  </DialogDescription>
-                </DialogHeader>
+                {/* Header with breathing room */}
+                <div className="p-4 sm:p-6 pb-3 sm:pb-4 border-b border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50/80 dark:bg-slate-900/90 backdrop-blur-xs">
+                  <div className="flex items-start gap-2.5 sm:gap-3 pr-6">
+                    <div className="h-10 w-10 rounded-2xl bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center shrink-0 text-blue-600 dark:text-blue-400 mt-0.5">
+                      <BookOpen className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <DialogTitle className="text-base sm:text-lg font-bold text-slate-900 dark:text-white uppercase tracking-tight leading-snug break-words">
+                        {selectedAssignment.title}
+                      </DialogTitle>
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        <Badge
+                          variant="secondary"
+                          className="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold text-[11px] border-none px-2 py-0.5"
+                        >
+                          {selectedAssignment.subject}
+                        </Badge>
+                        <span>•</span>
+                        <span className="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                          <Award className="h-3 w-3" />
+                          {selectedAssignment.total_marks} Marks
+                        </span>
+                        {selectedAssignment.teacher_name && (
+                          <>
+                            <span>•</span>
+                            <span className="truncate max-w-[150px] sm:max-w-none">
+                              Instructor: {selectedAssignment.teacher_name}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
-                <div className="space-y-3.5 py-2 text-xs sm:text-sm">
+                {/* Body Content - Zero Horizontal Overflow with Truncate Handling */}
+                <div className="p-4 sm:p-6 overflow-y-auto overflow-x-hidden space-y-4 flex-1 text-xs sm:text-sm">
+                  
+                  {/* Due Date Indicator */}
+                  <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs">
+                    <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+                      <Calendar className="h-4 w-4 text-blue-500 shrink-0" />
+                      <span>Due: <strong className="text-slate-900 dark:text-white">{format(new Date(selectedAssignment.due_date), 'MMM dd, yyyy')}</strong></span>
+                    </div>
+                    {getStatusBadge(selectedAssignment)}
+                  </div>
+
+                  {/* Overview Section */}
                   {selectedAssignment.description && (
-                    <div>
-                      <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-1">Overview</h4>
-                      <p className="text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800 whitespace-pre-wrap leading-relaxed text-xs">
+                    <div className="space-y-1.5">
+                      <h4 className="font-bold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5 px-0.5">
+                        Overview
+                      </h4>
+                      <div className="text-slate-700 dark:text-slate-300 bg-slate-50/80 dark:bg-slate-800/50 p-3.5 sm:p-4 rounded-2xl border border-slate-100 dark:border-slate-800 whitespace-pre-wrap break-words leading-relaxed text-xs sm:text-sm">
                         {selectedAssignment.description}
-                      </p>
+                      </div>
                     </div>
                   )}
 
+                  {/* Instructions Section */}
                   {selectedAssignment.instructions && (
-                    <div>
-                      <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-1">Instructions</h4>
-                      <p className="text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-100 dark:border-slate-800 whitespace-pre-wrap leading-relaxed text-xs">
+                    <div className="space-y-1.5">
+                      <h4 className="font-bold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5 px-0.5">
+                        Instructions
+                      </h4>
+                      <div className="text-slate-700 dark:text-slate-300 bg-slate-50/80 dark:bg-slate-800/50 p-3.5 sm:p-4 rounded-2xl border border-slate-100 dark:border-slate-800 whitespace-pre-wrap break-words leading-relaxed text-xs sm:text-sm">
                         {selectedAssignment.instructions}
-                      </p>
+                      </div>
                     </div>
                   )}
 
+                  {/* Study Materials / Attachments with Min-W-0 and Truncation (Resolves Image 1 overflow) */}
                   {selectedAssignment.attachment_urls && selectedAssignment.attachment_urls.length > 0 && (
-                    <div>
-                      <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
-                        <Paperclip className="h-3.5 w-3.5 text-slate-400" />
+                    <div className="space-y-2 pt-1">
+                      <h4 className="font-bold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5 px-0.5">
+                        <Paperclip className="h-3.5 w-3.5 text-blue-500" />
                         Study Materials ({selectedAssignment.attachment_urls.length})
                       </h4>
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {selectedAssignment.attachment_urls.map((url, i) => {
                           const name =
                             selectedAssignment.attachment_names?.[i] ||
                             url.split('/').pop()?.replace(/^\d+_/, '') ||
                             `Attachment ${i + 1}`
+                          const extension = name.split('.').pop()?.toLowerCase() || ''
 
                           return (
                             <div
                               key={i}
-                              className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 gap-2"
+                              className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 gap-2.5 min-w-0 w-full hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
                             >
-                              <span className="font-mono text-xs text-slate-700 dark:text-slate-200 truncate flex-1">
-                                {name}
-                              </span>
-                              <div className="flex items-center gap-1 shrink-0">
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 shrink-0">
+                                  {getFileIcon(extension)}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p
+                                    className="font-medium text-xs sm:text-sm text-slate-800 dark:text-slate-200 truncate min-w-0"
+                                    title={name}
+                                  >
+                                    {name}
+                                  </p>
+                                  <p className="text-[10px] text-slate-400 dark:text-slate-500 uppercase font-mono mt-0.5">
+                                    {extension || 'FILE'}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
                                 <Button
                                   size="sm"
-                                  variant="ghost"
+                                  variant="outline"
                                   onClick={() => setPreviewFile({ url, name })}
-                                  className="h-7 text-xs px-2 gap-1 text-slate-600 dark:text-slate-300 cursor-pointer"
+                                  className="h-8 text-xs px-2.5 gap-1 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl cursor-pointer"
                                 >
                                   <Eye className="h-3.5 w-3.5" />
-                                  <span>Preview</span>
+                                  <span className="hidden xs:inline">Preview</span>
                                 </Button>
                                 <Button
                                   size="sm"
-                                  variant="ghost"
+                                  variant="secondary"
                                   onClick={() => window.open(url, '_blank')}
-                                  className="h-7 text-xs px-2 gap-1 text-slate-600 dark:text-slate-300 cursor-pointer"
+                                  className="h-8 text-xs px-2.5 gap-1 bg-slate-200/80 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl cursor-pointer"
                                 >
                                   <Download className="h-3.5 w-3.5" />
-                                  <span>Download</span>
+                                  <span className="hidden xs:inline">Download</span>
                                 </Button>
                               </div>
                             </div>
@@ -1351,13 +1358,65 @@ export default function StudentAssignmentsPage() {
                       </div>
                     </div>
                   )}
+
+                  {/* Submission Status Indicator if Already Turned In */}
+                  {selectedAssignment.submission && (
+                    <div className="p-3.5 rounded-2xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2 text-blue-900 dark:text-blue-300 min-w-0 flex-1 pr-2">
+                        <FileCheck2 className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                        <span className="truncate">
+                          Turned in on {format(new Date(selectedAssignment.submission.submitted_at), 'MMM dd, yyyy')}
+                        </span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setPreviewFile({
+                            url: selectedAssignment.submission!.file_url,
+                            name: selectedAssignment.submission!.file_name,
+                          })
+                        }
+                        className="h-7 text-xs border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 rounded-lg shrink-0 cursor-pointer"
+                      >
+                        View Work
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Dialog Footer */}
+                <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 bg-slate-50/80 dark:bg-slate-900/90 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowDetailsDialog(false)}
+                    className="h-9 px-4 text-xs rounded-xl cursor-pointer"
+                  >
+                    Close
+                  </Button>
+                  {!selectedAssignment.submission && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setShowDetailsDialog(false)
+                        setShowSubmitDialog(true)
+                      }}
+                      className="h-9 px-4 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl gap-1.5 shadow-2xs cursor-pointer"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Turn In Work</span>
+                    </Button>
+                  )}
                 </div>
               </>
             )}
           </DialogContent>
         </Dialog>
 
-        {/* Turn In Homework Submission Dialog */}
+        {/* ==================================================================== */}
+        {/* Turn In Homework Submission Dialog                                   */}
+        {/* ==================================================================== */}
         <Dialog open={showSubmitDialog} onOpenChange={setShowSubmitDialog}>
           <DialogContent className="max-w-md w-[94vw] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-2xl">
             <DialogHeader>
@@ -1369,7 +1428,6 @@ export default function StudentAssignmentsPage() {
                 {selectedAssignment?.title} ({selectedAssignment?.subject})
               </DialogDescription>
             </DialogHeader>
-
             <div className="space-y-3.5 py-2">
               <div className="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl p-5 text-center hover:border-emerald-500 transition-colors bg-slate-50/50 dark:bg-slate-800/30">
                 <input
@@ -1389,7 +1447,6 @@ export default function StudentAssignmentsPage() {
                   </p>
                 </label>
               </div>
-
               {selectedFile && (
                 <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">
                   <span className="font-mono truncate max-w-[200px] xs:max-w-[240px]">
@@ -1406,7 +1463,6 @@ export default function StudentAssignmentsPage() {
                 </div>
               )}
             </div>
-
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <Button
                 variant="outline"
