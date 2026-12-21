@@ -1,3 +1,4 @@
+// src/components/student/StudentSidebar.tsx
 /* eslint-disable react/no-unescaped-entities */
 'use client'
 
@@ -11,7 +12,7 @@ import {
   LogOut, ChevronLeft, ChevronRight, GraduationCap,
   Sparkles, MonitorPlay, User,
   Bell, HelpCircle, Wifi, WifiOff, FileCheck, Users,
-  Megaphone
+  Megaphone, Library // ✅ Added Library icon
 } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -66,6 +67,7 @@ interface NavigationItem {
 
 const primaryNavigation: NavigationItem[] = [
   { id: 'overview', name: 'Overview', icon: LayoutDashboard, description: 'Dashboard & Stats', route: '/student' },
+  { id: 'past-questions', name: 'Past Questions', icon: Library, description: 'Revision & Past CBT', route: '/student/past-questions' }, // ✅ Added here
   { id: 'announcements', name: 'Announcements', icon: Megaphone, description: 'School Updates', route: '/student/announcements' },
   { id: 'exams', name: 'My Exams', icon: MonitorPlay, description: 'Take CBT & Theory', route: '/student/exams' },
   { id: 'results', name: 'Results', icon: Award, description: 'View Performance', route: '/student/results' },
@@ -82,9 +84,6 @@ const secondaryNavigation: NavigationItem[] = [
   { id: 'help', name: 'Help & Support', icon: HelpCircle, description: 'Get assistance', route: '/student/help' },
 ]
 
-// ============================================
-// HELPER FUNCTIONS
-// ============================================
 const getFirstName = (profile?: StudentProfile | null): string => {
   if (profile?.first_name) {
     const firstName = profile.first_name.trim()
@@ -149,7 +148,6 @@ export function StudentSidebar({
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
   const subscriptionAttemptedRef = useRef(false)
 
-  // ✅ Cleanup on unmount
   useEffect(() => {
     isMountedRef.current = true
     return () => {
@@ -168,7 +166,6 @@ export function StudentSidebar({
     }
   }, [])
 
-  // ✅ SINGLE EFFECT: Fetch profile THEN set up subscription
   useEffect(() => {
     subscriptionAttemptedRef.current = false
     
@@ -307,16 +304,6 @@ export function StudentSidebar({
     }
   }, [])
 
-  // ============================================
-  // PENDING ASSIGNMENTS COUNT (red badge)
-  // Uses the SAME matcher as /student/assignments and the SQL RLS policy
-  // so the badge, the page, and RLS stay in sync.
-  //
-  // NOTE: only columns that actually exist on `assignments` are selected.
-  // The table has: id, title, class, classes, status, due_date (plus others).
-  // It does NOT have target_class / target_classes / target_audience —
-  // selecting those returns PostgREST 42703 and blanks the badge.
-  // ============================================
   const fetchPendingAssignments = useCallback(async () => {
     if (!localProfile?.id) return
     try {
@@ -327,9 +314,6 @@ export function StudentSidebar({
 
       if (error) throw error
 
-      // Identical rules to /student/assignments:
-      //   - grade token must match (SS1 vs SSS 1 already normalized)
-      //   - if assignment names a stream, student must match it
       const targeted = (rows || []).filter((a: any) =>
         isAssignmentForStudent(a, localProfile.class)
       )
@@ -356,14 +340,12 @@ export function StudentSidebar({
     }
   }, [localProfile?.id, localProfile?.class])
 
-  // Refresh on load, on every page change, and once a minute as a fallback
   useEffect(() => {
     fetchPendingAssignments()
     const interval = setInterval(fetchPendingAssignments, 60000)
     return () => clearInterval(interval)
   }, [fetchPendingAssignments, pathname])
 
-  // Live updates: new assignment published, or this student turns work in
   useEffect(() => {
     if (!localProfile?.id) return
 
@@ -391,7 +373,6 @@ export function StudentSidebar({
     }
   }, [localProfile?.id, fetchPendingAssignments])
 
-  // Track online/offline status
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true)
@@ -434,6 +415,7 @@ export function StudentSidebar({
   // Sync active tab with pathname
   useEffect(() => {
     if (pathname === '/student') setActiveTab('overview')
+    else if (pathname?.startsWith('/student/past-questions')) setActiveTab('past-questions') // ✅ Added
     else if (pathname?.startsWith('/student/announcements')) setActiveTab('announcements')
     else if (pathname?.startsWith('/student/exams')) setActiveTab('exams')
     else if (pathname?.startsWith('/student/results')) setActiveTab('results')
@@ -471,7 +453,6 @@ export function StudentSidebar({
     const isActive = activeTab === item.id
     const Icon = item.icon
 
-    // Red alert count (currently only for Assignments)
     const alertCount = item.id === 'assignments' ? pendingAssignments : 0
     const alertText = alertCount > 99 ? '99+' : String(alertCount)
     const alertLabel =
@@ -489,7 +470,6 @@ export function StudentSidebar({
           collapsed ? "justify-center" : ""
         )}
       >
-        {/* Dynamic active line bar */}
         {isActive && !collapsed && (
           <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-white rounded-r-full" />
         )}
@@ -522,7 +502,6 @@ export function StudentSidebar({
           </div>
         )}
 
-        {/* 🔴 Red count badge */}
         {alertCount > 0 && (
           <span
             className={cn(
@@ -567,7 +546,6 @@ export function StudentSidebar({
   const statusDisplay = isOnline 
     ? { icon: Wifi, color: 'bg-emerald-500', text: 'Online', textColor: 'text-emerald-600' }
     : { icon: WifiOff, color: 'bg-slate-400', text: 'Offline', textColor: 'text-slate-500' }
-  const StatusIcon = statusDisplay.icon
 
   if (profileLoading) {
     return (
@@ -618,7 +596,7 @@ export function StudentSidebar({
           </div>
         </div>
 
-        {/* Dynamic Card for Profile details */}
+        {/* Profile Card */}
         <div className={cn(
           "relative px-5 py-5 border-b border-slate-100 dark:border-slate-800/80",
           "bg-gradient-to-b from-emerald-50/30 via-transparent to-transparent dark:from-emerald-950/10 dark:via-transparent dark:to-transparent",
@@ -718,7 +696,7 @@ export function StudentSidebar({
         </div>
       </div>
 
-      {/* Footer / Log out Section */}
+      {/* Footer / Sign Out */}
       <div className="p-3 mb-4 mt-auto border-t border-slate-100 dark:border-slate-800/80">
         {collapsed ? (
           <Tooltip delayDuration={0}>
@@ -766,7 +744,6 @@ export function StudentSidebar({
         <TooltipProvider>
           <ScrollArea className="h-full scrollbar-none">{sidebarContent}</ScrollArea>
           
-          {/* Dynamic Floating Sidebar Toggle Button */}
           <button 
             onClick={onToggle} 
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -782,7 +759,6 @@ export function StudentSidebar({
         </TooltipProvider>
       </aside>
 
-      {/* Confirmation Modal dialog for Sign out */}
       <AlertDialog open={showSignOutConfirm} onOpenChange={setShowSignOutConfirm}>
         <AlertDialogContent className="rounded-2xl max-w-md border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
           <AlertDialogHeader>

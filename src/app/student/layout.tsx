@@ -1,4 +1,3 @@
-// src/app/student/layout.tsx - NAVIGATION ENFORCEMENT & DARK MODE
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
@@ -36,11 +35,10 @@ const PATH_TO_TAB: Record<string, string> = {
   '/student/notifications': 'notifications',
   '/student/settings': 'settings',
   '/student/report-card': 'report-card',
+  '/student/past-questions': 'past-questions',
 }
 
-// ✅ Tabs that inactive (archived) students can still access.
-// Report cards are historical records — former students should always be able
-// to view, print, and download them.
+// ❌ 'past-questions' removed: archived students can only view records/profile
 const INACTIVE_ALLOWED_TABS = [
   'overview',
   'results',
@@ -127,14 +125,13 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     loadProfile()
   }, [loadProfile])
 
-  // ✅ Enforce tab restrictions for archived (inactive) students.
-  // Allowed tabs are defined in INACTIVE_ALLOWED_TABS above.
+  // Guard against archived/inactive students accessing restricted routes
   useEffect(() => {
     if (profile && profile.is_active === false) {
       const currentTab = getTabFromPath(pathname || '/student')
 
       if (!INACTIVE_ALLOWED_TABS.includes(currentTab as typeof INACTIVE_ALLOWED_TABS[number])) {
-        toast.error('This section is disabled for archived student accounts.')
+        toast.error('Past Questions and academic services are disabled for archived student accounts.')
         router.replace('/student')
       }
     }
@@ -185,7 +182,6 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   }, [userId, router])
 
   const handleTabChange = useCallback((tab: string) => {
-    // ✅ Block archived students from clicking into restricted tabs
     if (profile && profile.is_active === false) {
       if (!INACTIVE_ALLOWED_TABS.includes(tab as typeof INACTIVE_ALLOWED_TABS[number])) {
         toast.error('This action is disabled for archived accounts.')
@@ -207,6 +203,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
       notifications: '/student/notifications',
       settings: '/student/settings',
       'report-card': '/student/report-card',
+      'past-questions': '/student/past-questions',
     }
     const path = pathMap[tab]
     if (path) router.push(path)
@@ -217,7 +214,6 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   }
 
   if (isExamPage) {
-    // Archived students cannot access exam pages
     if (profile && profile.is_active === false) {
       router.replace('/student')
       return null

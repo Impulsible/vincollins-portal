@@ -6,7 +6,7 @@ import katex from 'katex';
 import { Eye, X } from 'lucide-react';
 
 interface QuestionContentProps {
-  text: string;
+  text?: string | null; // Made optional to prevent crashes on null/empty stem
   imageUrl?: string | null;
   imageCaption?: string | null;
   className?: string;
@@ -26,7 +26,7 @@ function cleanAiLatex(rawText: string): string {
     return trimmed.startsWith('$') ? trimmed : `$$\n${trimmed}\n$$`;
   });
 
-  // 2. Wrap standalone LaTeX environments (\begin{cases}, \begin{matrix}, \begin{aligned}, etc.) in $$ if not already wrapped
+  // 2. Wrap standalone LaTeX environments in $$ if not already wrapped
   const envRegex = /(?<!\$|\\\[)(\\begin\{(?:matrix|pmatrix|bmatrix|vmatrix|Vmatrix|cases|aligned|gathered|array|equation\*?)\}[\s\S]*?\\end\{(?:matrix|pmatrix|bmatrix|vmatrix|Vmatrix|cases|aligned|gathered|array|equation\*?)\})(?!\$|\\\])/g;
   cleaned = cleaned.replace(envRegex, '$$\n$1\n$$');
 
@@ -36,7 +36,7 @@ function cleanAiLatex(rawText: string): string {
 /**
  * Component to safely parse and render text with LaTeX formulas
  */
-export const MathText: React.FC<{ content: string; className?: string }> = ({
+export const MathText: React.FC<{ content?: string | null; className?: string }> = ({
   content,
   className = '',
 }) => {
@@ -45,13 +45,7 @@ export const MathText: React.FC<{ content: string; className?: string }> = ({
 
     const normalizedText = cleanAiLatex(content);
 
-    // Regex matching:
-    // 1. $$ ... $$ (Display block)
-    // 2. $ ... $   (Inline)
-    // 3. \[ ... \] (Display block)
-    // 4. \( ... \) (Inline)
     const mathRegex = /(\$\$[\s\S]*?\$\$|\$[^\$\n]+?\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\))/g;
-
     const parts = normalizedText.split(mathRegex);
 
     return parts.map((part, index) => {
@@ -157,7 +151,7 @@ export const MathText: React.FC<{ content: string; className?: string }> = ({
         }
       }
 
-      // Regular text (preserves line breaks)
+      // Regular text
       return (
         <span key={index} className="whitespace-pre-wrap">
           {part}
@@ -169,13 +163,11 @@ export const MathText: React.FC<{ content: string; className?: string }> = ({
   return <span className={className}>{renderedContent}</span>;
 };
 
-// Check if text has markdown table
-export const hasTable = (text: string): boolean => {
+export const hasTable = (text?: string | null): boolean => {
   if (!text) return false;
   return /\|(.+)\|/.test(text) && /\|[-:\s|]+\|/.test(text);
 };
 
-// Render markdown tables with math support inside cells
 export const MarkdownTable: React.FC<{ content: string }> = ({ content }) => {
   const rows = content.trim().split('\n').filter((row) => row.trim().startsWith('|'));
   if (rows.length < 2) return <MathText content={content} />;
@@ -227,24 +219,25 @@ export const QuestionContent: React.FC<QuestionContentProps> = ({
 }) => {
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
-  const containsTable = hasTable(text);
+  const safeText = text || '';
+  const containsTable = hasTable(safeText);
 
   return (
     <div className={`space-y-3 ${className}`}>
       {containsTable ? (
         <div>
-          {text.split(/(\|[^\n]+\|\n\|[-:\s|]+\|\n(?:\|[^\n]+\|\n?)*)/g).map((segment, idx) => {
+          {safeText.split(/(\|[^\n]+\|\n\|[-:\s|]+\|\n(?:\|[^\n]+\|\n?)*)/g).map((segment, idx) => {
             if (hasTable(segment)) {
               return <MarkdownTable key={idx} content={segment} />;
             }
             return <MathText key={idx} content={segment} />;
           })}
         </div>
-      ) : (
+      ) : safeText ? (
         <div className="leading-relaxed">
-          <MathText content={text} />
+          <MathText content={safeText} />
         </div>
-      )}
+      ) : null}
 
       {imageUrl && (
         <div className="my-2">

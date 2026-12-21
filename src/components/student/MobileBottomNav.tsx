@@ -1,5 +1,7 @@
+// src/components/layout/MobileBottomNav.tsx
 'use client'
 
+import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { 
@@ -15,26 +17,35 @@ import {
   Megaphone, 
   Bell, 
   Settings,
+  Library, // ✅ Added Library icon
   X 
 } from 'lucide-react'
 
 interface MobileBottomNavProps {
   activeTab: string
   onTabChange: (tab: string) => void
-  mobileMenuOpen: boolean
-  setMobileMenuOpen: (open: boolean) => void
+  mobileMenuOpen?: boolean
+  setMobileMenuOpen?: (open: boolean) => void
   notificationCount?: number
   announcementCount?: number
+  role?: string
+  profile?: any
+  onLogout?: () => void
 }
 
 export function MobileBottomNav({ 
   activeTab, 
   onTabChange, 
-  mobileMenuOpen, 
-  setMobileMenuOpen,
+  mobileMenuOpen: controlledOpen, 
+  setMobileMenuOpen: setControlledOpen,
   notificationCount = 0,
   announcementCount = 0
 }: MobileBottomNavProps) {
+  // Support both controlled and uncontrolled open state
+  const [internalOpen, setInternalOpen] = useState(false)
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen
+  const setIsOpen = setControlledOpen || setInternalOpen
+
   // 4 Primary Bottom Tabs
   const mainTabs = [
     { id: 'overview', icon: LayoutDashboard, label: 'Home' },
@@ -43,8 +54,9 @@ export function MobileBottomNav({
     { id: 'profile', icon: User, label: 'Profile' }
   ]
 
-  // Secondary Items in "More" Drawer (Announcements Included)
+  // Secondary Items in "More" Drawer
   const moreTabs = [
+    { id: 'past-questions', icon: Library, label: 'Past Questions' }, // ✅ Added here
     { id: 'announcements', icon: Megaphone, label: 'Announcements', badge: announcementCount },
     { id: 'assignments', icon: FileText, label: 'Assignments' },
     { id: 'report-card', icon: FileCheck, label: 'Report Card' },
@@ -60,12 +72,12 @@ export function MobileBottomNav({
     <>
       {/* Backdrop overlay for drawer */}
       <AnimatePresence>
-        {mobileMenuOpen && (
+        {isOpen && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={() => setIsOpen(false)}
             className="fixed inset-0 bg-black/50 backdrop-blur-sm z-30 lg:hidden"
           />
         )}
@@ -83,7 +95,7 @@ export function MobileBottomNav({
                 key={tab.id}
                 onClick={() => {
                   onTabChange(tab.id)
-                  setMobileMenuOpen(false)
+                  setIsOpen(false)
                 }}
                 className={cn(
                   "flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all relative",
@@ -107,10 +119,10 @@ export function MobileBottomNav({
 
           {/* More Button */}
           <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            onClick={() => setIsOpen(!isOpen)}
             className={cn(
               "flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all relative",
-              mobileMenuOpen || isMoreActive
+              isOpen || isMoreActive
                 ? "text-emerald-600 dark:text-emerald-400 font-semibold" 
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
             )}
@@ -118,14 +130,14 @@ export function MobileBottomNav({
             {(notificationCount > 0 || announcementCount > 0) && (
               <span className="absolute top-1 right-2.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white dark:ring-slate-900" />
             )}
-            <MoreHorizontal className={cn("h-5 w-5 transition-transform", mobileMenuOpen && "rotate-90 scale-110")} />
+            <MoreHorizontal className={cn("h-5 w-5 transition-transform", isOpen && "rotate-90 scale-110")} />
             <span className="text-[10px] mt-0.5">More</span>
           </button>
         </div>
 
         {/* More Menu Drawer Popup */}
         <AnimatePresence>
-          {mobileMenuOpen && (
+          {isOpen && (
             <motion.div
               initial={{ opacity: 0, y: "100%" }}
               animate={{ opacity: 1, y: 0 }}
@@ -138,7 +150,7 @@ export function MobileBottomNav({
                   Student Navigation & Tools
                 </p>
                 <button
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={() => setIsOpen(false)}
                   className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   <X className="h-4 w-4" />
@@ -155,7 +167,7 @@ export function MobileBottomNav({
                       key={tab.id}
                       onClick={() => {
                         onTabChange(tab.id)
-                        setMobileMenuOpen(false)
+                        setIsOpen(false)
                       }}
                       className={cn(
                         "flex flex-col items-center justify-center p-3 rounded-2xl transition-all relative border",
