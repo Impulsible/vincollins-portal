@@ -7,6 +7,7 @@ import {
   Home,
   BookOpen,
   Award,
+  Library,
   User,
   MoreHorizontal,
   Bell,
@@ -52,7 +53,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 
 type UserRole = 'student' | 'staff' | 'admin'
 
-interface MobileBottomNavProps {
+export interface MobileBottomNavProps {
   role: UserRole
   activeTab: string
   onTabChange: (tab: string) => void
@@ -66,6 +67,7 @@ interface MobileBottomNavProps {
   } | null
   onLogout?: () => void
   notificationCount?: number
+  announcementCount?: number
 }
 
 interface NavItem {
@@ -76,13 +78,13 @@ interface NavItem {
   roles: UserRole[]
 }
 
-// ✅ Main Bottom Navigation Items (4 primary tabs)
+// ✅ Main Bottom Navigation Items (4 primary tabs) — Past Questions replaces Profile for students
 const mainNavItems: NavItem[] = [
   // Student Main Items
   { id: 'overview', label: 'Home', icon: Home, route: '/student', roles: ['student'] },
   { id: 'exams', label: 'Exams', icon: BookOpen, route: '/student/exams', roles: ['student'] },
   { id: 'results', label: 'Results', icon: Award, route: '/student/results', roles: ['student'] },
-  { id: 'profile', label: 'Profile', icon: User, route: '/student/profile', roles: ['student'] },
+  { id: 'past-questions', label: 'Past Qs', icon: Library, route: '/student/past-questions', roles: ['student'] },
 
   // Staff Main Items
   { id: 'staff-overview', label: 'Home', icon: Home, route: '/staff', roles: ['staff'] },
@@ -97,9 +99,10 @@ const mainNavItems: NavItem[] = [
   { id: 'admin-monitor', label: 'Monitor', icon: Activity, route: '/admin/monitor', roles: ['admin'] },
 ]
 
-// ✅ More Menu Items (Includes Announcements)
+// ✅ More Menu Items — Profile is now here for students
 const moreMenuItems: NavItem[] = [
   // Student More Items
+  { id: 'profile', label: 'Profile', icon: User, route: '/student/profile', roles: ['student'] },
   { id: 'announcements', label: 'Announcements', icon: Megaphone, route: '/student/announcements', roles: ['student'] },
   { id: 'assignments', label: 'Assignments', icon: FileText, route: '/student/assignments', roles: ['student'] },
   { id: 'notifications', label: 'Notifications', icon: Bell, route: '/student/notifications', roles: ['student'] },
@@ -163,6 +166,7 @@ export function MobileBottomNav({
   profile,
   onLogout,
   notificationCount = 0,
+  announcementCount = 0,
 }: MobileBottomNavProps) {
   const router = useRouter()
   const pathname = usePathname()
@@ -212,9 +216,10 @@ export function MobileBottomNav({
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => handleNavigation(item.route, item.id)}
                 className={cn(
-                  'flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all relative',
+                  'flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all relative cursor-pointer',
                   active
                     ? role === 'admin'
                       ? 'text-purple-600 dark:text-purple-400'
@@ -250,8 +255,9 @@ export function MobileBottomNav({
           <Sheet open={moreMenuOpen} onOpenChange={setMoreMenuOpen}>
             <SheetTrigger asChild>
               <button
+                type="button"
                 className={cn(
-                  'flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all',
+                  'flex flex-col items-center justify-center py-1.5 px-3 rounded-xl transition-all relative cursor-pointer',
                   moreMenuOpen
                     ? role === 'admin'
                       ? 'text-purple-600 dark:text-purple-400'
@@ -261,6 +267,9 @@ export function MobileBottomNav({
                     : 'text-slate-500 dark:text-slate-400'
                 )}
               >
+                {(notificationCount > 0 || announcementCount > 0) && (
+                  <span className="absolute top-1 right-2.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white dark:ring-slate-900" />
+                )}
                 <MoreHorizontal className="h-5 w-5" />
                 <span className="text-[10px] font-medium mt-0.5">More</span>
               </button>
@@ -341,9 +350,10 @@ export function MobileBottomNav({
                       return (
                         <button
                           key={item.id}
+                          type="button"
                           onClick={() => handleNavigation(item.route, item.id)}
                           className={cn(
-                            'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all',
+                            'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer',
                             active
                               ? role === 'admin'
                                 ? 'bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 font-semibold'
@@ -355,10 +365,22 @@ export function MobileBottomNav({
                         >
                           <Icon className="h-5 w-5 shrink-0" />
                           <span className="text-sm font-medium">{item.label}</span>
+
+                          {/* Badge for Notifications */}
                           {notificationCount > 0 &&
                             (item.id === 'notifications' || item.id === 'staff-notifications') && (
                               <Badge className="ml-auto bg-red-500 text-white text-[10px]">
                                 {notificationCount}
+                              </Badge>
+                            )}
+
+                          {/* Badge for Announcements */}
+                          {announcementCount > 0 &&
+                            (item.id === 'announcements' ||
+                              item.id === 'staff-announcements' ||
+                              item.id === 'admin-announcements') && (
+                              <Badge className="ml-auto bg-amber-500 text-white text-[10px]">
+                                {announcementCount}
                               </Badge>
                             )}
                         </button>
@@ -372,8 +394,9 @@ export function MobileBottomNav({
                 {/* Logout Action */}
                 <div className="p-3">
                   <button
+                    type="button"
                     onClick={handleLogoutClick}
-                    className="w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/50 transition-all font-medium text-sm"
+                    className="w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/50 transition-all font-medium text-sm cursor-pointer"
                   >
                     <LogOut className="h-5 w-5 shrink-0" />
                     <span>Sign Out</span>
@@ -418,3 +441,5 @@ export function MobileBottomNav({
     </>
   )
 }
+
+export default MobileBottomNav

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav'
@@ -27,6 +27,7 @@ const PATH_TO_TAB: Record<string, string> = {
   '/student/announcements': 'announcements',
   '/student/exams': 'exams',
   '/student/results': 'results',
+  '/student/past-questions': 'past-questions',
   '/student/profile': 'profile',
   '/student/assignments': 'assignments',
   '/student/attendance': 'attendance',
@@ -35,10 +36,9 @@ const PATH_TO_TAB: Record<string, string> = {
   '/student/notifications': 'notifications',
   '/student/settings': 'settings',
   '/student/report-card': 'report-card',
-  '/student/past-questions': 'past-questions',
 }
 
-// ❌ 'past-questions' removed: archived students can only view records/profile
+// Archived students can only view records and profile
 const INACTIVE_ALLOWED_TABS = [
   'overview',
   'results',
@@ -54,6 +54,22 @@ function getTabFromPath(pathname: string): string {
   return 'overview'
 }
 
+const TAB_TO_PATH: Record<string, string> = {
+  overview: '/student',
+  announcements: '/student/announcements',
+  exams: '/student/exams',
+  results: '/student/results',
+  'past-questions': '/student/past-questions',
+  profile: '/student/profile',
+  assignments: '/student/assignments',
+  attendance: '/student/attendance',
+  courses: '/student/courses',
+  performance: '/student/performance',
+  notifications: '/student/notifications',
+  settings: '/student/settings',
+  'report-card': '/student/report-card',
+}
+
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -61,26 +77,25 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   const [profile, setProfile] = useState<StudentProfile | null>(null)
   const [userId, setUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState(() => getTabFromPath(pathname || '/student'))
+  const [notificationCount, setNotificationCount] = useState(0)
+  const [announcementCount, setAnnouncementCount] = useState(0)
 
   const isExamPage = pathname?.startsWith('/student/exam/')
-
-  useEffect(() => {
-    setActiveTab(getTabFromPath(pathname || '/student'))
-  }, [pathname])
+  const activeTab = useMemo(
+    () => getTabFromPath(pathname || '/student'),
+    [pathname]
+  )
 
   const loadProfile = useCallback(async () => {
     setLoading(true)
     try {
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession()
 
-      if (sessionError) {
+      if (sessionError || !session?.user) {
         console.error('[StudentLayout] Session error:', sessionError)
-        router.replace('/portal')
-        return
-      }
-
-      if (!session?.user) {
         router.replace('/portal')
         return
       }
@@ -89,7 +104,9 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
 
       const { data, error: profileError } = await supabase
         .from('profiles')
-        .select('id, full_name, display_name, first_name, email, photo_url, class, department, vin_id, is_active')
+        .select(
+          'id, full_name, display_name, first_name, email, photo_url, class, department, vin_id, is_active'
+        )
         .eq('id', session.user.id)
         .single()
 
@@ -113,6 +130,30 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
       }
 
       setProfile(data)
+
+      // Fetch badge counts safely (preventing 400 bad request error)
+      try {
+        const notifRes = await supabase
+          .from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', session.user.id)
+          .eq('read', false)
+
+        if (typeof notifRes.count === 'number') {
+          setNotificationCount(notifRes.count)
+        }
+
+        const announceRes = await supabase
+          .from('announcements')
+          .select('id', { count: 'exact', head: true })
+          .limit(10)
+
+        if (typeof announceRes.count === 'number') {
+          setAnnouncementCount(announceRes.count)
+        }
+      } catch {
+        // Non-fatal
+      }
     } catch (error) {
       console.error('[StudentLayout] Unexpected error:', error)
       toast.error('Something went wrong. Please refresh.')
@@ -127,18 +168,27 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
 
   // Guard against archived/inactive students accessing restricted routes
   useEffect(() => {
-    if (profile && profile.is_active === false) {
+    if (!profile) return
+    if (profile.is_active === false) {
       const currentTab = getTabFromPath(pathname || '/student')
-
       if (!INACTIVE_ALLOWED_TABS.includes(currentTab as typeof INACTIVE_ALLOWED_TABS[number])) {
-        toast.error('Past Questions and academic services are disabled for archived student accounts.')
+        toast.error('Past Questions and active academic services are disabled for archived student accounts.')
         router.replace('/student')
       }
     }
   }, [pathname, profile, router])
 
+  // Exam pages are strictly blocked for archived accounts
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    if (isExamPage && profile?.is_active === false) {
+      router.replace('/student')
+    }
+  }, [isExamPage, profile, router])
+
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' || !session) {
         localStorage.removeItem('auth_user')
         localStorage.removeItem('auth_role')
@@ -181,49 +231,31 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     }
   }, [userId, router])
 
-  const handleTabChange = useCallback((tab: string) => {
-    if (profile && profile.is_active === false) {
-      if (!INACTIVE_ALLOWED_TABS.includes(tab as typeof INACTIVE_ALLOWED_TABS[number])) {
-        toast.error('This action is disabled for archived accounts.')
-        return
+  const handleTabChange = useCallback(
+    (tab: string) => {
+      if (profile && profile.is_active === false) {
+        if (!INACTIVE_ALLOWED_TABS.includes(tab as typeof INACTIVE_ALLOWED_TABS[number])) {
+          toast.error('This action is disabled for archived accounts.')
+          return
+        }
       }
-    }
 
-    setActiveTab(tab)
-    const pathMap: Record<string, string> = {
-      overview: '/student',
-      announcements: '/student/announcements',
-      exams: '/student/exams',
-      results: '/student/results',
-      profile: '/student/profile',
-      assignments: '/student/assignments',
-      attendance: '/student/attendance',
-      courses: '/student/courses',
-      performance: '/student/performance',
-      notifications: '/student/notifications',
-      settings: '/student/settings',
-      'report-card': '/student/report-card',
-      'past-questions': '/student/past-questions',
-    }
-    const path = pathMap[tab]
-    if (path) router.push(path)
-  }, [router, profile])
+      const path = TAB_TO_PATH[tab]
+      if (path) router.push(path)
+    },
+    [router, profile]
+  )
 
   if (loading) {
     return <StudentLoading profile={profile} onLogout={handleLogout} />
   }
 
   if (isExamPage) {
-    if (profile && profile.is_active === false) {
-      router.replace('/student')
-      return null
-    }
+    if (profile?.is_active === false) return null
 
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
-        <ErrorBoundary variant="student">
-          {children}
-        </ErrorBoundary>
+        <ErrorBoundary variant="student">{children}</ErrorBoundary>
       </div>
     )
   }
@@ -237,13 +269,16 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           role="student"
           activeTab={activeTab}
           onTabChange={handleTabChange}
-          profile={profile
-            ? {
-                full_name: profile.full_name,
-                email: profile.email,
-                photo_url: profile.photo_url,
-              }
-            : null
+          notificationCount={notificationCount}
+          announcementCount={announcementCount}
+          profile={
+            profile
+              ? {
+                  full_name: profile.full_name,
+                  email: profile.email,
+                  photo_url: profile.photo_url,
+                }
+              : null
           }
           onLogout={handleLogout}
         />
