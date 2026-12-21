@@ -39,6 +39,8 @@ import {
   Award,
   Layers,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Home,
   ArrowLeft,
   RefreshCw,
@@ -46,6 +48,7 @@ import {
   Edit3,
   Sparkles,
   GraduationCap,
+  BookMarked,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -71,6 +74,9 @@ interface BankQuestion {
   session_year: string;
   question_type: "objective" | "theory";
   question_text: string;
+  passage?: string; // Comprehension Passage Text
+  passage_title?: string; // Optional Comprehension Title
+  passage_id?: string; // Grouping identifier for deduplication
   options?: any[];
   correct_answer?: string;
   explanation?: string;
@@ -97,19 +103,21 @@ interface PastExamPaper {
   obj_count: number;
   theory_count: number;
   end_date?: string;
+  has_passage?: boolean;
   questions: any[];
 }
 
 const DEFAULT_SUBJECTS = [
-  "Mathematics",
+  "French",
   "English Language",
+  "Mathematics",
+  "Literature in English",
   "Physics",
   "Chemistry",
   "Biology",
   "Economics",
   "Government",
   "Civic Education",
-  "Literature in English",
   "Further Mathematics",
   "Agricultural Science",
   "Commerce",
@@ -123,12 +131,12 @@ const DEFAULT_SUBJECTS = [
 const BASE_SESSION_START_YEAR = 2025;
 
 const extractClassDetails = (cls?: string, dept?: string) => {
-  if (!cls) return { canonical: "SS 2", arm: "General", fullLabel: "SS 2" };
+  if (!cls) return { canonical: "JSS 1", arm: "General", fullLabel: "JSS 1" };
   const raw = cls.trim().toUpperCase().replace(/\s+/g, " ");
-  let canonical = "SS 2";
-  if (raw.includes("JSS 1") || raw.includes("JSS1")) canonical = "JSS 1";
-  else if (raw.includes("JSS 2") || raw.includes("JSS2")) canonical = "JSS 2";
-  else if (raw.includes("JSS 3") || raw.includes("JSS3")) canonical = "JSS 3";
+  let canonical = "JSS 1";
+  if (raw.includes("JSS 1") || raw.includes("JSS1") || raw.includes("JS 1") || raw.includes("JS1")) canonical = "JSS 1";
+  else if (raw.includes("JSS 2") || raw.includes("JSS2") || raw.includes("JS 2") || raw.includes("JS2")) canonical = "JSS 2";
+  else if (raw.includes("JSS 3") || raw.includes("JSS3") || raw.includes("JS 3") || raw.includes("JS3")) canonical = "JSS 3";
   else if (raw.includes("SS 1") || raw.includes("SS1") || raw.includes("SSS 1") || raw.includes("SSS1")) canonical = "SS 1";
   else if (raw.includes("SS 2") || raw.includes("SS2") || raw.includes("SSS 2") || raw.includes("SSS2")) canonical = "SS 2";
   else if (raw.includes("SS 3") || raw.includes("SS3") || raw.includes("SSS 3") || raw.includes("SSS3")) canonical = "SS 3";
@@ -146,15 +154,19 @@ const extractClassDetails = (cls?: string, dept?: string) => {
 };
 
 const isClassLevelMatch = (examClass: string | undefined, studentCanonical: string): boolean => {
-  if (!examClass || !studentCanonical) return false;
+  if (!examClass || !examClass.trim()) return true;
   const ex = examClass.trim().toUpperCase();
   const tgt = studentCanonical.trim().toUpperCase();
-  const isTgtJunior = tgt.includes("JSS");
-  const isExJunior = ex.includes("JSS");
+  if (ex === "ALL" || ex === "GENERAL" || ex.includes("ALL CLASSES")) return true;
+
+  const isTgtJunior = tgt.includes("JSS") || tgt.includes("JS");
+  const isExJunior = ex.includes("JSS") || ex.includes("JS") || ex.includes("JUNIOR");
   if (isTgtJunior !== isExJunior) return false;
+
   const tgtDigit = tgt.replace(/[^1-3]/g, "");
   const exDigit = ex.replace(/[^1-3]/g, "");
   if (tgtDigit && exDigit && tgtDigit !== exDigit) return false;
+
   return true;
 };
 
@@ -202,6 +214,37 @@ const detectQuestionType = (q: any, defaultType?: "objective" | "theory"): "obje
     return "theory";
   }
   return "objective";
+};
+
+const cleanText = (str?: any): string => {
+  if (!str || typeof str !== "string") return "";
+  return str
+    .replace(/<br\s*[\/]?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .trim();
+};
+
+/**
+ * Detects question ranges in French or English instructions
+ * Examples: "questions 1 à 5", "questions 1 to 5", "questions 1 - 5", "numéros 1 à 5"
+ */
+const detectPassageRange = (text: string): { start: number; end: number } | null => {
+  if (!text) return null;
+  const regex = /(?:questions?|num[eé]ros?|q\.?)\s*(\d+)\s*(?:to|-|–|—|à|a|au|through)\s*(?:questions?|num[eé]ros?|q\.?)?\s*(\d+)/i;
+  const match = text.match(regex);
+  if (match) {
+    const start = parseInt(match[1], 10);
+    const end = parseInt(match[2], 10);
+    if (!isNaN(start) && !isNaN(end) && start > 0 && end >= start) {
+      return { start, end };
+    }
+  }
+  return null;
 };
 
 const getQuestionSignature = (q: any): string => {
@@ -259,8 +302,8 @@ export default function StudentPastQuestionsPage() {
   const [dbSessions, setDbSessions] = useState<string[]>([]);
   const [pastExams, setPastExams] = useState<PastExamPaper[]>([]);
   const [questions, setQuestions] = useState<BankQuestion[]>([]);
-
   const [viewMode, setViewMode] = useState<"exams" | "questions">("exams");
+
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
   const [selectedSession, setSelectedSession] = useState<string>("all");
@@ -272,6 +315,7 @@ export default function StudentPastQuestionsPage() {
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
   const [studentDrafts, setStudentDrafts] = useState<Record<string, string>>({});
   const [activeDraftBoxes, setActiveDraftBoxes] = useState<Record<string, boolean>>({});
+  const [collapsedPassages, setCollapsedPassages] = useState<Record<string, boolean>>({});
   const [showExportModal, setShowExportModal] = useState(false);
 
   const loadSubjects = useCallback(async () => {
@@ -312,6 +356,7 @@ export default function StudentPastQuestionsPage() {
     async (showToast = false) => {
       if (showToast) setRefreshing(true);
       else setLoading(true);
+
       try {
         loadSessions();
         await loadSubjects();
@@ -319,6 +364,7 @@ export default function StudentPastQuestionsPage() {
         const {
           data: { session },
         } = await supabase.auth.getSession();
+
         if (!session?.user) {
           window.location.replace("/portal");
           return;
@@ -344,6 +390,7 @@ export default function StudentPastQuestionsPage() {
         setProfile(prof);
         const { canonical } = extractClassDetails(prof.class, prof.department);
 
+        // A. Question Bank Items
         const { data: qData } = await supabase
           .from("question_bank")
           .select("*")
@@ -353,19 +400,28 @@ export default function StudentPastQuestionsPage() {
         const bankQuestions: BankQuestion[] = [];
 
         (qData || []).forEach((q: any) => {
-          if (!isClassLevelMatch(q.class_level, canonical)) return;
+          if (!isClassLevelMatch(q.class_level || q.class, canonical)) return;
           const signature = getQuestionSignature(q);
           if (seenGlobalSignatures.has(signature)) return;
           seenGlobalSignatures.add(signature);
+
+          const qPassage = cleanText(
+            q.passage_text || q.passage || q.comprehension || q.reading_text || q.context || q.case_study
+          );
+
           bankQuestions.push({
             ...q,
             term: normTermLabel(q.term),
-            session_year: q.session_year || dynamicCurrentSession,
+            session_year: q.session_year || q.academic_year || dynamicCurrentSession,
             question_type: detectQuestionType(q, q.question_type?.toLowerCase() === "theory" ? "theory" : undefined),
             topic: q.topic || `${q.subject || "General"} Core Curriculum`,
+            passage: qPassage || undefined,
+            passage_title: q.passage_title || q.comprehension_title,
+            passage_id: qPassage ? `bank_pass_${qPassage.slice(0, 30).replace(/\W+/g, "")}` : undefined,
           });
         });
 
+        // B. Exams Table (READS passage_text directly from exams table)
         const { data: examData } = await supabase
           .from("exams")
           .select("*")
@@ -379,57 +435,161 @@ export default function StudentPastQuestionsPage() {
           for (const ex of examData) {
             const status = (ex.status || "").toLowerCase();
             if (status === "draft") continue;
-            if (!isClassLevelMatch(ex.class, canonical)) continue;
+
+            const examClass = ex.class || ex.class_id || ex.class_level || ex.grade || ex.target_class || "";
+            if (examClass && !isClassLevelMatch(examClass, canonical)) continue;
+
+            // CONFIRMED DATABASE COLUMN: ex.passage_text
+            const examDirectPassage = cleanText(ex.passage_text || ex.passage || ex.comprehension || ex.reading_text);
+            const examInstructions = cleanText(ex.instructions);
+            const primaryExamPassage =
+              examDirectPassage ||
+              (examInstructions.length > 70 && /passage|comprehension|lisez|read/i.test(examInstructions)
+                ? examInstructions
+                : undefined);
+            const examPassageTitle =
+              ex.passage_title || ex.comprehension_title || (primaryExamPassage ? "Comprehension Passage" : undefined);
+
+            const passageRange = detectPassageRange(`${examInstructions} ${primaryExamPassage || ""}`);
+            const examPassageId = primaryExamPassage
+              ? `pass_${ex.id}_${primaryExamPassage.slice(0, 25).replace(/\W+/g, "")}`
+              : undefined;
 
             const seenInExam = new Set<string>();
-            const rawQuestionItems: { raw: any; defaultType?: "objective" | "theory" }[] = [];
+            const rawQuestionItems: {
+              raw: any;
+              defaultType?: "objective" | "theory";
+              passage?: string;
+              passageTitle?: string;
+              passageId?: string;
+            }[] = [];
 
-            const appendRaw = (rawItem: any, defType?: "objective" | "theory") => {
+            const appendRaw = (
+              rawItem: any,
+              defType?: "objective" | "theory",
+              passageText?: string,
+              passageTitle?: string,
+              qIndex?: number,
+              isSectionPassage?: boolean
+            ) => {
               if (!rawItem) return;
               const sig = getQuestionSignature({ ...rawItem, subject: ex.subject, question_type: defType });
               if (seenInExam.has(sig)) return;
               seenInExam.add(sig);
-              rawQuestionItems.push({ raw: rawItem, defaultType: defType });
+
+              const qNum =
+                parseInt(rawItem.question_number || rawItem.number || rawItem.q_num, 10) ||
+                (qIndex !== undefined ? qIndex + 1 : 1);
+
+              let resolvedPassage = cleanText(
+                rawItem.passage_text || rawItem.passage || rawItem.comprehension || rawItem.reading_text
+              );
+              let resolvedPassageTitle = rawItem.passage_title || rawItem.comprehension_title;
+
+              // Only assign exam-level passage if within detected question range
+              if (!resolvedPassage) {
+                if (isSectionPassage && passageText) {
+                  resolvedPassage = passageText;
+                  resolvedPassageTitle = passageTitle || examPassageTitle;
+                } else if (passageText) {
+                  if (passageRange) {
+                    if (qNum >= passageRange.start && qNum <= passageRange.end) {
+                      resolvedPassage = passageText;
+                      resolvedPassageTitle = passageTitle || examPassageTitle;
+                    }
+                  } else {
+                    // Fallback: If no range specified, comprehension typically covers the first 5 questions
+                    if (qNum <= 5) {
+                      resolvedPassage = passageText;
+                      resolvedPassageTitle = passageTitle || examPassageTitle;
+                    }
+                  }
+                }
+              }
+
+              rawQuestionItems.push({
+                raw: rawItem,
+                defaultType: defType,
+                passage: resolvedPassage || undefined,
+                passageTitle: resolvedPassageTitle || (resolvedPassage ? "Comprehension Passage" : undefined),
+                passageId: resolvedPassage ? (examPassageId || `pass_q_${rawItem.id || qIndex}`) : undefined,
+              });
             };
 
+            // Direct questions array
             if (Array.isArray(ex.questions)) {
-              ex.questions.forEach((q: any) => appendRaw(q));
+              ex.questions.forEach((q: any, qIdx: number) =>
+                appendRaw(q, undefined, primaryExamPassage, examPassageTitle, qIdx)
+              );
             } else if (ex.questions && typeof ex.questions === "object") {
               if (Array.isArray(ex.questions.objective)) {
-                ex.questions.objective.forEach((q: any) => appendRaw(q, "objective"));
+                ex.questions.objective.forEach((q: any, qIdx: number) =>
+                  appendRaw(q, "objective", primaryExamPassage, examPassageTitle, qIdx)
+                );
               }
               if (Array.isArray(ex.questions.theory)) {
-                ex.questions.theory.forEach((q: any) => appendRaw(q, "theory"));
+                ex.questions.theory.forEach((q: any, qIdx: number) =>
+                  appendRaw(q, "theory", primaryExamPassage, examPassageTitle, qIdx)
+                );
               }
               if (Array.isArray(ex.questions.essay)) {
-                ex.questions.essay.forEach((q: any) => appendRaw(q, "theory"));
+                ex.questions.essay.forEach((q: any, qIdx: number) =>
+                  appendRaw(q, "theory", primaryExamPassage, examPassageTitle, qIdx)
+                );
               }
               if (Array.isArray(ex.questions.section_a)) {
-                ex.questions.section_a.forEach((q: any) => appendRaw(q, "objective"));
+                ex.questions.section_a.forEach((q: any, qIdx: number) =>
+                  appendRaw(q, "objective", primaryExamPassage, examPassageTitle, qIdx)
+                );
               }
               if (Array.isArray(ex.questions.section_b)) {
-                ex.questions.section_b.forEach((q: any) => appendRaw(q, "theory"));
+                ex.questions.section_b.forEach((q: any, qIdx: number) =>
+                  appendRaw(q, "theory", primaryExamPassage, examPassageTitle, qIdx)
+                );
               }
               if (Array.isArray(ex.questions.questions)) {
-                ex.questions.questions.forEach((q: any) => appendRaw(q));
+                ex.questions.questions.forEach((q: any, qIdx: number) =>
+                  appendRaw(q, undefined, primaryExamPassage, examPassageTitle, qIdx)
+                );
               }
             }
 
             if (Array.isArray(ex.theory_questions)) {
-              ex.theory_questions.forEach((q: any) => appendRaw(q, "theory"));
+              ex.theory_questions.forEach((q: any, qIdx: number) =>
+                appendRaw(q, "theory", primaryExamPassage, examPassageTitle, qIdx)
+              );
             }
             if (Array.isArray(ex.essay_questions)) {
-              ex.essay_questions.forEach((q: any) => appendRaw(q, "theory"));
+              ex.essay_questions.forEach((q: any, qIdx: number) =>
+                appendRaw(q, "theory", primaryExamPassage, examPassageTitle, qIdx)
+              );
             }
 
+            // Section-Level Passages
             if (Array.isArray(ex.sections)) {
               ex.sections.forEach((sec: any) => {
                 const isSecTheory =
                   (sec.title || sec.name || sec.type || "").toLowerCase().includes("theory") ||
                   (sec.title || sec.name || sec.type || "").toLowerCase().includes("essay") ||
                   (sec.title || sec.name || sec.type || "").toLowerCase().includes("section b");
+
+                const isSecComprehension =
+                  (sec.title || sec.name || "").toLowerCase().includes("comprehension") ||
+                  (sec.title || sec.name || "").toLowerCase().includes("passage") ||
+                  (sec.title || sec.name || "").toLowerCase().includes("lecture") ||
+                  (sec.title || sec.name || "").toLowerCase().includes("reading");
+
+                const secPassage =
+                  cleanText(
+                    sec.passage_text || sec.passage || sec.comprehension || sec.reading_text || sec.instructions_passage
+                  ) || (isSecComprehension ? primaryExamPassage : undefined);
+
+                const secPassageTitle = sec.passage_title || sec.title || (secPassage ? "Comprehension Passage" : undefined);
                 const secQs = Array.isArray(sec.questions) ? sec.questions : [];
-                secQs.forEach((q: any) => appendRaw(q, isSecTheory ? "theory" : undefined));
+
+                secQs.forEach((q: any, qIdx: number) =>
+                  appendRaw(q, isSecTheory ? "theory" : undefined, secPassage, secPassageTitle, qIdx, true)
+                );
               });
             }
 
@@ -437,15 +597,23 @@ export default function StudentPastQuestionsPage() {
               examsNeedingQuestionsFetch.push(ex.id);
             }
 
-            const examSession = ex.session_year || ex.academic_year || ex.session || dynamicCurrentSession;
+            // Safely resolve session year without requiring column 'session'
+            const examSession =
+              ex.session_year ||
+              ex.academic_year ||
+              ex.academic_session ||
+              ex.session_name ||
+              dynamicCurrentSession;
             const examTerm = normTermLabel(ex.term);
+
             let objCount = 0;
             let theoryCount = 0;
 
             rawQuestionItems.forEach((item, idx) => {
               const rq = item.raw;
-              const text = rq.question_text || rq.question || rq.text || "";
+              const text = cleanText(rq.question_text || rq.question || rq.text);
               if (!text && (!rq.sub_questions || rq.sub_questions.length === 0)) return;
+
               const qType = detectQuestionType(rq, item.defaultType);
               if (qType === "theory") theoryCount++;
               else objCount++;
@@ -456,46 +624,52 @@ export default function StudentPastQuestionsPage() {
 
               examQuestionsFallback.push({
                 id: rq.id || `${ex.id}-${idx}`,
-                subject: ex.subject || "General",
+                subject: ex.subject || "French",
                 class_level: canonical,
                 department: ex.department,
                 term: examTerm,
                 session_year: examSession,
                 question_type: qType,
                 question_text: text || "Refer to the sub-questions below:",
-                options: rq.options || [],
-                correct_answer: rq.correct_answer || rq.answer || "",
-                explanation:
-                  rq.explanation || rq.marking_guide || rq.rubric || rq.solution || rq.marking_scheme || "",
+                passage: item.passage,
+                passage_title: item.passageTitle,
+                passage_id: item.passageId,
+                options: Array.isArray(rq.options) ? rq.options : [],
+                correct_answer: cleanText(rq.correct_answer || rq.answer),
+                explanation: cleanText(
+                  rq.explanation || rq.marking_guide || rq.rubric || rq.solution || rq.marking_scheme
+                ),
                 marks: rq.marks || (qType === "theory" ? 10 : 1),
                 sub_questions: rq.sub_questions || [],
                 image_url: rq.image_url || rq.imageUrl,
                 image_caption: rq.image_caption,
                 source_exam_id: ex.id,
                 topic: rq.topic || ex.topic || `${ex.subject || "Subject"} Topic`,
-                instructions: ex.instructions,
+                instructions: cleanText(ex.instructions),
               });
             });
 
             validPastExams.push({
               id: ex.id,
               title: ex.title || `${ex.subject} ${examTerm} Exam`,
-              subject: ex.subject || "General Subject",
-              class: ex.class || canonical,
+              subject: ex.subject || "French",
+              class: examClass || canonical,
               department: ex.department,
               term: examTerm,
               session: examSession,
-              duration: ex.duration || 60,
+              duration: ex.duration || ex.duration_minutes || 60,
               total_marks: ex.total_marks || rawQuestionItems.length || 100,
               questions_count: rawQuestionItems.length,
               obj_count: objCount,
               theory_count: theoryCount,
               end_date: ex.end_date,
+              has_passage: !!primaryExamPassage || rawQuestionItems.some((i) => !!i.passage),
               questions: rawQuestionItems.map((i) => i.raw),
             });
           }
         }
 
+        // C. Fallback for relational questions table
         if (examsNeedingQuestionsFetch.length > 0) {
           try {
             const { data: relationalQs } = await supabase
@@ -506,7 +680,9 @@ export default function StudentPastQuestionsPage() {
             if (relationalQs && relationalQs.length > 0) {
               relationalQs.forEach((rq: any) => {
                 const matchedExam = validPastExams.find((e) => e.id === rq.exam_id);
+                const rawExam = examData?.find((e: any) => e.id === rq.exam_id);
                 const qType = detectQuestionType(rq);
+
                 if (matchedExam) {
                   matchedExam.questions.push(rq);
                   matchedExam.questions_count = matchedExam.questions.length;
@@ -514,7 +690,7 @@ export default function StudentPastQuestionsPage() {
                   else matchedExam.obj_count++;
                 }
 
-                const text = rq.question_text || rq.question || rq.text || "";
+                const text = cleanText(rq.question_text || rq.question || rq.text);
                 if (text || rq.sub_questions) {
                   const globalSig = getQuestionSignature({
                     ...rq,
@@ -524,19 +700,27 @@ export default function StudentPastQuestionsPage() {
                   if (seenGlobalSignatures.has(globalSig)) return;
                   seenGlobalSignatures.add(globalSig);
 
+                  const inheritedPassage =
+                    cleanText(rq.passage_text || rq.passage || rq.comprehension || rq.reading_text || rq.context) ||
+                    cleanText(rawExam?.passage_text || rawExam?.passage || rawExam?.comprehension);
+
                   examQuestionsFallback.push({
                     id: rq.id,
-                    subject: matchedExam?.subject || "General",
+                    subject: matchedExam?.subject || "French",
                     class_level: canonical,
                     department: matchedExam?.department,
-                    term: matchedExam?.term || "Third Term",
+                    term: matchedExam?.term || "First Term",
                     session_year: matchedExam?.session || dynamicCurrentSession,
                     question_type: qType,
                     question_text: text || "Refer to sub-questions below:",
-                    options: rq.options || [],
-                    correct_answer: rq.correct_answer || rq.answer || "",
-                    explanation:
-                      rq.explanation || rq.marking_guide || rq.rubric || rq.solution || rq.marking_scheme || "",
+                    passage: inheritedPassage || undefined,
+                    passage_title: rq.passage_title || rq.comprehension_title || rawExam?.passage_title,
+                    passage_id: inheritedPassage ? `pass_${rq.exam_id || "rel"}` : undefined,
+                    options: Array.isArray(rq.options) ? rq.options : [],
+                    correct_answer: cleanText(rq.correct_answer || rq.answer),
+                    explanation: cleanText(
+                      rq.explanation || rq.marking_guide || rq.rubric || rq.solution || rq.marking_scheme
+                    ),
                     marks: rq.marks || (qType === "theory" ? 10 : 1),
                     sub_questions: rq.sub_questions || [],
                     image_url: rq.image_url || rq.imageUrl,
@@ -554,7 +738,7 @@ export default function StudentPastQuestionsPage() {
 
         setPastExams(validPastExams);
         setQuestions([...bankQuestions, ...examQuestionsFallback]);
-        if (showToast) toast.success("Past questions and theory bank refreshed!");
+        if (showToast) toast.success("Past questions and comprehension passages updated!");
       } catch (e: any) {
         console.error(e);
         toast.error("Failed to load archive: " + e.message);
@@ -630,13 +814,31 @@ export default function StudentPastQuestionsPage() {
       if (searchQuery.trim()) {
         const qStr = searchQuery.toLowerCase();
         const matchText = (q.question_text || "").toLowerCase().includes(qStr);
+        const matchPassage = (q.passage || "").toLowerCase().includes(qStr);
+        const matchPassageTitle = (q.passage_title || "").toLowerCase().includes(qStr);
         const matchSubj = (q.subject || "").toLowerCase().includes(qStr);
         const matchTopic = (q.topic || "").toLowerCase().includes(qStr);
-        if (!matchText && !matchSubj && !matchTopic) return false;
+        if (!matchText && !matchPassage && !matchPassageTitle && !matchSubj && !matchTopic) return false;
       }
       return true;
     });
   }, [questions, selectedSubject, selectedSession, selectedTerm, questionTypeFilter, selectedArm, searchQuery]);
+
+  // SMART PASSAGE DEDUPLICATION:
+  // Flags the first question in any passage group to render the full card,
+  // while subsequent questions render a slim reference bar with an expandable toggle.
+  const displayQuestions = useMemo(() => {
+    const seenPassageIds = new Set<string>();
+    return filteredQuestions.map((q) => {
+      if (!q.passage) return { ...q, isFirstInPassageGroup: false };
+      const groupKey = q.passage_id || q.passage.slice(0, 50);
+      if (!seenPassageIds.has(groupKey)) {
+        seenPassageIds.add(groupKey);
+        return { ...q, isFirstInPassageGroup: true };
+      }
+      return { ...q, isFirstInPassageGroup: false };
+    });
+  }, [filteredQuestions]);
 
   const classInfo = extractClassDetails(profile?.class, profile?.department);
   const studentFirstName = profile?.first_name || profile?.full_name?.split(" ")[0] || "Student";
@@ -654,6 +856,13 @@ export default function StudentPastQuestionsPage() {
 
   const toggleSolution = (qId: string) => {
     setRevealedSolutions((prev) => ({ ...prev, [qId]: !prev[qId] }));
+  };
+
+  const togglePassageCollapse = (qId: string, isFirstInGroup: boolean) => {
+    setCollapsedPassages((prev) => {
+      const isCurrentlyCollapsed = isFirstInGroup ? !!prev[qId] : !prev[qId];
+      return { ...prev, [qId]: isFirstInGroup ? !isCurrentlyCollapsed : isCurrentlyCollapsed };
+    });
   };
 
   const toggleDraftBox = (qId: string) => {
@@ -689,7 +898,7 @@ export default function StudentPastQuestionsPage() {
                 Loading Past Exam Archive & Revision Bank
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Fetching objective and theory questions for {classInfo.fullLabel}...
+                Fetching JSS 1 French, comprehension passages, and revision questions...
               </p>
             </div>
           </div>
@@ -721,7 +930,7 @@ export default function StudentPastQuestionsPage() {
           )}
         >
           <div className="w-full px-3 sm:px-4 lg:px-6 py-4 sm:py-6 max-w-7xl mx-auto space-y-6">
-            {/* Top Navigation Breadcrumbs & Actions */}
+            {/* Top Navigation Breadcrumbs */}
             <motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -764,7 +973,7 @@ export default function StudentPastQuestionsPage() {
             </motion.div>
 
             {/* ========================================================================= */}
-            {/* HERO BANNER ONLY: (MATCHING THE SCREENSHOT EXACTLY) */}
+            {/* HERO BANNER CARD - STRICTLY ISOLATED TO THIS CONTAINER                    */}
             {/* ========================================================================= */}
             <motion.div
               initial={{ opacity: 0, y: -12 }}
@@ -772,9 +981,8 @@ export default function StudentPastQuestionsPage() {
               className="relative rounded-2xl overflow-hidden shadow-2xl border border-slate-700/60 bg-[#131b2e] text-white p-5 sm:p-7 isolate"
             >
               <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-                {/* Left Section: Real Avatar with Amber Border + Title & Meta */}
+                {/* Left Section: Student Avatar with Amber Ring + Title */}
                 <div className="flex items-center gap-4 sm:gap-5 min-w-0">
-                  {/* Avatar with Golden / Amber Ring Border */}
                   <div className="relative shrink-0">
                     <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-full border-2 border-amber-400 p-0.5 shadow-md flex items-center justify-center overflow-hidden bg-slate-900">
                       {profile?.photo_url ? (
@@ -794,15 +1002,13 @@ export default function StudentPastQuestionsPage() {
                     </div>
                   </div>
 
-                  {/* Kicker, Title & Details */}
+                  {/* Kicker, Title & Meta */}
                   <div className="space-y-1 min-w-0">
-                    {/* Kicker with Sparkle Icon in Icy Sky Blue */}
                     <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold tracking-wider text-sky-300 uppercase">
                       <Sparkles className="h-3.5 w-3.5 text-amber-400 fill-amber-400/30 shrink-0" />
                       <span>{selectedTerm === "all" ? "ALL REVISION" : normTermLabel(selectedTerm).toUpperCase() + " REVISION"}</span>
                     </div>
 
-                    {/* Headline: Serif White + Warm Gold Accent */}
                     <h1
                       style={{ background: "none", WebkitTextFillColor: "initial", color: "inherit" }}
                       className="text-2xl sm:text-3xl lg:text-4xl font-serif font-black tracking-tight leading-tight !bg-none [background-clip:unset] text-white"
@@ -810,7 +1016,6 @@ export default function StudentPastQuestionsPage() {
                       {studentFirstName}&apos;s <span className="text-[#F5B838]">Past Questions</span>
                     </h1>
 
-                    {/* Subtext: Class Level and Available Counts */}
                     <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-300 font-medium flex-wrap pt-0.5">
                       <span className="flex items-center gap-1">
                         <GraduationCap className="h-3.5 w-3.5 text-sky-300" />
@@ -824,7 +1029,7 @@ export default function StudentPastQuestionsPage() {
                   </div>
                 </div>
 
-                {/* Right Section: Print PDF Action */}
+                {/* Right Section: Print Action */}
                 <div className="flex items-center gap-3 self-stretch md:self-auto justify-end shrink-0">
                   <Button
                     size="sm"
@@ -837,7 +1042,7 @@ export default function StudentPastQuestionsPage() {
                 </div>
               </div>
 
-              {/* Bottom Progress / Status Bar with Glowing Mint Teal Line */}
+              {/* Bottom Progress Bar with Glowing Mint Line */}
               <div className="mt-5 pt-3.5 border-t border-slate-700/50 space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-300 font-medium">
                   <span>Revision Papers Available</span>
@@ -845,7 +1050,6 @@ export default function StudentPastQuestionsPage() {
                     {filteredExams.length}/{filteredExams.length} papers
                   </span>
                 </div>
-                {/* Emerald / Mint Teal Bar Matching the Image */}
                 <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
                   <div className="h-full bg-[#10b981] rounded-full shadow-[0_0_12px_rgba(16,185,129,0.7)] w-full" />
                 </div>
@@ -879,7 +1083,7 @@ export default function StudentPastQuestionsPage() {
                   <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
                     type="text"
-                    placeholder="Search by topic, keyword, or question formula..."
+                    placeholder="Search by topic, comprehension passage keyword, or question prompt..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-9 h-9 text-xs bg-muted/40 dark:bg-muted/20 border-border text-foreground placeholder:text-muted-foreground"
@@ -1011,7 +1215,7 @@ export default function StudentPastQuestionsPage() {
               </CardContent>
             </Card>
 
-            {/* TAB 1: CONCLUDED PAST EXAM PAPERS */}
+            {/* TAB 1: PAST EXAM PAPERS */}
             {viewMode === "exams" && (
               <div className="space-y-4">
                 {filteredExams.length === 0 ? (
@@ -1021,7 +1225,7 @@ export default function StudentPastQuestionsPage() {
                       No concluded exam papers match your filter
                     </h3>
                     <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-                      Try selecting &quot;All Terms&quot;, &quot;All Sessions&quot;, or &quot;All Arms&quot; above, or switch to &quot;All Revision Questions&quot; to practice questions directly.
+                      Try selecting &quot;All Terms&quot;, &quot;All Sessions&quot;, or switch to &quot;All Revision Questions&quot; to practice questions directly.
                     </p>
                   </div>
                 ) : (
@@ -1042,9 +1246,9 @@ export default function StudentPastQuestionsPage() {
                             <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full border border-border">
                               {exam.session}
                             </span>
-                            {exam.department && (
-                              <span className="text-[10px] bg-accent/15 text-accent-dark dark:text-accent-light px-2 py-0.5 rounded-full font-semibold border border-accent/20">
-                                {exam.department}
+                            {exam.has_passage && (
+                              <span className="text-[10px] bg-sky-500/10 text-sky-600 dark:text-sky-400 px-2 py-0.5 rounded-full font-bold border border-sky-500/20 inline-flex items-center gap-1">
+                                <BookOpen className="w-2.5 h-2.5" /> Passage Included
                               </span>
                             )}
                           </div>
@@ -1096,10 +1300,10 @@ export default function StudentPastQuestionsPage() {
               </div>
             )}
 
-            {/* TAB 2: INTERACTIVE QUESTIONS BANK (OBJECTIVE + THEORY) */}
+            {/* TAB 2: INTERACTIVE QUESTIONS BANK (WITH DEDUPLICATED PASSAGES) */}
             {viewMode === "questions" && (
               <div className="space-y-4">
-                {filteredQuestions.length === 0 ? (
+                {displayQuestions.length === 0 ? (
                   <div className="text-center py-16 bg-card border border-border rounded-2xl p-6">
                     <BookOpen className="h-10 w-10 text-muted-foreground/60 mx-auto mb-3" />
                     <h3 className="text-sm font-bold text-foreground">
@@ -1110,9 +1314,12 @@ export default function StudentPastQuestionsPage() {
                     </p>
                   </div>
                 ) : (
-                  filteredQuestions.map((q, idx) => {
+                  displayQuestions.map((q, idx) => {
                     const isRevealed = !!revealedSolutions[q.id];
                     const isDraftOpen = !!activeDraftBoxes[q.id];
+                    const isPassageCollapsed = q.isFirstInPassageGroup
+                      ? !!collapsedPassages[q.id]
+                      : !collapsedPassages[q.id];
                     const draftText = studentDrafts[q.id] || "";
                     const chosen = userAnswers[q.id];
 
@@ -1134,9 +1341,9 @@ export default function StudentPastQuestionsPage() {
                             <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full border border-border">
                               {q.session_year}
                             </span>
-                            {q.department && (
-                              <span className="text-[10px] bg-accent/15 text-accent-dark dark:text-accent-light px-2 py-0.5 rounded-full font-semibold border border-accent/20">
-                                {q.department}
+                            {q.passage && (
+                              <span className="text-[10px] bg-sky-500/10 text-sky-600 dark:text-sky-400 px-2 py-0.5 rounded-full font-bold border border-sky-500/20 inline-flex items-center gap-1">
+                                <BookOpen className="w-2.5 h-2.5" /> Comprehension
                               </span>
                             )}
                           </div>
@@ -1160,24 +1367,77 @@ export default function StudentPastQuestionsPage() {
                           </div>
                         </div>
 
-                        {/* Active Recall Note Reference */}
+                        {/* ========================================================= */}
+                        {/* COMPREHENSION / READING PASSAGE CARD                      */}
+                        {/* ========================================================= */}
+                        {q.passage && (
+                          q.isFirstInPassageGroup ? (
+                            /* First Question in Passage Group: Full Interactive Passage Box */
+                            <div className="p-4 sm:p-5 rounded-xl border border-sky-500/30 bg-sky-50/70 dark:bg-sky-950/25 space-y-2 text-foreground">
+                              <div className="flex items-center justify-between gap-2 border-b border-sky-500/15 pb-2">
+                                <div className="flex items-center gap-2 text-xs font-bold text-sky-800 dark:text-sky-300 uppercase tracking-wider">
+                                  <BookMarked className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                                  <span>
+                                    {q.passage_title || "Reading Comprehension Passage"}
+                                  </span>
+                                </div>
+                                <button
+                                  onClick={() => togglePassageCollapse(q.id, true)}
+                                  className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <span>{isPassageCollapsed ? "Expand Passage" : "Minimize"}</span>
+                                  {isPassageCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+                                </button>
+                              </div>
+                              {!isPassageCollapsed && (
+                                <div className="text-xs sm:text-sm text-foreground/95 leading-relaxed font-serif pl-3 border-l-2 border-sky-400 whitespace-pre-line pt-1">
+                                  <QuestionContent text={q.passage} />
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            /* Subsequent Questions in Same Group: Compact Reference Bar with Quick-Toggle */
+                            <div className="p-2.5 sm:p-3 rounded-xl border border-sky-500/20 bg-sky-50/40 dark:bg-sky-950/15 text-foreground">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                                  <BookMarked className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                                  <span>Based on the Comprehension Passage above</span>
+                                </div>
+                                <button
+                                  onClick={() => togglePassageCollapse(q.id, false)}
+                                  className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:underline inline-flex items-center gap-1 cursor-pointer bg-white/70 dark:bg-slate-900/60 px-2 py-0.5 rounded border border-sky-300/40 dark:border-sky-800/40"
+                                >
+                                  <span>{isPassageCollapsed ? "View Passage" : "Hide Passage"}</span>
+                                  {isPassageCollapsed ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+                                </button>
+                              </div>
+                              {!isPassageCollapsed && (
+                                <div className="mt-2.5 pt-2 border-t border-sky-500/15 text-xs sm:text-sm text-foreground/95 leading-relaxed font-serif pl-3 border-l-2 border-sky-400 whitespace-pre-line">
+                                  <QuestionContent text={q.passage} />
+                                </div>
+                              )}
+                            </div>
+                          )
+                        )}
+
+                        {/* Topic Reference */}
                         {q.topic && (
                           <div className="bg-primary/5 dark:bg-primary/10 border border-primary/15 rounded-xl p-2.5 flex items-start gap-2 text-xs text-foreground">
                             <Lightbulb className="w-4 h-4 text-primary mt-0.5 shrink-0" />
                             <div className="leading-relaxed">
-                              <strong className="text-primary font-bold">Revision Topic:</strong> {q.topic} — <span className="text-muted-foreground italic">Check your class notebook and textbook chapter before revealing the solution.</span>
+                              <strong className="text-primary font-bold">Revision Topic:</strong> {q.topic}
                             </div>
                           </div>
                         )}
 
-                        {/* Question Instructions */}
+                        {/* Instructions */}
                         {q.instructions && (
                           <div className="text-xs italic text-muted-foreground bg-muted/40 p-2 rounded-lg border border-border">
                             <strong>Instructions:</strong> {q.instructions}
                           </div>
                         )}
 
-                        {/* Question Content */}
+                        {/* Question Text */}
                         <div className="text-sm text-foreground leading-relaxed font-medium">
                           <QuestionContent
                             text={q.question_text}
@@ -1260,7 +1520,7 @@ export default function StudentPastQuestionsPage() {
                           </div>
                         )}
 
-                        {/* Theory Practice Scratchpad */}
+                        {/* Scratchpad */}
                         {q.question_type === "theory" && (
                           <div className="pt-2 border-t border-border">
                             <div className="flex items-center justify-between mb-2">
@@ -1286,7 +1546,7 @@ export default function StudentPastQuestionsPage() {
                                   rows={3}
                                   value={draftText}
                                   onChange={(e) => setStudentDraft(q.id, e.target.value)}
-                                  placeholder="Jot down formulas, keywords, steps, or definitions from your notes before checking the guide..."
+                                  placeholder="Jot down keywords, steps, French vocabulary, or grammatical rules..."
                                   className="w-full text-xs p-3 rounded-xl border border-border bg-muted/40 focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary text-foreground"
                                 />
                               </div>
@@ -1294,7 +1554,7 @@ export default function StudentPastQuestionsPage() {
                           </div>
                         )}
 
-                        {/* Solution Reveal & Marking Scheme Trigger */}
+                        {/* Solution & Guide Reveal */}
                         <div className="pt-2 flex items-center justify-between">
                           <button
                             onClick={() => toggleSolution(q.id)}
@@ -1315,19 +1575,19 @@ export default function StudentPastQuestionsPage() {
                           )}
                         </div>
 
-                        {/* Model Marking Guide Card */}
+                        {/* Solution Body */}
                         {isRevealed && (
                           <div className="p-4 rounded-xl bg-emerald-500/10 dark:bg-emerald-950/30 border border-emerald-500/25 text-xs sm:text-sm text-foreground space-y-1.5 animate-fadeIn">
                             <p className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                               <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                              Vincollins Marking Guide & Solution:
+                              Marking Guide & Model Solution:
                             </p>
                             <div className="leading-relaxed">
                               {q.explanation || q.correct_answer ? (
                                 <QuestionContent text={q.explanation || q.correct_answer} />
                               ) : (
                                 <p className="italic text-muted-foreground">
-                                  Refer to your subject syllabus and class lecture notes for the step-by-step mathematical working and detailed marking scheme.
+                                  Refer to your subject syllabus and lecture notes for the step-by-step working and full translation.
                                 </p>
                               )}
                             </div>
