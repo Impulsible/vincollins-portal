@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { Header } from "@/components/layout/header";
 import { StudentSidebar } from "@/components/student/StudentSidebar";
@@ -20,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import {
   Loader2,
@@ -38,17 +39,13 @@ import {
   Award,
   Layers,
   ChevronRight,
-  GraduationCap,
   Home,
   ArrowLeft,
   RefreshCw,
   Lightbulb,
   Edit3,
-  Bookmark,
-  Check,
-  X,
-  Eye,
-  EyeOff,
+  Sparkles,
+  GraduationCap,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -123,11 +120,11 @@ const DEFAULT_SUBJECTS = [
   "Computer Studies",
 ];
 
-// Extract canonical level ("SS 2") and arm ("Science", "Arts", "Commercial", "General")
+const BASE_SESSION_START_YEAR = 2025;
+
 const extractClassDetails = (cls?: string, dept?: string) => {
   if (!cls) return { canonical: "SS 2", arm: "General", fullLabel: "SS 2" };
   const raw = cls.trim().toUpperCase().replace(/\s+/g, " ");
-
   let canonical = "SS 2";
   if (raw.includes("JSS 1") || raw.includes("JSS1")) canonical = "JSS 1";
   else if (raw.includes("JSS 2") || raw.includes("JSS2")) canonical = "JSS 2";
@@ -152,17 +149,12 @@ const isClassLevelMatch = (examClass: string | undefined, studentCanonical: stri
   if (!examClass || !studentCanonical) return false;
   const ex = examClass.trim().toUpperCase();
   const tgt = studentCanonical.trim().toUpperCase();
-
   const isTgtJunior = tgt.includes("JSS");
   const isExJunior = ex.includes("JSS");
-
   if (isTgtJunior !== isExJunior) return false;
-
   const tgtDigit = tgt.replace(/[^1-3]/g, "");
   const exDigit = ex.replace(/[^1-3]/g, "");
-
   if (tgtDigit && exDigit && tgtDigit !== exDigit) return false;
-
   return true;
 };
 
@@ -181,12 +173,9 @@ const isTermMatch = (term1?: string, term2?: string): boolean => {
   return normTermLabel(term1) === normTermLabel(term2);
 };
 
-// Accurately detect if a question is Theory or Objective
 const detectQuestionType = (q: any, defaultType?: "objective" | "theory"): "objective" | "theory" => {
   if (defaultType) return defaultType;
-
   const rawType = (q.type || q.question_type || q.section || q.kind || "").toLowerCase();
-
   if (
     rawType.includes("theory") ||
     rawType.includes("essay") ||
@@ -203,33 +192,25 @@ const detectQuestionType = (q: any, defaultType?: "objective" | "theory"): "obje
   ) {
     return "theory";
   }
-
   if (Array.isArray(q.sub_questions) && q.sub_questions.length > 0) {
     return "theory";
   }
-
   if (Array.isArray(q.options) && q.options.length > 1) {
     return "objective";
   }
-
-  // If no options provided at all, classify as Theory
   if (!q.options || (Array.isArray(q.options) && q.options.length === 0)) {
     return "theory";
   }
-
   return "objective";
 };
 
-// Canonical fingerprint signature for questions to eliminate duplicates
 const getQuestionSignature = (q: any): string => {
   const text = (q.question_text || q.question || q.text || "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
-
   const subject = (q.subject || "").trim().toLowerCase();
   const qType = detectQuestionType(q, q.question_type);
-
   let subSig = "";
   if (Array.isArray(q.sub_questions) && q.sub_questions.length > 0) {
     subSig = q.sub_questions
@@ -242,7 +223,6 @@ const getQuestionSignature = (q: any): string => {
       )
       .join("|");
   }
-
   return `${subject}::${qType}::${text.slice(0, 120)}::${subSig}`;
 };
 
@@ -266,19 +246,21 @@ export default function StudentPastQuestionsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  // Dynamic academic session calculated from system time (e.g. "2025/2026")
-  const dynamicCurrentSession = useMemo(() => getDynamicCurrentSession(), []);
+  const dynamicCurrentSession = useMemo(() => {
+    const raw = getDynamicCurrentSession();
+    const startYear = parseInt(raw?.split("/")[0], 10);
+    if (isNaN(startYear) || startYear < BASE_SESSION_START_YEAR) {
+      return `${BASE_SESSION_START_YEAR}/${BASE_SESSION_START_YEAR + 1}`;
+    }
+    return raw;
+  }, []);
 
-  // Data states
   const [dbSubjects, setDbSubjects] = useState<string[]>([]);
   const [dbSessions, setDbSessions] = useState<string[]>([]);
   const [pastExams, setPastExams] = useState<PastExamPaper[]>([]);
   const [questions, setQuestions] = useState<BankQuestion[]>([]);
 
-  // View Mode: 'exams' vs 'questions'
   const [viewMode, setViewMode] = useState<"exams" | "questions">("exams");
-
-  // Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
   const [selectedSession, setSelectedSession] = useState<string>("all");
@@ -286,20 +268,15 @@ export default function StudentPastQuestionsPage() {
   const [selectedArm, setSelectedArm] = useState<string>("all");
   const [questionTypeFilter, setQuestionTypeFilter] = useState<"all" | "objective" | "theory">("all");
 
-  // Interactive Self-Study State
   const [userAnswers, setUserAnswers] = useState<Record<string, string>>({});
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
   const [studentDrafts, setStudentDrafts] = useState<Record<string, string>>({});
   const [activeDraftBoxes, setActiveDraftBoxes] = useState<Record<string, boolean>>({});
-
-  // Export Modal
   const [showExportModal, setShowExportModal] = useState(false);
 
-  // 1. Fetch Subjects Safely
   const loadSubjects = useCallback(async () => {
     try {
       const { data, error } = await supabase.from("subjects").select("*");
-
       if (!error && data && data.length > 0) {
         const names = data
           .map((s: any) => s.name || s.title || s.subject_name || s.subject)
@@ -313,34 +290,28 @@ export default function StudentPastQuestionsPage() {
     }
   }, []);
 
-  // 2. Compute Sessions Dynamically (Zero 400 Bad Requests)
   const loadSessions = useCallback(() => {
     const sessionSet = new Set<string>();
-    sessionSet.add(dynamicCurrentSession);
-
-    // Build rolling academic session window based on current dynamic session
     try {
-      const startYear = parseInt(dynamicCurrentSession.split("/")[0], 10);
-      if (!isNaN(startYear)) {
-        for (let offset = -4; offset <= 1; offset++) {
-          const y1 = startYear + offset;
-          const y2 = y1 + 1;
-          sessionSet.add(`${y1}/${y2}`);
-        }
+      const currentStartYear = parseInt(dynamicCurrentSession.split("/")[0], 10);
+      const targetMaxYear = Math.max(
+        !isNaN(currentStartYear) ? currentStartYear + 1 : BASE_SESSION_START_YEAR + 1,
+        BASE_SESSION_START_YEAR + 1
+      );
+      for (let y = BASE_SESSION_START_YEAR; y <= targetMaxYear; y++) {
+        sessionSet.add(`${y}/${y + 1}`);
       }
     } catch (e) {
       console.warn("Could not calculate dynamic session window:", e);
+      sessionSet.add(`${BASE_SESSION_START_YEAR}/${BASE_SESSION_START_YEAR + 1}`);
     }
-
     setDbSessions(Array.from(sessionSet).filter(Boolean).sort().reverse());
   }, [dynamicCurrentSession]);
 
-  // 3. Fetch Profile, Concluded Exams & Question Bank (with strict Deduplication)
   const loadArchive = useCallback(
     async (showToast = false) => {
       if (showToast) setRefreshing(true);
       else setLoading(true);
-
       try {
         loadSessions();
         await loadSubjects();
@@ -364,7 +335,6 @@ export default function StudentPastQuestionsPage() {
           return;
         }
 
-        // Block archived/inactive students
         if (prof.is_active === false) {
           toast.error("Past Questions are disabled for archived student accounts.");
           router.replace("/student");
@@ -372,10 +342,8 @@ export default function StudentPastQuestionsPage() {
         }
 
         setProfile(prof);
-
         const { canonical } = extractClassDetails(prof.class, prof.department);
 
-        // A. Query Question Bank
         const { data: qData } = await supabase
           .from("question_bank")
           .select("*")
@@ -386,11 +354,9 @@ export default function StudentPastQuestionsPage() {
 
         (qData || []).forEach((q: any) => {
           if (!isClassLevelMatch(q.class_level, canonical)) return;
-
           const signature = getQuestionSignature(q);
-          if (seenGlobalSignatures.has(signature)) return; // Deduplicate
+          if (seenGlobalSignatures.has(signature)) return;
           seenGlobalSignatures.add(signature);
-
           bankQuestions.push({
             ...q,
             term: normTermLabel(q.term),
@@ -400,7 +366,6 @@ export default function StudentPastQuestionsPage() {
           });
         });
 
-        // B. Query All Exams
         const { data: examData } = await supabase
           .from("exams")
           .select("*")
@@ -414,10 +379,8 @@ export default function StudentPastQuestionsPage() {
           for (const ex of examData) {
             const status = (ex.status || "").toLowerCase();
             if (status === "draft") continue;
-
             if (!isClassLevelMatch(ex.class, canonical)) continue;
 
-            // Deduplicate questions WITHIN the same exam
             const seenInExam = new Set<string>();
             const rawQuestionItems: { raw: any; defaultType?: "objective" | "theory" }[] = [];
 
@@ -429,7 +392,6 @@ export default function StudentPastQuestionsPage() {
               rawQuestionItems.push({ raw: rawItem, defaultType: defType });
             };
 
-            // 1. Direct array in ex.questions
             if (Array.isArray(ex.questions)) {
               ex.questions.forEach((q: any) => appendRaw(q));
             } else if (ex.questions && typeof ex.questions === "object") {
@@ -453,17 +415,13 @@ export default function StudentPastQuestionsPage() {
               }
             }
 
-            // 2. ex.theory_questions column (only appends if not already present)
             if (Array.isArray(ex.theory_questions)) {
               ex.theory_questions.forEach((q: any) => appendRaw(q, "theory"));
             }
-
-            // 3. ex.essay_questions column
             if (Array.isArray(ex.essay_questions)) {
               ex.essay_questions.forEach((q: any) => appendRaw(q, "theory"));
             }
 
-            // 4. ex.sections column
             if (Array.isArray(ex.sections)) {
               ex.sections.forEach((sec: any) => {
                 const isSecTheory =
@@ -481,22 +439,19 @@ export default function StudentPastQuestionsPage() {
 
             const examSession = ex.session_year || ex.academic_year || ex.session || dynamicCurrentSession;
             const examTerm = normTermLabel(ex.term);
-
             let objCount = 0;
             let theoryCount = 0;
 
-            // Normalize each raw question and check against global bank questions
             rawQuestionItems.forEach((item, idx) => {
               const rq = item.raw;
               const text = rq.question_text || rq.question || rq.text || "";
               if (!text && (!rq.sub_questions || rq.sub_questions.length === 0)) return;
-
               const qType = detectQuestionType(rq, item.defaultType);
               if (qType === "theory") theoryCount++;
               else objCount++;
 
               const globalSig = getQuestionSignature({ ...rq, subject: ex.subject, question_type: qType });
-              if (seenGlobalSignatures.has(globalSig)) return; // Stop cross-table duplication
+              if (seenGlobalSignatures.has(globalSig)) return;
               seenGlobalSignatures.add(globalSig);
 
               examQuestionsFallback.push({
@@ -541,7 +496,6 @@ export default function StudentPastQuestionsPage() {
           }
         }
 
-        // C. Query relational `questions` table if present
         if (examsNeedingQuestionsFetch.length > 0) {
           try {
             const { data: relationalQs } = await supabase
@@ -553,7 +507,6 @@ export default function StudentPastQuestionsPage() {
               relationalQs.forEach((rq: any) => {
                 const matchedExam = validPastExams.find((e) => e.id === rq.exam_id);
                 const qType = detectQuestionType(rq);
-
                 if (matchedExam) {
                   matchedExam.questions.push(rq);
                   matchedExam.questions_count = matchedExam.questions.length;
@@ -601,7 +554,6 @@ export default function StudentPastQuestionsPage() {
 
         setPastExams(validPastExams);
         setQuestions([...bankQuestions, ...examQuestionsFallback]);
-
         if (showToast) toast.success("Past questions and theory bank refreshed!");
       } catch (e: any) {
         console.error(e);
@@ -618,7 +570,6 @@ export default function StudentPastQuestionsPage() {
     loadArchive();
   }, [loadArchive]);
 
-  // Dynamically combined subjects
   const availableSubjects = useMemo(() => {
     const set = new Set<string>(dbSubjects);
     questions.forEach((q) => q.subject && set.add(q.subject));
@@ -626,15 +577,27 @@ export default function StudentPastQuestionsPage() {
     return Array.from(set).filter(Boolean).sort();
   }, [dbSubjects, questions, pastExams]);
 
-  // Dynamically combined sessions (from dynamic generator + real exam data)
   const availableSessions = useMemo(() => {
     const set = new Set<string>(dbSessions);
-    questions.forEach((q) => q.session_year && set.add(q.session_year));
-    pastExams.forEach((e) => e.session && set.add(e.session));
+    questions.forEach((q) => {
+      if (q.session_year) {
+        const startY = parseInt(q.session_year.split("/")[0], 10);
+        if (isNaN(startY) || startY >= BASE_SESSION_START_YEAR) {
+          set.add(q.session_year);
+        }
+      }
+    });
+    pastExams.forEach((e) => {
+      if (e.session) {
+        const startY = parseInt(e.session.split("/")[0], 10);
+        if (isNaN(startY) || startY >= BASE_SESSION_START_YEAR) {
+          set.add(e.session);
+        }
+      }
+    });
     return Array.from(set).filter(Boolean).sort().reverse();
   }, [dbSessions, questions, pastExams]);
 
-  // Filtered Exam Papers
   const filteredExams = useMemo(() => {
     return pastExams.filter((e) => {
       if (selectedSubject !== "all" && e.subject !== selectedSubject) return false;
@@ -654,7 +617,6 @@ export default function StudentPastQuestionsPage() {
     });
   }, [pastExams, selectedSubject, selectedSession, selectedTerm, selectedArm, searchQuery]);
 
-  // Filtered Question Bank (Objective + Theory)
   const filteredQuestions = useMemo(() => {
     return questions.filter((q) => {
       if (selectedSubject !== "all" && q.subject !== selectedSubject) return false;
@@ -677,6 +639,7 @@ export default function StudentPastQuestionsPage() {
   }, [questions, selectedSubject, selectedSession, selectedTerm, questionTypeFilter, selectedArm, searchQuery]);
 
   const classInfo = extractClassDetails(profile?.class, profile?.department);
+  const studentFirstName = profile?.first_name || profile?.full_name?.split(" ")[0] || "Student";
 
   const handleLogout = async () => {
     await supabase.auth.signOut({ scope: "local" });
@@ -711,21 +674,21 @@ export default function StudentPastQuestionsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50/30 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 overflow-x-hidden transition-colors duration-300">
+      <div className="min-h-screen bg-background text-foreground overflow-x-hidden transition-colors duration-300">
         <Header user={formatProfileForHeader(profile)} onLogout={handleLogout} />
         <div className="flex items-center justify-center min-h-[calc(100vh-64px)]">
           <div className="text-center space-y-3">
             <div className="relative w-fit mx-auto">
-              <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-xl shadow-emerald-500/25">
-                <Library className="h-7 w-7 text-white" />
+              <div className="h-14 w-14 rounded-2xl bg-muted border border-border flex items-center justify-center shadow-lg">
+                <Library className="h-7 w-7 text-primary" />
               </div>
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600 dark:text-emerald-400 absolute -bottom-1 -right-1 bg-white dark:bg-slate-800 rounded-full p-0.5" />
+              <Loader2 className="h-4 w-4 animate-spin text-primary absolute -bottom-1 -right-1 bg-background rounded-full p-0.5" />
             </div>
             <div>
-              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              <p className="text-sm font-bold text-foreground">
                 Loading Past Exam Archive & Revision Bank
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 Fetching objective and theory questions for {classInfo.fullLabel}...
               </p>
             </div>
@@ -736,7 +699,7 @@ export default function StudentPastQuestionsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50/20 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 transition-colors duration-300 overflow-x-hidden">
+    <div className="min-h-screen bg-slate-50/70 dark:bg-[#0c1220] text-foreground transition-colors duration-300 overflow-x-hidden">
       <Header user={formatProfileForHeader(profile)} onLogout={handleLogout} />
 
       <div className="flex overflow-x-hidden">
@@ -764,16 +727,16 @@ export default function StudentPastQuestionsPage() {
               animate={{ opacity: 1, y: 0 }}
               className="flex flex-wrap items-center justify-between gap-2"
             >
-              <div className="flex items-center gap-1.5 text-sm text-slate-400 dark:text-slate-500 min-w-0">
+              <div className="flex items-center gap-1.5 text-sm text-muted-foreground min-w-0">
                 <Link
                   href="/student"
-                  className="hover:text-slate-700 dark:hover:text-slate-300 flex items-center gap-1 transition-colors shrink-0"
+                  className="hover:text-foreground flex items-center gap-1 transition-colors shrink-0"
                 >
                   <Home className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline text-xs">Dashboard</span>
                 </Link>
                 <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                <span className="text-slate-800 dark:text-slate-200 font-bold text-xs sm:text-sm truncate">
+                <span className="text-foreground font-bold text-xs sm:text-sm truncate">
                   Past Questions & Revision
                 </span>
               </div>
@@ -783,17 +746,16 @@ export default function StudentPastQuestionsPage() {
                   variant="outline"
                   size="sm"
                   onClick={() => loadArchive(true)}
-                  className="h-8 text-xs gap-1 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg font-semibold px-2 sm:px-3 shrink-0 cursor-pointer"
+                  className="h-8 text-xs gap-1 border-border text-foreground hover:bg-muted rounded-lg font-semibold px-2 sm:px-3 shrink-0 cursor-pointer"
                 >
                   <RefreshCw className={cn("h-3 w-3", refreshing && "animate-spin")} />
                   <span className="hidden sm:inline">Refresh</span>
                 </Button>
-
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => router.push("/student")}
-                  className="h-8 text-xs gap-1 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg font-semibold px-2 sm:px-3 shrink-0 cursor-pointer"
+                  className="h-8 text-xs gap-1 border-border text-foreground hover:bg-muted rounded-lg font-semibold px-2 sm:px-3 shrink-0 cursor-pointer"
                 >
                   <ArrowLeft className="h-3 w-3" />
                   <span className="hidden sm:inline">Back</span>
@@ -801,47 +763,101 @@ export default function StudentPastQuestionsPage() {
               </div>
             </motion.div>
 
-            {/* Hero Banner */}
+            {/* ========================================================================= */}
+            {/* HERO BANNER ONLY: (MATCHING THE SCREENSHOT EXACTLY) */}
+            {/* ========================================================================= */}
             <motion.div
               initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="relative rounded-2xl overflow-hidden shadow-xl border border-transparent dark:border-slate-800 isolate"
+              className="relative rounded-2xl overflow-hidden shadow-2xl border border-slate-700/60 bg-[#131b2e] text-white p-5 sm:p-7 isolate"
             >
-              <div className="absolute inset-0 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 dark:from-emerald-950 dark:via-slate-900 dark:to-slate-950" />
-              <div className="relative p-5 sm:p-7 text-white">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                  <div className="space-y-1.5 max-w-2xl">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-semibold">
-                      <Library className="h-3.5 w-3.5" /> Vincollins Academic Archive
+              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                {/* Left Section: Real Avatar with Amber Border + Title & Meta */}
+                <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+                  {/* Avatar with Golden / Amber Ring Border */}
+                  <div className="relative shrink-0">
+                    <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-full border-2 border-amber-400 p-0.5 shadow-md flex items-center justify-center overflow-hidden bg-slate-900">
+                      {profile?.photo_url ? (
+                        <Image
+                          src={profile.photo_url}
+                          alt={profile.full_name || "Student"}
+                          width={80}
+                          height={80}
+                          className="h-full w-full object-cover rounded-full"
+                          unoptimized
+                        />
+                      ) : (
+                        <div className="h-full w-full rounded-full bg-gradient-to-tr from-amber-600 to-amber-400 flex items-center justify-center text-white font-bold text-xl sm:text-2xl">
+                          {studentFirstName[0]}
+                        </div>
+                      )}
                     </div>
-                    <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight">
-                      {classInfo.fullLabel} Past Exam & Revision Bank
-                    </h1>
-                    <p className="text-xs sm:text-sm text-emerald-50/90 leading-relaxed">
-                      Practice past CBT, Theory, and Practical questions. Read the question, write your points in the scratchpad, consult your class note, and then check the teacher&apos;s model marking scheme.
-                    </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      size="sm"
-                      onClick={() => setShowExportModal(true)}
-                      disabled={filteredQuestions.length === 0}
-                      className="bg-white hover:bg-slate-100 text-emerald-800 font-bold text-xs h-9 gap-1.5 shadow-md cursor-pointer"
+                  {/* Kicker, Title & Details */}
+                  <div className="space-y-1 min-w-0">
+                    {/* Kicker with Sparkle Icon in Icy Sky Blue */}
+                    <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold tracking-wider text-sky-300 uppercase">
+                      <Sparkles className="h-3.5 w-3.5 text-amber-400 fill-amber-400/30 shrink-0" />
+                      <span>{selectedTerm === "all" ? "ALL REVISION" : normTermLabel(selectedTerm).toUpperCase() + " REVISION"}</span>
+                    </div>
+
+                    {/* Headline: Serif White + Warm Gold Accent */}
+                    <h1
+                      style={{ background: "none", WebkitTextFillColor: "initial", color: "inherit" }}
+                      className="text-2xl sm:text-3xl lg:text-4xl font-serif font-black tracking-tight leading-tight !bg-none [background-clip:unset] text-white"
                     >
-                      <Download className="h-3.5 w-3.5" /> Print / Export PDF
-                    </Button>
+                      {studentFirstName}&apos;s <span className="text-[#F5B838]">Past Questions</span>
+                    </h1>
+
+                    {/* Subtext: Class Level and Available Counts */}
+                    <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-300 font-medium flex-wrap pt-0.5">
+                      <span className="flex items-center gap-1">
+                        <GraduationCap className="h-3.5 w-3.5 text-sky-300" />
+                        {classInfo.fullLabel}
+                      </span>
+                      <span className="text-slate-500">•</span>
+                      <span>{filteredExams.length} papers available</span>
+                      <span className="text-slate-500">•</span>
+                      <span className="text-slate-400">{dynamicCurrentSession} Session</span>
+                    </div>
                   </div>
+                </div>
+
+                {/* Right Section: Print PDF Action */}
+                <div className="flex items-center gap-3 self-stretch md:self-auto justify-end shrink-0">
+                  <Button
+                    size="sm"
+                    onClick={() => setShowExportModal(true)}
+                    disabled={filteredQuestions.length === 0}
+                    className="h-10 px-4 text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl transition cursor-pointer gap-2"
+                  >
+                    <Download className="h-4 w-4 text-sky-300" /> Print PDF Archive
+                  </Button>
+                </div>
+              </div>
+
+              {/* Bottom Progress / Status Bar with Glowing Mint Teal Line */}
+              <div className="mt-5 pt-3.5 border-t border-slate-700/50 space-y-2">
+                <div className="flex items-center justify-between text-xs text-slate-300 font-medium">
+                  <span>Revision Papers Available</span>
+                  <span className="text-slate-200 font-semibold font-mono">
+                    {filteredExams.length}/{filteredExams.length} papers
+                  </span>
+                </div>
+                {/* Emerald / Mint Teal Bar Matching the Image */}
+                <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                  <div className="h-full bg-[#10b981] rounded-full shadow-[0_0_12px_rgba(16,185,129,0.7)] w-full" />
                 </div>
               </div>
             </motion.div>
 
-            {/* Filter and Search Box */}
-            <Card className="border-slate-200/80 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900">
+            {/* Filter and Search Box (Standard Theme) */}
+            <Card className="border-border shadow-sm bg-card text-card-foreground">
               <CardContent className="p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-                  <div className="flex items-center gap-2">
-                    <Filter className="h-4 w-4 text-emerald-600 dark:text-emerald-400" /> Filter Archive
+                <div className="flex items-center justify-between text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                  <div className="flex items-center gap-2 text-foreground font-semibold">
+                    <Filter className="h-4 w-4 text-primary" /> Filter Archive
                   </div>
                   <button
                     onClick={() => {
@@ -852,7 +868,7 @@ export default function StudentPastQuestionsPage() {
                       setQuestionTypeFilter("all");
                       setSearchQuery("");
                     }}
-                    className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline normal-case font-semibold cursor-pointer"
+                    className="flex items-center gap-1 text-[11px] text-primary hover:underline normal-case font-semibold cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" /> Reset Filters
                   </button>
@@ -860,22 +876,22 @@ export default function StudentPastQuestionsPage() {
 
                 {/* Search Bar */}
                 <div className="relative">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
                     type="text"
                     placeholder="Search by topic, keyword, or question formula..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-9 h-9 text-xs bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700"
+                    className="pl-9 h-9 text-xs bg-muted/40 dark:bg-muted/20 border-border text-foreground placeholder:text-muted-foreground"
                   />
                 </div>
 
                 {/* Dropdowns */}
                 <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-500 mb-1 block">Subject</label>
+                    <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Subject</label>
                     <Select value={selectedSubject} onValueChange={setSelectedSubject}>
-                      <SelectTrigger className="h-9 text-xs border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                      <SelectTrigger className="h-9 text-xs border-border bg-card text-foreground">
                         <SelectValue placeholder="All Subjects" />
                       </SelectTrigger>
                       <SelectContent>
@@ -890,9 +906,9 @@ export default function StudentPastQuestionsPage() {
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-500 mb-1 block">Session</label>
+                    <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Session</label>
                     <Select value={selectedSession} onValueChange={setSelectedSession}>
-                      <SelectTrigger className="h-9 text-xs border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                      <SelectTrigger className="h-9 text-xs border-border bg-card text-foreground">
                         <SelectValue placeholder="All Sessions" />
                       </SelectTrigger>
                       <SelectContent>
@@ -907,9 +923,9 @@ export default function StudentPastQuestionsPage() {
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-500 mb-1 block">Term</label>
+                    <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Term</label>
                     <Select value={selectedTerm} onValueChange={setSelectedTerm}>
-                      <SelectTrigger className="h-9 text-xs border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                      <SelectTrigger className="h-9 text-xs border-border bg-card text-foreground">
                         <SelectValue placeholder="All Terms" />
                       </SelectTrigger>
                       <SelectContent>
@@ -922,9 +938,9 @@ export default function StudentPastQuestionsPage() {
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-500 mb-1 block">Arm / Department</label>
+                    <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Arm / Department</label>
                     <Select value={selectedArm} onValueChange={setSelectedArm}>
-                      <SelectTrigger className="h-9 text-xs border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                      <SelectTrigger className="h-9 text-xs border-border bg-card text-foreground">
                         <SelectValue placeholder="All Arms" />
                       </SelectTrigger>
                       <SelectContent>
@@ -938,9 +954,9 @@ export default function StudentPastQuestionsPage() {
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-500 mb-1 block">Format</label>
+                    <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Format</label>
                     <Select value={questionTypeFilter} onValueChange={(v: any) => setQuestionTypeFilter(v)}>
-                      <SelectTrigger className="h-9 text-xs border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                      <SelectTrigger className="h-9 text-xs border-border bg-card text-foreground">
                         <SelectValue placeholder="All Formats" />
                       </SelectTrigger>
                       <SelectContent>
@@ -953,27 +969,26 @@ export default function StudentPastQuestionsPage() {
                 </div>
 
                 {/* Tabs / Switcher */}
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-                  <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+                <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-1 bg-muted p-1 rounded-lg">
                     <button
                       onClick={() => setViewMode("exams")}
                       className={cn(
-                        "flex items-center gap-1.5 px-3 py-1 rounded-md font-semibold transition cursor-pointer",
+                        "flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition cursor-pointer",
                         viewMode === "exams"
-                          ? "bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-300 shadow-sm"
-                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                          ? "bg-card text-primary shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
                       )}
                     >
                       <FileText className="h-3.5 w-3.5" /> Past Exam Papers ({filteredExams.length})
                     </button>
-
                     <button
                       onClick={() => setViewMode("questions")}
                       className={cn(
-                        "flex items-center gap-1.5 px-3 py-1 rounded-md font-semibold transition cursor-pointer",
+                        "flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition cursor-pointer",
                         viewMode === "questions"
-                          ? "bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-300 shadow-sm"
-                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                          ? "bg-card text-primary shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
                       )}
                     >
                       <Layers className="h-3.5 w-3.5" /> All Revision Questions ({filteredQuestions.length})
@@ -987,7 +1002,7 @@ export default function StudentPastQuestionsPage() {
                         setRevealedSolutions({});
                         setStudentDrafts({});
                       }}
-                      className="flex items-center gap-1 font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                      className="flex items-center gap-1 font-semibold text-muted-foreground hover:text-destructive cursor-pointer"
                     >
                       <Eraser className="h-3.5 w-3.5" /> Clear my practice answers
                     </button>
@@ -1000,12 +1015,12 @@ export default function StudentPastQuestionsPage() {
             {viewMode === "exams" && (
               <div className="space-y-4">
                 {filteredExams.length === 0 ? (
-                  <div className="text-center py-16 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-                    <FileText className="h-10 w-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-                    <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  <div className="text-center py-16 bg-card border border-border rounded-2xl p-6">
+                    <FileText className="h-10 w-10 text-muted-foreground/60 mx-auto mb-3" />
+                    <h3 className="text-sm font-bold text-foreground">
                       No concluded exam papers match your filter
                     </h3>
-                    <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                    <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
                       Try selecting &quot;All Terms&quot;, &quot;All Sessions&quot;, or &quot;All Arms&quot; above, or switch to &quot;All Revision Questions&quot; to practice questions directly.
                     </p>
                   </div>
@@ -1014,53 +1029,53 @@ export default function StudentPastQuestionsPage() {
                     {filteredExams.map((exam) => (
                       <div
                         key={exam.id}
-                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4 hover:border-emerald-400 dark:hover:border-emerald-600 transition"
+                        className="bg-card border border-border rounded-2xl p-5 shadow-sm space-y-4 hover:border-primary/40 transition duration-200"
                       >
                         <div className="space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full">
+                            <span className="text-[10px] font-bold bg-primary/10 text-primary px-2 py-0.5 rounded-full border border-primary/20">
                               {exam.subject}
                             </span>
-                            <span className="text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full">
+                            <span className="text-[10px] font-semibold bg-muted text-muted-foreground px-2 py-0.5 rounded-full border border-border">
                               {normTermLabel(exam.term)}
                             </span>
-                            <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded-full">
+                            <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full border border-border">
                               {exam.session}
                             </span>
                             {exam.department && (
-                              <span className="text-[10px] bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-full font-semibold">
+                              <span className="text-[10px] bg-accent/15 text-accent-dark dark:text-accent-light px-2 py-0.5 rounded-full font-semibold border border-accent/20">
                                 {exam.department}
                               </span>
                             )}
                           </div>
-                          <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 pt-1">
+                          <h3 className="text-base font-bold text-foreground pt-1">
                             {exam.title}
                           </h3>
                         </div>
 
-                        <div className="grid grid-cols-4 gap-2 py-2 border-y border-slate-100 dark:border-slate-800 text-center">
+                        <div className="grid grid-cols-4 gap-2 py-2 border-y border-border text-center">
                           <div>
-                            <p className="text-[10px] text-slate-400 font-semibold uppercase">Total Qs</p>
-                            <p className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-center gap-1 mt-0.5">
-                              <Layers className="h-3 w-3 text-emerald-600" /> {exam.questions_count}
+                            <p className="text-[10px] text-muted-foreground font-semibold uppercase">Total Qs</p>
+                            <p className="text-xs font-bold text-foreground flex items-center justify-center gap-1 mt-0.5">
+                              <Layers className="h-3 w-3 text-primary" /> {exam.questions_count}
                             </p>
                           </div>
                           <div>
-                            <p className="text-[10px] text-slate-400 font-semibold uppercase">Objective</p>
+                            <p className="text-[10px] text-muted-foreground font-semibold uppercase">Objective</p>
                             <p className="text-xs font-bold text-blue-600 dark:text-blue-400 mt-0.5">
                               {exam.obj_count}
                             </p>
                           </div>
                           <div>
-                            <p className="text-[10px] text-slate-400 font-semibold uppercase">Theory</p>
+                            <p className="text-[10px] text-muted-foreground font-semibold uppercase">Theory</p>
                             <p className="text-xs font-bold text-purple-600 dark:text-purple-400 mt-0.5">
                               {exam.theory_count}
                             </p>
                           </div>
                           <div>
-                            <p className="text-[10px] text-slate-400 font-semibold uppercase">Duration</p>
-                            <p className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-center gap-1 mt-0.5">
-                              <Clock className="h-3 w-3 text-amber-600" /> {exam.duration || 60}m
+                            <p className="text-[10px] text-muted-foreground font-semibold uppercase">Duration</p>
+                            <p className="text-xs font-bold text-foreground flex items-center justify-center gap-1 mt-0.5">
+                              <Clock className="h-3 w-3 text-amber-500" /> {exam.duration || 60}m
                             </p>
                           </div>
                         </div>
@@ -1069,7 +1084,7 @@ export default function StudentPastQuestionsPage() {
                           <Button
                             size="sm"
                             onClick={() => handlePracticeExam(exam)}
-                            className="h-8 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 cursor-pointer"
+                            className="h-8 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 cursor-pointer shadow-sm rounded-lg"
                           >
                             <BookOpen className="h-3.5 w-3.5" /> Practice This Paper
                           </Button>
@@ -1085,12 +1100,12 @@ export default function StudentPastQuestionsPage() {
             {viewMode === "questions" && (
               <div className="space-y-4">
                 {filteredQuestions.length === 0 ? (
-                  <div className="text-center py-16 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-                    <BookOpen className="h-10 w-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-                    <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  <div className="text-center py-16 bg-card border border-border rounded-2xl p-6">
+                    <BookOpen className="h-10 w-10 text-muted-foreground/60 mx-auto mb-3" />
+                    <h3 className="text-sm font-bold text-foreground">
                       No revision questions match your filter
                     </h3>
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       Try selecting &quot;All Subjects&quot;, &quot;All Terms&quot;, or changing the Format filter to &quot;All Formats&quot;.
                     </p>
                   </div>
@@ -1104,23 +1119,23 @@ export default function StudentPastQuestionsPage() {
                     return (
                       <div
                         key={q.id}
-                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 transition-all"
+                        className="bg-card border border-border rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 transition-all"
                       >
                         {/* Meta Header */}
-                        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 dark:border-slate-800 pb-3">
-                          <div className="flex items-center gap-2">
-                            <span className="h-6 w-6 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center justify-center">
+                        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-border pb-3">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="h-6 w-6 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center border border-primary/20">
                               {idx + 1}
                             </span>
-                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{q.subject}</span>
-                            <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full font-semibold">
+                            <span className="text-xs font-bold text-foreground">{q.subject}</span>
+                            <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-semibold border border-border">
                               {normTermLabel(q.term)}
                             </span>
-                            <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded-full">
+                            <span className="text-[10px] bg-muted text-muted-foreground px-2 py-0.5 rounded-full border border-border">
                               {q.session_year}
                             </span>
                             {q.department && (
-                              <span className="text-[10px] bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-full font-semibold">
+                              <span className="text-[10px] bg-accent/15 text-accent-dark dark:text-accent-light px-2 py-0.5 rounded-full font-semibold border border-accent/20">
                                 {q.department}
                               </span>
                             )}
@@ -1128,16 +1143,16 @@ export default function StudentPastQuestionsPage() {
 
                           <div className="flex items-center gap-2">
                             {q.marks && (
-                              <span className="text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-md border border-amber-200 dark:border-amber-800">
+                              <span className="text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-md border border-amber-500/20">
                                 [{q.marks} Marks]
                               </span>
                             )}
                             <span
                               className={cn(
-                                "text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase",
+                                "text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase border",
                                 q.question_type === "objective"
-                                  ? "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
-                                  : "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800"
+                                  ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20"
+                                  : "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20"
                               )}
                             >
                               {q.question_type === "theory" ? "Theory & Practical" : "Objective"}
@@ -1147,23 +1162,23 @@ export default function StudentPastQuestionsPage() {
 
                         {/* Active Recall Note Reference */}
                         {q.topic && (
-                          <div className="bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/40 rounded-xl p-2.5 flex items-start gap-2 text-xs text-emerald-900 dark:text-emerald-300">
-                            <Lightbulb className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
+                          <div className="bg-primary/5 dark:bg-primary/10 border border-primary/15 rounded-xl p-2.5 flex items-start gap-2 text-xs text-foreground">
+                            <Lightbulb className="w-4 h-4 text-primary mt-0.5 shrink-0" />
                             <div className="leading-relaxed">
-                              <strong>Revision Topic:</strong> {q.topic} — <em>Check your class notebook and textbook chapter before revealing the solution.</em>
+                              <strong className="text-primary font-bold">Revision Topic:</strong> {q.topic} — <span className="text-muted-foreground italic">Check your class notebook and textbook chapter before revealing the solution.</span>
                             </div>
                           </div>
                         )}
 
-                        {/* Question Instructions if any */}
+                        {/* Question Instructions */}
                         {q.instructions && (
-                          <div className="text-xs italic text-slate-500 bg-slate-50 dark:bg-slate-800/40 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
+                          <div className="text-xs italic text-muted-foreground bg-muted/40 p-2 rounded-lg border border-border">
                             <strong>Instructions:</strong> {q.instructions}
                           </div>
                         )}
 
                         {/* Question Content */}
-                        <div className="text-sm text-slate-900 dark:text-slate-100 leading-relaxed font-medium">
+                        <div className="text-sm text-foreground leading-relaxed font-medium">
                           <QuestionContent
                             text={q.question_text}
                             imageUrl={q.image_url}
@@ -1190,11 +1205,11 @@ export default function StudentPastQuestionsPage() {
                                     "p-3 rounded-xl border text-xs sm:text-sm text-left flex items-start gap-2.5 transition cursor-pointer",
                                     isRevealed
                                       ? isCorrect
-                                        ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-semibold"
+                                        ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500 text-emerald-950 dark:text-emerald-100 font-semibold"
                                         : isUserChoice
-                                        ? "bg-rose-50 dark:bg-rose-950/40 border-rose-400 text-rose-900 dark:text-rose-200"
-                                        : "bg-slate-50/50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 opacity-60"
-                                      : "bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-emerald-400"
+                                        ? "bg-rose-500/15 dark:bg-rose-500/20 border-rose-500 text-rose-950 dark:text-rose-100"
+                                        : "bg-muted/20 border-border opacity-60 text-muted-foreground"
+                                      : "bg-card dark:bg-muted/20 border-border hover:border-primary/50 text-foreground"
                                   )}
                                 >
                                   <span
@@ -1204,7 +1219,7 @@ export default function StudentPastQuestionsPage() {
                                         ? "bg-emerald-600 text-white"
                                         : isRevealed && isUserChoice
                                         ? "bg-rose-600 text-white"
-                                        : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
+                                        : "bg-muted text-foreground"
                                     )}
                                   >
                                     {letter}
@@ -1216,13 +1231,13 @@ export default function StudentPastQuestionsPage() {
                           </div>
                         )}
 
-                        {/* Theory Sub-questions (e.g. 1a, 1b, 1c) */}
+                        {/* Theory Sub-questions */}
                         {q.question_type === "theory" && Array.isArray(q.sub_questions) && q.sub_questions.length > 0 && (
-                          <div className="pl-3 sm:pl-4 border-l-2 border-purple-400 dark:border-purple-700 space-y-3 mt-3 bg-purple-50/30 dark:bg-purple-950/10 p-3 rounded-r-xl">
+                          <div className="pl-3 sm:pl-4 border-l-2 border-purple-400 dark:border-purple-600 space-y-3 mt-3 bg-purple-500/5 p-3 rounded-r-xl">
                             {q.sub_questions.map((sub: any, sIdx: number) => (
                               <div
                                 key={sIdx}
-                                className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 flex items-start gap-2.5"
+                                className="text-xs sm:text-sm text-foreground flex items-start gap-2.5"
                               >
                                 <span className="font-black text-purple-700 dark:text-purple-400 shrink-0">
                                   ({sub.label || String.fromCharCode(97 + sIdx)})
@@ -1236,7 +1251,7 @@ export default function StudentPastQuestionsPage() {
                                   )}
                                 </div>
                                 {sub.marks && (
-                                  <span className="text-[10px] font-bold bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 px-2 py-0.5 rounded-full shrink-0">
+                                  <span className="text-[10px] font-bold bg-purple-500/10 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-full shrink-0 border border-purple-500/20">
                                     {sub.marks} marks
                                   </span>
                                 )}
@@ -1247,7 +1262,7 @@ export default function StudentPastQuestionsPage() {
 
                         {/* Theory Practice Scratchpad */}
                         {q.question_type === "theory" && (
-                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <div className="pt-2 border-t border-border">
                             <div className="flex items-center justify-between mb-2">
                               <button
                                 onClick={() => toggleDraftBox(q.id)}
@@ -1259,13 +1274,12 @@ export default function StudentPastQuestionsPage() {
                               {isDraftOpen && draftText && (
                                 <button
                                   onClick={() => setStudentDraft(q.id, "")}
-                                  className="text-[11px] text-slate-400 hover:text-red-500"
+                                  className="text-[11px] text-muted-foreground hover:text-destructive"
                                 >
                                   Clear
                                 </button>
                               )}
                             </div>
-
                             {isDraftOpen && (
                               <div className="animate-fadeIn">
                                 <textarea
@@ -1273,18 +1287,18 @@ export default function StudentPastQuestionsPage() {
                                   value={draftText}
                                   onChange={(e) => setStudentDraft(q.id, e.target.value)}
                                   placeholder="Jot down formulas, keywords, steps, or definitions from your notes before checking the guide..."
-                                  className="w-full text-xs p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500 text-slate-800 dark:text-slate-100"
+                                  className="w-full text-xs p-3 rounded-xl border border-border bg-muted/40 focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary text-foreground"
                                 />
                               </div>
                             )}
                           </div>
                         )}
 
-                        {/* Solution Reveal & Marking Scheme */}
+                        {/* Solution Reveal & Marking Scheme Trigger */}
                         <div className="pt-2 flex items-center justify-between">
                           <button
                             onClick={() => toggleSolution(q.id)}
-                            className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 hover:underline cursor-pointer"
+                            className="text-xs font-semibold text-primary flex items-center gap-1 hover:underline cursor-pointer"
                           >
                             <HelpCircle className="h-3.5 w-3.5" />
                             {isRevealed
@@ -1293,10 +1307,9 @@ export default function StudentPastQuestionsPage() {
                               ? "💡 Check Model Solution & Marking Scheme"
                               : "Check Model Answer"}
                           </button>
-
                           {isRevealed && q.question_type === "objective" && (
-                            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
-                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                               Correct Answer: {q.correct_answer || "See explanation"}
                             </span>
                           )}
@@ -1304,16 +1317,16 @@ export default function StudentPastQuestionsPage() {
 
                         {/* Model Marking Guide Card */}
                         {isRevealed && (
-                          <div className="p-4 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/50 text-xs sm:text-sm text-emerald-950 dark:text-emerald-200 space-y-1.5 animate-fadeIn">
-                            <p className="font-bold text-emerald-900 dark:text-emerald-300 flex items-center gap-1.5">
-                              <Award className="h-4 w-4 text-emerald-600" />
+                          <div className="p-4 rounded-xl bg-emerald-500/10 dark:bg-emerald-950/30 border border-emerald-500/25 text-xs sm:text-sm text-foreground space-y-1.5 animate-fadeIn">
+                            <p className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                              <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                               Vincollins Marking Guide & Solution:
                             </p>
                             <div className="leading-relaxed">
                               {q.explanation || q.correct_answer ? (
                                 <QuestionContent text={q.explanation || q.correct_answer} />
                               ) : (
-                                <p className="italic text-slate-500 dark:text-slate-400">
+                                <p className="italic text-muted-foreground">
                                   Refer to your subject syllabus and class lecture notes for the step-by-step mathematical working and detailed marking scheme.
                                 </p>
                               )}
