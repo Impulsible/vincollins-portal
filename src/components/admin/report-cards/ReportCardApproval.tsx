@@ -145,14 +145,15 @@ const getSubjectGrade = (score: number): string => {
 }
 
 const getSubjectGradeStyle = (grade: string): string => {
-  const base = 'text-white font-bold px-1.5 py-0.5 rounded text-[9px] inline-block tracking-wider print:px-1.5 print:py-0.5'
+  const base = 'text-white font-extrabold px-1.5 py-0.5 rounded text-[10px] print:text-[8.5px] print:px-1.5 print:py-0.2 inline-block tracking-wider text-center min-w-[26px] print:min-w-[22px] shadow-xs'
   switch (grade) {
-    case 'A1': return `bg-emerald-600 ${base}`
-    case 'B2': case 'B3': return `bg-blue-600 ${base}`
-    case 'C4': case 'C5': case 'C6': return `bg-cyan-600 ${base}`
-    case 'D7': case 'E8': return `bg-amber-600 ${base}`
-    case 'F9': return `bg-rose-600 ${base}`
-    default: return `bg-slate-500 ${base}`
+    case 'A1': return `bg-emerald-600 grade-badge-a1 ${base}`
+    case 'B2': return `bg-blue-600 grade-badge-b2 ${base}`
+    case 'B3': return `bg-blue-600 grade-badge-b3 ${base}`
+    case 'C4': case 'C5': case 'C6': return `bg-cyan-600 grade-badge-c4 ${base}`
+    case 'D7': case 'E8': return `bg-amber-600 grade-badge-d7 ${base}`
+    case 'F9': return `bg-rose-600 grade-badge-f9 ${base}`
+    default: return `bg-slate-600 ${base}`
   }
 }
 
@@ -169,11 +170,11 @@ const getOverallGrade = (score: number): string => {
 
 const getOverallGradeColor = (grade: string): string => {
   switch (grade) {
-    case 'A': return 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-    case 'B': return 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
-    case 'C': return 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800'
-    case 'P': return 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
-    case 'F': return 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
+    case 'A': return 'bg-emerald-100 text-emerald-800 border-emerald-300 overall-badge-a dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+    case 'B': return 'bg-blue-100 text-blue-800 border-blue-300 overall-badge-b dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
+    case 'C': return 'bg-cyan-100 text-cyan-800 border-cyan-300 overall-badge-c dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800'
+    case 'P': return 'bg-amber-100 text-amber-800 border-amber-300 overall-badge-p dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
+    case 'F': return 'bg-rose-100 text-rose-800 border-rose-300 overall-badge-f dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
     default: return 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
   }
 }
@@ -283,8 +284,25 @@ function ReportCardPreview({
   })
   
   const displaySubjects = sortSubjectsByOrder(Array.from(normalizedMap.values()))
-  
-  // Exact Total & Exact Division (No rounding errors)
+  const subjectCount = displaySubjects.length
+
+  // ── Layout thresholds ────────────────────────────────────────────────────────
+  // >= 11 subjects: 100% UNTOUCHED original compact layout
+  const isCompact = subjectCount >= 11
+
+  // Dynamic row padding and remark height
+  const tableTdPadding = isCompact 
+    ? 'py-1 print:py-[2.5px]' 
+    : 'py-2 sm:py-2.5 print:py-2'
+
+  const domainRowPadding = isCompact
+    ? 'py-0.5 print:py-[2px]'
+    : 'py-1 sm:py-1.5 print:py-1'
+
+  const remarkMinHeight = isCompact
+    ? 'min-h-[44px] print:min-h-[38px]'
+    : 'min-h-[64px] print:min-h-[54px]'
+
   const computedTotal = displaySubjects.reduce((acc, s) => acc + (Number(s.total) || 0), 0)
   const computedAverage = displaySubjects.length > 0 ? (computedTotal / displaySubjects.length) : (Number(card.average_score) || 0)
   
@@ -306,14 +324,20 @@ function ReportCardPreview({
   const canEdit = !isPublishedToStudent(card.status)
 
   return (
-    <div className="print-card-outer bg-[#fdfbf7] dark:bg-slate-900 border-[3px] sm:border-[4px] border-[#0f2444] dark:border-blue-950 p-1.5 sm:p-2.5 rounded-sm sm:rounded-md shadow-md text-slate-900 dark:text-slate-100 select-text">
-      <div className="print-card-inner border-[1.5px] border-[#b45309] p-2.5 sm:p-4 md:p-5 bg-white dark:bg-slate-900 relative">
+    <div className={cn(
+      "print-card-outer bg-[#fdfbf7] dark:bg-slate-900 border-[3.5px] border-[#0f2444] dark:border-blue-950 p-2 sm:p-3 rounded-md shadow-md text-slate-900 dark:text-slate-100 select-text print:p-1.5 print:border-[2.5px] print:shadow-none print:m-0 print:mx-auto",
+      !isCompact && "adaptive-fill"
+    )}>
+      <div className={cn(
+        "print-card-inner border-[1.5px] border-[#b45309] bg-white dark:bg-slate-900 relative flex flex-col justify-between",
+        isCompact ? "p-3 sm:p-4 print:p-3" : "p-3.5 sm:p-5 print:p-3.5"
+      )}>
         
         {/* Certificate Gold Corner Accents */}
-        <div className="absolute top-1 left-1 w-3 h-3 border-t-2 border-l-2 border-[#b45309] pointer-events-none" />
-        <div className="absolute top-1 right-1 w-3 h-3 border-t-2 border-r-2 border-[#b45309] pointer-events-none" />
-        <div className="absolute bottom-1 left-1 w-3 h-3 border-b-2 border-l-2 border-[#b45309] pointer-events-none" />
-        <div className="absolute bottom-1 right-1 w-3 h-3 border-b-2 border-r-2 border-[#b45309] pointer-events-none" />
+        <div className="absolute top-1 left-1 w-3.5 h-3.5 border-t-2 border-l-2 border-[#b45309] pointer-events-none" />
+        <div className="absolute top-1 right-1 w-3.5 h-3.5 border-t-2 border-r-2 border-[#b45309] pointer-events-none" />
+        <div className="absolute bottom-1 left-1 w-3.5 h-3.5 border-b-2 border-l-2 border-[#b45309] pointer-events-none" />
+        <div className="absolute bottom-1 right-1 w-3.5 h-3.5 border-b-2 border-r-2 border-[#b45309] pointer-events-none" />
 
         {isPublishedToStudent(card.status) && (
           <div className="no-print mb-3 flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-1.5 text-xs text-emerald-800 font-medium">
@@ -322,123 +346,151 @@ function ReportCardPreview({
           </div>
         )}
 
-        {/* Header Section */}
-        <div className="border-b-2 border-[#0f2444] pb-3 mb-3">
-          <div className="flex flex-row items-center justify-between gap-2 sm:gap-4">
-            
-            {/* School Logo */}
-            <div className="w-14 h-14 sm:w-20 sm:h-20 shrink-0 flex items-center justify-center border-2 border-[#0f2444] rounded bg-blue-50/70 p-1">
-              {schoolSettings.logo ? (
-                <img src={schoolSettings.logo} alt="School Logo" className="w-full h-full object-contain" />
-              ) : (
-                <School className="h-7 w-7 sm:h-10 sm:w-10 text-[#0f2444]" />
-              )}
-            </div>
-
-            {/* School Info */}
-            <div className="flex-1 text-center min-w-0 px-1">
-              <h1 className="text-sm sm:text-lg md:text-xl font-extrabold uppercase text-[#0f2444] dark:text-blue-300 tracking-wide leading-tight break-words">
-                {schoolSettings.name || 'VINCOLLINS COLLEGE'}
-              </h1>
-              <p className="text-[9px] sm:text-xs text-slate-700 dark:text-slate-300 mt-0.5 leading-snug break-words font-medium">
-                {schoolSettings.address || '7/9 Lawani Street, off Ishaga Rd, Surulere, Lagos'}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 mt-0.5 text-[8.5px] sm:text-[10.5px] text-slate-600 dark:text-slate-400 font-medium">
-                <span className="flex items-center gap-1">
-                  <Mail className="h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0 text-slate-500" />
-                  <span className="break-all">{schoolSettings.email || 'vincollinscollege@gmail.com'}</span>
-                </span>
-                <span className="text-slate-400 hidden sm:inline">•</span>
-                <span className="flex items-center gap-1">
-                  <Phone className="h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0 text-slate-500" />
-                  {schoolSettings.phone || '+234 912 1155 554'}
-                </span>
+        {/* TOP SECTION: School Header & Meta */}
+        <div>
+          {/* Header Section */}
+          <div className={cn(
+            "border-b-2 border-[#0f2444]",
+            isCompact ? "pb-2 mb-2 print:pb-1.5 print:mb-1.5" : "pb-2.5 mb-2.5 sm:pb-3 sm:mb-3 print:pb-2 print:mb-2"
+          )}>
+            <div className="flex flex-row items-center justify-between gap-2.5 sm:gap-4 print:gap-3">
+              
+              {/* School Logo */}
+              <div className="w-16 h-16 sm:w-20 sm:h-20 print:w-16 print:h-16 shrink-0 flex items-center justify-center border-2 border-[#0f2444] rounded bg-blue-50/70 p-1">
+                {schoolSettings.logo ? (
+                  <img src={schoolSettings.logo} alt="School Logo" className="w-full h-full object-contain" />
+                ) : (
+                  <School className="h-8 w-8 sm:h-10 sm:w-10 print:h-8 print:w-8 text-[#0f2444]" />
+                )}
               </div>
-              <p className="text-[9.5px] sm:text-xs italic text-[#b45309] dark:text-amber-400 mt-0.5 font-bold">
-                &ldquo;{schoolSettings.motto || 'Geared Towards Excellence'}&rdquo;
-              </p>
-              <div className="mt-1.5 pt-1.5 border-t border-blue-200 dark:border-blue-900/60">
-                <h2 className="font-extrabold text-[11px] sm:text-sm md:text-base text-[#0f2444] dark:text-blue-300 leading-tight tracking-wide uppercase">
-                  Academic Performance Report
-                </h2>
-                <p className="text-[9.5px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5">
-                  Academic Session: {card.academic_year}
+
+              {/* School Info */}
+              <div className="flex-1 text-center min-w-0 px-1">
+                <h1 className="text-base sm:text-xl print:text-lg font-extrabold uppercase text-[#0f2444] dark:text-blue-300 tracking-wide leading-tight break-words">
+                  {schoolSettings.name || 'VINCOLLINS COLLEGE'}
+                </h1>
+                <p className="text-[10px] sm:text-xs print:text-[10px] text-slate-700 dark:text-slate-300 mt-0.5 leading-snug break-words font-medium">
+                  {schoolSettings.address || '7/9 Lawani Street, off Ishaga Rd, Surulere, Lagos'}
                 </p>
-              </div>
-            </div>
-
-            {/* Passport Photo with Verification Watermark */}
-            <div className="w-16 h-20 sm:w-20 sm:h-24 border-2 border-[#0f2444] rounded overflow-hidden shrink-0 bg-slate-50 relative shadow-sm">
-              {card.student_photo_url ? (
-                <img src={card.student_photo_url} alt="Student passport" className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-slate-400">
-                  <User className="h-8 w-8 sm:h-10 sm:w-10" />
+                <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 mt-0.5 text-[9px] sm:text-[11px] print:text-[9.5px] text-slate-600 dark:text-slate-400 font-medium">
+                  <span className="flex items-center gap-1">
+                    <Mail className="h-3 w-3 print:h-2.5 print:w-2.5 shrink-0 text-slate-500" />
+                    <span className="break-all">{schoolSettings.email || 'vincollinscollege@gmail.com'}</span>
+                  </span>
+                  <span className="text-slate-400 hidden sm:inline">•</span>
+                  <span className="flex items-center gap-1">
+                    <Phone className="h-3 w-3 print:h-2.5 print:w-2.5 shrink-0 text-slate-500" />
+                    {schoolSettings.phone || '+234 912 1155 554'}
+                  </span>
                 </div>
-              )}
-              <div className="absolute bottom-1 left-1/2 -translate-x-1/2 rotate-[-18deg] bg-emerald-600/90 text-white text-[7.5px] sm:text-[8.5px] font-black px-1.5 py-0.5 rounded shadow tracking-wider uppercase flex items-center gap-0.5 whitespace-nowrap pointer-events-none">
-                <ShieldCheck className="h-2.5 w-2.5 shrink-0" /> VERIFIED
+                <p className="text-[10px] sm:text-xs print:text-[9.5px] italic text-[#b45309] dark:text-amber-400 mt-0.5 font-bold">
+                  &ldquo;{schoolSettings.motto || 'Geared Towards Excellence'}&rdquo;
+                </p>
+                <div className="mt-1 pt-1 sm:mt-1.5 sm:pt-1.5 print:mt-1.5 print:pt-1 border-t border-blue-200 dark:border-blue-900/60">
+                  <h2 className="font-extrabold text-xs sm:text-base print:text-sm text-[#0f2444] dark:text-blue-300 leading-tight tracking-wide uppercase">
+                    Academic Performance Report
+                  </h2>
+                  <p className="text-[10px] sm:text-xs print:text-[9.5px] font-bold text-slate-700 dark:text-slate-300 mt-0.5">
+                    Academic Session: {card.academic_year} • {termDisplay}
+                  </p>
+                </div>
               </div>
+
+              {/* Passport Photo with Verification Watermark */}
+              <div className="w-16 h-20 sm:w-20 sm:h-24 print:w-16 print:h-20 border-2 border-[#0f2444] rounded overflow-hidden shrink-0 bg-slate-50 relative shadow-sm flex items-center justify-center">
+                {card.student_photo_url ? (
+                  <img src={card.student_photo_url} alt="Student passport" className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-slate-400">
+                    <User className="h-8 w-8 sm:h-10 sm:w-10 print:h-8 print:w-8" />
+                    <span className="text-[6.5px] sm:text-[7.5px] uppercase tracking-wider font-bold mt-0.5">Photo</span>
+                  </div>
+                )}
+                <div className="absolute bottom-1 left-1/2 -translate-x-1/2 rotate-[-18deg] bg-emerald-600/90 text-white text-[7.5px] sm:text-[8.5px] print:text-[7.5px] font-black px-1.5 py-0.5 rounded shadow tracking-wider uppercase flex items-center gap-0.5 whitespace-nowrap pointer-events-none grade-badge-a1">
+                  <ShieldCheck className="h-2.5 w-2.5 shrink-0" /> VERIFIED
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Student Meta Details with Dotted Underlines */}
+          <div className={cn(
+            "grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 sm:gap-y-2 text-[11px] sm:text-xs border-b border-slate-200 dark:border-slate-800 print:grid-cols-2",
+            isCompact ? "mb-2 pb-2 print:mb-1.5 print:pb-1.5 print:text-[10px]" : "mb-3 pb-2.5 print:mb-2.5 print:pb-2 print:text-[10.5px]"
+          )}>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Student Name:</span>
+              <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5 truncate uppercase">
+                {card.student_display_name || card.student_name || 'Unknown'}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Admission No:</span>
+              <span className="flex-1 font-semibold font-mono text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5 truncate">
+                {card.student_admission_number || '—'}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Class:</span>
+              <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5">
+                {card.class || '—'}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Resumes:</span>
+              <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5 flex items-center gap-1.5">
+                <Calendar className="h-3 w-3 text-blue-700 shrink-0" />
+                {fmtNextTerm}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Student Meta Details with Dotted Underlines */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-[10.5px] sm:text-xs mb-3.5 border-b border-slate-200 dark:border-slate-800 pb-3 print:grid-cols-2 print:text-[10px]">
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Student Name:</span>
-            <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5 truncate">
-              {card.student_display_name || card.student_name || 'Unknown'}
-            </span>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Admission No:</span>
-            <span className="flex-1 font-semibold font-mono text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5 truncate">
-              {card.student_admission_number || '—'}
-            </span>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Class:</span>
-            <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5">
-              {card.class || '—'}
-            </span>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Term:</span>
-            <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5">
-              {termDisplay}
-            </span>
-          </div>
-          <div className="flex items-baseline gap-1.5 sm:col-span-2">
-            <span className="font-bold text-slate-800 dark:text-slate-200 shrink-0">Next Term Resumption:</span>
-            <span className="flex-1 font-semibold text-slate-900 dark:text-white border-b border-dotted border-slate-400 pb-0.5 flex items-center gap-1.5">
-              <Calendar className="h-3 w-3 text-blue-700 shrink-0" />
-              {fmtNextTerm}
-            </span>
-          </div>
-        </div>
-
-        {/* Main Content Layout */}
-        <div className="flex flex-col md:grid md:grid-cols-[2.2fr_1.1fr] gap-3.5 print:grid print:grid-cols-[2.2fr_1.1fr] print:gap-3">
+        {/* MIDDLE SECTION: Adaptive Scores Table & Domains (Zero Void Engine) */}
+        <div className={cn(
+          "flex flex-col md:grid md:grid-cols-[2.2fr_1.1fr] print:grid print:grid-cols-[2.2fr_1.1fr]",
+          isCompact 
+            ? "gap-2.5 mb-2 print:gap-2.5 print:mb-1.5" 
+            : "gap-3 mb-3 print:gap-3 print:mb-2.5 items-stretch"
+        )}>
           
-          {/* Left Column: Scores & Comments */}
-          <div className="min-w-0 space-y-3">
-            
-            {/* Subject Scores Table */}
-            <div className="border border-blue-900 rounded-sm overflow-hidden shadow-xs">
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-[10px] sm:text-xs table-fixed min-w-[380px] print:min-w-0 print:text-[9px]">
-                  <thead className="bg-[#1e40af] text-white font-bold tracking-wide">
+          {/* Left Column: Scores Table */}
+          <div className={cn(
+            "min-w-0",
+            !isCompact && "flex flex-col h-full justify-between"
+          )}>
+            <div className={cn(
+              "border border-blue-900 rounded-sm overflow-hidden shadow-xs",
+              !isCompact && "flex flex-col flex-1 h-full"
+            )}>
+              <div className={cn(
+                "overflow-x-auto",
+                !isCompact && "flex flex-col flex-1 h-full"
+              )}>
+                <table 
+                  style={!isCompact ? { height: '100%' } : undefined}
+                  className={cn(
+                    "w-full border-collapse text-[10px] sm:text-xs table-fixed min-w-[380px] print:min-w-0 print:text-[9.5px]",
+                    !isCompact && "flex-1 h-full"
+                  )}
+                >
+                  <thead className="bg-[#1e40af] print-header-blue text-white font-bold tracking-wide shrink-0">
                     <tr>
-                      <th className="border border-blue-700 px-2 py-1.5 text-left w-[32%]">Subject</th>
-                      <th className="border border-blue-700 px-1 py-1.5 text-center w-[11%]">CA (40)</th>
-                      <th className="border border-blue-700 px-1 py-1.5 text-center w-[11%]">Exam (60)</th>
-                      <th className="border border-blue-700 px-1 py-1.5 text-center w-[13%]">Total (100)</th>
-                      <th className="border border-blue-700 px-1 py-1.5 text-center w-[11%]">Grade</th>
-                      <th className="border border-blue-700 px-2 py-1.5 text-left w-[22%]">Remark</th>
+                      <th className="border border-blue-700 px-2 py-1 sm:py-1.5 print:py-1.5 text-left w-[32%]">Subject</th>
+                      <th className="border border-blue-700 px-1 py-1 sm:py-1.5 print:py-1.5 text-center w-[11%]">CA (40)</th>
+                      <th className="border border-blue-700 px-1 py-1 sm:py-1.5 print:py-1.5 text-center w-[11%]">Exam (60)</th>
+                      <th className="border border-blue-700 px-1 py-1 sm:py-1.5 print:py-1.5 text-center w-[13%]">Total (100)</th>
+                      <th className="border border-blue-700 px-1 py-1 sm:py-1.5 print:py-1.5 text-center w-[11%]">Grade</th>
+                      <th className="border border-blue-700 px-2 py-1 sm:py-1.5 print:py-1.5 text-left w-[22%]">Remark</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  <tbody 
+                    style={!isCompact ? { height: '100%' } : undefined}
+                    className={cn(
+                      "divide-y divide-slate-200 dark:divide-slate-800",
+                      !isCompact && "h-full"
+                    )}
+                  >
                     {displaySubjects.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="text-center py-6 text-slate-500 font-medium">No recorded subject scores found.</td>
@@ -447,15 +499,21 @@ function ReportCardPreview({
                       displaySubjects.map((s, idx) => {
                         const grade = s.grade || getSubjectGrade(Number(s.total) || 0)
                         return (
-                          <tr key={`${s.name || s.subject}-${idx}`} className={idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/90 dark:bg-slate-800/50'}>
-                            <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 font-medium text-slate-800 dark:text-slate-200 break-words">{s.name || s.subject}</td>
-                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-1 text-slate-700 dark:text-slate-300">{s.ca ?? 0}</td>
-                            <td className="border border-slate-300 dark:border-slate-700 text-center font-mono py-1 text-slate-700 dark:text-slate-300">{s.exam ?? 0}</td>
-                            <td className="border border-slate-300 dark:border-slate-700 text-center font-bold font-mono py-1 text-slate-900 dark:text-white">{s.total ?? 0}</td>
-                            <td className="border border-slate-300 dark:border-slate-700 text-center py-1">
+                          <tr 
+                            key={`${s.name || s.subject}-${idx}`} 
+                            className={cn(
+                              idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/90 dark:bg-slate-800/50',
+                              !isCompact && "h-[1px]" // Forces browser table algorithm to distribute vertical height equally
+                            )}
+                          >
+                            <td className={cn("border border-slate-300 dark:border-slate-700 px-2 font-medium text-slate-800 dark:text-slate-200 break-words align-middle", tableTdPadding)}>{s.name || s.subject}</td>
+                            <td className={cn("border border-slate-300 dark:border-slate-700 text-center font-mono text-slate-700 dark:text-slate-300 align-middle", tableTdPadding)}>{s.ca ?? 0}</td>
+                            <td className={cn("border border-slate-300 dark:border-slate-700 text-center font-mono text-slate-700 dark:text-slate-300 align-middle", tableTdPadding)}>{s.exam ?? 0}</td>
+                            <td className={cn("border border-slate-300 dark:border-slate-700 text-center font-bold font-mono text-slate-900 dark:text-white align-middle", tableTdPadding)}>{s.total ?? 0}</td>
+                            <td className={cn("border border-slate-300 dark:border-slate-700 text-center align-middle", tableTdPadding)}>
                               <span className={getSubjectGradeStyle(grade)}>{grade}</span>
                             </td>
-                            <td className="border border-slate-300 dark:border-slate-700 px-2 py-1 text-[9px] sm:text-[10px] text-slate-700 dark:text-slate-300 break-words font-medium">
+                            <td className={cn("border border-slate-300 dark:border-slate-700 px-2 text-[9px] sm:text-[10px] print:text-[8.5px] text-slate-700 dark:text-slate-300 break-words font-medium align-middle", tableTdPadding)}>
                               {s.remark || getSubjectGradeRemark(grade)}
                             </td>
                           </tr>
@@ -463,156 +521,37 @@ function ReportCardPreview({
                       })
                     )}
                   </tbody>
-                  <tfoot className="bg-blue-50/80 dark:bg-slate-800 font-bold border-t-2 border-blue-900 text-slate-900 dark:text-white">
+                  <tfoot className="bg-blue-50/80 print-bg-blue-light dark:bg-slate-800 font-bold border-t-2 border-blue-900 text-slate-900 dark:text-white shrink-0">
                     <tr>
-                      <td colSpan={3} className="border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-right text-[10px] sm:text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                      <td colSpan={3} className="border border-slate-300 dark:border-slate-700 px-2 py-1 sm:py-1.5 print:py-1.5 text-right text-[10px] sm:text-xs print:text-[9px] uppercase tracking-wider text-slate-700 dark:text-slate-300">
                         Total / Average:
                       </td>
-                      <td className="border border-slate-300 dark:border-slate-700 text-center py-1.5 font-mono text-slate-950 dark:text-white font-extrabold">{computedTotal}</td>
-                      <td className="border border-slate-300 dark:border-slate-700 text-center py-1.5">
-                        <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', getOverallGradeColor(overallGrade))}>
+                      <td className="border border-slate-300 dark:border-slate-700 text-center py-1 sm:py-1.5 print:py-1.5 font-mono text-slate-950 dark:text-white font-extrabold">{computedTotal}</td>
+                      <td className="border border-slate-300 dark:border-slate-700 text-center py-1 sm:py-1.5 print:py-1.5">
+                        <span className={cn('px-2 py-0.5 rounded text-[10px] print:text-[8.5px] font-bold border', getOverallGradeColor(overallGrade))}>
                           {overallGrade}
                         </span>
                       </td>
-                      <td className="border border-slate-300 dark:border-slate-700 text-center py-1.5 font-mono text-slate-950 dark:text-white font-extrabold">{formattedAvg}%</td>
+                      <td className="border border-slate-300 dark:border-slate-700 text-center py-1 sm:py-1.5 print:py-1.5 font-mono text-slate-950 dark:text-white font-extrabold">{formattedAvg}%</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
             </div>
-
-            {/* Teacher Comment Section */}
-            <div className="border border-purple-300 dark:border-purple-900 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
-              <div className="bg-[#7e22ce] text-white px-2.5 py-1 text-[10px] sm:text-xs font-bold flex items-center justify-between gap-1">
-                <span className="flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                  CLASS TEACHER&apos;S REMARK
-                </span>
-                <span className="no-print">
-                  {canEdit && !editingTeacher && (
-                    <Button variant="ghost" size="sm"
-                      className="h-5 text-[9px] text-white hover:text-white hover:bg-purple-800 px-2 py-0"
-                      onClick={onEditTeacher}>
-                      <Edit2 className="h-2.5 w-2.5 mr-1" />Edit
-                    </Button>
-                  )}
-                  {canEdit && editingTeacher && (
-                    <Button variant="ghost" size="sm"
-                      className="h-5 text-[9px] text-white hover:text-white hover:bg-purple-800 px-2 py-0"
-                      onClick={onSaveTeacher} disabled={processingAction}>
-                      {processingAction ? <Loader2 className="h-2.5 w-2.5 mr-1 animate-spin" /> : <Save className="h-2.5 w-2.5 mr-1" />}
-                      Save
-                    </Button>
-                  )}
-                  {!canEdit && (
-                    <span className="text-[9px] text-purple-200 flex items-center gap-1">
-                      <Lock className="h-2.5 w-2.5" /> Published
-                    </span>
-                  )}
-                </span>
-              </div>
-              {canEdit && editingTeacher ? (
-                <div className="p-1.5 bg-purple-50/50 dark:bg-slate-800/50">
-                  <Textarea 
-                    value={teacherComment} 
-                    onChange={e => onTeacherChange(e.target.value)}
-                    className="w-full rounded border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-[11px] p-2 min-h-[60px] resize-none focus:outline-none focus:ring-1 focus:ring-purple-600 focus:border-purple-600"
-                    placeholder="Enter teacher's comments…" 
-                  />
-                </div>
-              ) : (
-                <div className="p-2.5 text-[10px] sm:text-xs italic leading-relaxed bg-purple-50/40 dark:bg-purple-950/20 text-slate-800 dark:text-slate-200 break-words font-medium">
-                  {teacherComment || 'No comment recorded.'}
-                </div>
-              )}
-              <div className="bg-slate-50 dark:bg-slate-800/80 border-t border-purple-100 dark:border-purple-900/40 px-2.5 py-1 text-[9px] sm:text-[10px] text-slate-600 dark:text-slate-400 font-medium flex items-center justify-between">
-                <span>Signed: <strong className="text-slate-800 dark:text-slate-200">{card.class_teacher || 'Class Teacher'}</strong></span>
-                <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400 font-semibold text-[8.5px]">
-                  <Check className="h-2.5 w-2.5" /> Endorsed
-                </span>
-              </div>
-            </div>
-
-            {/* Principal Comment Section & Official Seal */}
-            <div className="border border-blue-300 dark:border-blue-900 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
-              <div className="bg-[#1e40af] text-white px-2.5 py-1 text-[10px] sm:text-xs font-bold flex items-center justify-between gap-1">
-                <span className="flex items-center gap-1.5">
-                  <Award className="h-3.5 w-3.5 shrink-0" />
-                  PRINCIPAL&apos;S REMARK & ENDORSEMENT
-                </span>
-                <span className="no-print">
-                  {canEdit && !editingPrincipal && (
-                    <Button variant="ghost" size="sm"
-                      className="h-5 text-[9px] text-white hover:text-white hover:bg-blue-900 px-2 py-0"
-                      onClick={onEditPrincipal}>
-                      <Edit2 className="h-2.5 w-2.5 mr-1" />Edit
-                    </Button>
-                  )}
-                  {canEdit && editingPrincipal && (
-                    <Button variant="ghost" size="sm"
-                      className="h-5 text-[9px] text-white hover:text-white hover:bg-blue-900 px-2 py-0"
-                      onClick={onSavePrincipal} disabled={processingAction}>
-                      {processingAction ? <Loader2 className="h-2.5 w-2.5 mr-1 animate-spin" /> : <Save className="h-2.5 w-2.5 mr-1" />}
-                      Save
-                    </Button>
-                  )}
-                  {!canEdit && (
-                    <span className="text-[9px] text-blue-200 flex items-center gap-1">
-                      <Lock className="h-2.5 w-2.5" /> Published
-                    </span>
-                  )}
-                </span>
-              </div>
-              {canEdit && editingPrincipal ? (
-                <div className="p-1.5 bg-blue-50/50 dark:bg-slate-800/50">
-                  <Textarea 
-                    value={principalComment} 
-                    onChange={e => onPrincipalChange(e.target.value)}
-                    className="w-full rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-[11px] p-2 min-h-[60px] resize-none focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
-                    placeholder="Enter principal's remarks…" 
-                  />
-                </div>
-              ) : (
-                <div className="p-2.5 text-[10px] sm:text-xs italic leading-relaxed bg-blue-50/40 dark:bg-blue-950/20 text-slate-800 dark:text-slate-200 break-words font-medium">
-                  {principalComment || 'No comment recorded.'}
-                </div>
-              )}
-              <div className="bg-slate-50 dark:bg-slate-800/80 border-t border-blue-100 dark:border-blue-900/40 px-2.5 py-1 text-[9px] sm:text-[10px] flex items-center justify-between text-slate-600 dark:text-slate-400 font-medium">
-                <span>Status: <strong className="text-slate-800 dark:text-slate-200">Officially Certified</strong></span>
-                <div className="rotate-[-6deg] border border-dashed border-blue-900 dark:border-blue-400 bg-blue-50/80 dark:bg-blue-950/60 rounded px-1.5 py-0.5 text-[8px] font-black text-blue-950 dark:text-blue-300 uppercase tracking-wider">
-                  ★ OFFICIAL SEAL ★
-                </div>
-              </div>
-            </div>
-
-            {/* Grading Key */}
-            <div className="border border-slate-300 dark:border-slate-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
-              <div className="bg-slate-800 text-white text-[9px] sm:text-[10px] px-2 py-1 font-bold">Grading Key</div>
-              <div className="p-2 bg-white dark:bg-slate-900">
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 text-[8px] sm:text-[9px]">
-                  {(['A1|75-100','B2|70-74','B3|65-69','C4|60-64','C5|55-59','C6|50-54','D7|45-49','E8|40-44','F9|0-39']).map(item => {
-                    const [g, r] = item.split('|')
-                    return (
-                      <div key={g} className="flex items-center gap-1 font-medium">
-                        <span className={getSubjectGradeStyle(g)}>{g}</span>
-                        <span className="text-slate-700 dark:text-slate-300 font-mono">{r}</span>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* Right Column: Summaries & Domains */}
-          <div className="space-y-3">
+          <div className={cn("flex flex-col justify-between", isCompact ? "space-y-1.5 print:space-y-1.5" : "space-y-2 sm:space-y-2.5 print:space-y-2")}>
             
             {/* Performance Summary Card */}
             <div className="border border-blue-900 rounded-sm overflow-hidden bg-white dark:bg-slate-900 shadow-xs">
-              <div className="bg-[#1e40af] text-white text-[10px] sm:text-xs font-bold px-2.5 py-1 uppercase tracking-wider">
+              <div className="bg-[#1e40af] print-header-blue text-white text-[10px] sm:text-xs print:text-[10px] font-bold px-2.5 py-1 uppercase tracking-wider">
                 Performance Summary
               </div>
-              <div className="p-3 text-[11px] sm:text-xs space-y-1.5 text-slate-800 dark:text-slate-200">
+              <div className={cn(
+                "text-[11px] sm:text-xs print:text-[10px] text-slate-800 dark:text-slate-200",
+                isCompact ? "p-1.5 space-y-1 print:p-1.5 print:space-y-0.5" : "p-2 sm:p-2.5 print:p-2 space-y-1.5 print:space-y-1"
+              )}>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="font-medium text-slate-600 dark:text-slate-400">Total Score:</span>
                   <span className="font-mono font-bold text-slate-950 dark:text-white">{computedTotal}</span>
@@ -623,22 +562,22 @@ function ReportCardPreview({
                 </div>
                 <div className="flex justify-between items-center py-0.5 border-t border-slate-100 dark:border-slate-800">
                   <span className="font-medium text-slate-600 dark:text-slate-400">Overall Grade:</span>
-                  <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', getOverallGradeColor(overallGrade))}>
+                  <span className={cn('px-2 py-0.5 rounded text-[10px] print:text-[8.5px] font-bold border', getOverallGradeColor(overallGrade))}>
                     {overallGrade} ({ { A: 'Excellent', B: 'Very Good', C: 'Good', P: 'Pass', F: 'Fail' }[overallGrade] || '' })
                   </span>
                 </div>
                 {bestSubject && (
-                  <div className="flex justify-between items-start text-emerald-800 dark:text-emerald-300 pt-1.5 border-t border-slate-200 dark:border-slate-800">
-                    <span className="flex items-center gap-1 font-semibold text-[10px]"><TrendingUp className="h-3 w-3 shrink-0" /> Best:</span>
-                    <span className="font-bold text-right text-[10px] break-words ml-2 font-mono">
+                  <div className="flex justify-between items-start text-emerald-800 dark:text-emerald-300 pt-1 border-t border-slate-200 dark:border-slate-800">
+                    <span className="flex items-center gap-1 font-semibold text-[10px] print:text-[9px]"><TrendingUp className="h-3 w-3 shrink-0" /> Best:</span>
+                    <span className="font-bold text-right text-[10px] print:text-[9px] break-words ml-2 font-mono">
                       {bestSubject.name || bestSubject.subject} ({bestSubject.total})
                     </span>
                   </div>
                 )}
                 {showImprove && worstSubject && (
                   <div className="flex justify-between items-start text-rose-700 dark:text-rose-400 pt-1 border-t border-slate-100 dark:border-slate-800">
-                    <span className="flex items-center gap-1 font-semibold text-[10px]"><TrendingDown className="h-3 w-3 shrink-0" /> Needs Focus:</span>
-                    <span className="font-bold text-right text-[10px] break-words ml-2 font-mono">
+                    <span className="flex items-center gap-1 font-semibold text-[10px] print:text-[9px]"><TrendingDown className="h-3 w-3 shrink-0" /> Needs Focus:</span>
+                    <span className="font-bold text-right text-[10px] print:text-[9px] break-words ml-2 font-mono">
                       {worstSubject.name || worstSubject.subject} ({worstSubject.total})
                     </span>
                   </div>
@@ -647,18 +586,18 @@ function ReportCardPreview({
             </div>
 
             {/* Affective & Psychomotor Domains */}
-            <div className="grid grid-cols-2 md:grid-cols-1 gap-3 print:grid-cols-1">
+            <div className="grid grid-cols-2 md:grid-cols-1 gap-2 sm:gap-2.5 print:grid-cols-1 print:gap-2">
               <div className="border border-slate-300 dark:border-slate-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
-                <div className="bg-slate-800 text-white text-[9px] sm:text-[10px] font-bold px-2 py-1 uppercase tracking-wider">
+                <div className="bg-slate-800 print-header-slate text-white text-[9px] sm:text-[10px] print:text-[9px] font-bold px-2 py-0.5 sm:py-1 uppercase tracking-wider">
                   Affective Domain
                 </div>
-                <div className="p-1">
-                  <table className="w-full border-collapse border border-slate-200 dark:border-slate-800 text-[9px] sm:text-[10px]">
+                <div className="p-0.5 sm:p-1">
+                  <table className="w-full border-collapse border border-slate-200 dark:border-slate-800 text-[9px] sm:text-[10px] print:text-[9px]">
                     <tbody>
                       {[{name:'Honesty',rating:4},{name:'Neatness',rating:4},{name:'Obedience',rating:4},{name:'Orderliness',rating:3},{name:'Diligence',rating:4},{name:'Punctuality',rating:4},{name:'Leadership',rating:3},{name:'Politeness',rating:4}].map(item => (
                         <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0">
-                          <td className="px-1.5 py-0.5 font-medium text-slate-700 dark:text-slate-300">{item.name}</td>
-                          <td className="text-center w-6 font-bold text-blue-800 dark:text-blue-400 font-mono">{item.rating}</td>
+                          <td className={cn("px-1.5 font-medium text-slate-700 dark:text-slate-300", domainRowPadding)}>{item.name}</td>
+                          <td className={cn("text-center w-6 font-bold text-blue-800 dark:text-blue-400 font-mono", domainRowPadding)}>{item.rating}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -667,16 +606,16 @@ function ReportCardPreview({
               </div>
 
               <div className="border border-slate-300 dark:border-slate-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900">
-                <div className="bg-slate-800 text-white text-[9px] sm:text-[10px] font-bold px-2 py-1 uppercase tracking-wider">
+                <div className="bg-slate-800 print-header-slate text-white text-[9px] sm:text-[10px] print:text-[9px] font-bold px-2 py-0.5 sm:py-1 uppercase tracking-wider">
                   Psychomotor Domain
                 </div>
-                <div className="p-1">
-                  <table className="w-full border-collapse border border-slate-200 dark:border-slate-800 text-[9px] sm:text-[10px]">
+                <div className="p-0.5 sm:p-1">
+                  <table className="w-full border-collapse border border-slate-200 dark:border-slate-800 text-[9px] sm:text-[10px] print:text-[9px]">
                     <tbody>
                       {[{name:'Handwriting',rating:4},{name:'Verbal Fluency',rating:4},{name:'Sports',rating:3},{name:'Handling Tools',rating:3},{name:'Club Activities',rating:4}].map(item => (
                         <tr key={item.name} className="border-b border-slate-100 dark:border-slate-800 last:border-0">
-                          <td className="px-1.5 py-0.5 font-medium text-slate-700 dark:text-slate-300">{item.name}</td>
-                          <td className="text-center w-6 font-bold text-emerald-800 dark:text-emerald-400 font-mono">{item.rating}</td>
+                          <td className={cn("px-1.5 font-medium text-slate-700 dark:text-slate-300", domainRowPadding)}>{item.name}</td>
+                          <td className={cn("text-center w-6 font-bold text-emerald-800 dark:text-emerald-400 font-mono", domainRowPadding)}>{item.rating}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -685,7 +624,7 @@ function ReportCardPreview({
               </div>
             </div>
 
-            <div className="border border-slate-200 dark:border-slate-800 rounded-sm p-2 bg-slate-50 dark:bg-slate-800/50 text-[8px] sm:text-[9px] text-slate-600 dark:text-slate-400 font-medium">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-sm p-1 sm:p-1.5 print:p-1.5 bg-slate-50 print-bg-slate-light dark:bg-slate-800/50 text-[8px] sm:text-[9px] print:text-[8px] text-slate-600 dark:text-slate-400 font-medium">
               <div className="font-bold text-slate-800 dark:text-slate-200 mb-0.5">Rating Scale:</div>
               <div className="flex flex-wrap gap-x-2 gap-y-0.5">
                 <span>5-Ex</span>
@@ -698,10 +637,155 @@ function ReportCardPreview({
           </div>
         </div>
 
-        {/* Certificate Verification Footer */}
-        <div className="border-t border-slate-300 dark:border-slate-800 mt-3 pt-2 text-center text-[8px] sm:text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">
-          OFFICIAL VERIFIED RECORD • VC-{card.student_admission_number || 'STU'}-{card.academic_year.replace('/', '-')}-{card.term.toUpperCase()} • {schoolSettings.motto || 'Geared Towards Excellence'}
+        {/* BOTTOM SECTION: Remarks, Grading Key & Verification Footer */}
+        <div>
+          {/* Bottom Section: Side-by-Side Endorsement Remarks */}
+          <div className={cn(
+            "grid grid-cols-1 md:grid-cols-2 print:grid-cols-2",
+            isCompact 
+              ? "gap-2 mb-1.5 print:gap-2 print:mb-1.5" 
+              : "gap-2.5 mb-2 print:gap-2.5 print:mb-2"
+          )}>
+            
+            {/* Class Teacher Remark */}
+            <div className="border border-purple-300 dark:border-purple-900 rounded-sm overflow-hidden bg-white dark:bg-slate-900 flex flex-col justify-between">
+              <div>
+                <div className="bg-[#7e22ce] print-header-purple text-white px-2.5 py-0.5 sm:py-1 print:py-1 text-[10px] sm:text-xs print:text-[10px] font-bold flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    CLASS TEACHER&apos;S REMARK
+                  </span>
+                  <span className="no-print">
+                    {canEdit && !editingTeacher && (
+                      <Button variant="ghost" size="sm"
+                        className="h-5 text-[9px] text-white hover:text-white hover:bg-purple-800 px-2 py-0"
+                        onClick={onEditTeacher}>
+                        <Edit2 className="h-2.5 w-2.5 mr-1" />Edit
+                      </Button>
+                    )}
+                    {canEdit && editingTeacher && (
+                      <Button variant="ghost" size="sm"
+                        className="h-5 text-[9px] text-white hover:text-white hover:bg-purple-800 px-2 py-0"
+                        onClick={onSaveTeacher} disabled={processingAction}>
+                        {processingAction ? <Loader2 className="h-2.5 w-2.5 mr-1 animate-spin" /> : <Save className="h-2.5 w-2.5 mr-1" />}
+                        Save
+                      </Button>
+                    )}
+                    {!canEdit && (
+                      <span className="text-[9px] text-purple-200 flex items-center gap-1">
+                        <Lock className="h-2.5 w-2.5" /> Published
+                      </span>
+                    )}
+                  </span>
+                </div>
+                {canEdit && editingTeacher ? (
+                  <div className="p-1.5 bg-purple-50/50 dark:bg-slate-800/50">
+                    <Textarea 
+                      value={teacherComment} 
+                      onChange={e => onTeacherChange(e.target.value)}
+                      className="w-full rounded border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-[11px] p-2 min-h-[50px] resize-none focus:outline-none focus:ring-1 focus:ring-purple-600"
+                      placeholder="Enter teacher's comments…" 
+                    />
+                  </div>
+                ) : (
+                  <div className={cn(
+                    "p-2 sm:p-2.5 print:p-2 text-[10px] sm:text-xs print:text-[10px] italic leading-relaxed bg-purple-50/40 print-bg-purple-light dark:bg-purple-950/20 text-slate-800 dark:text-slate-200 break-words font-medium flex items-center",
+                    remarkMinHeight
+                  )}>
+                    "{teacherComment || 'No comment recorded.'}"
+                  </div>
+                )}
+              </div>
+              <div className="bg-slate-50 print-bg-slate-light dark:bg-slate-800/80 border-t border-purple-100 dark:border-purple-900/40 px-2.5 py-1 sm:py-1.5 print:py-1 text-[9px] sm:text-[10px] print:text-[9px] text-slate-600 dark:text-slate-400 font-medium flex items-center justify-between">
+                <span>Signed: <strong className="text-slate-800 dark:text-slate-200">{card.class_teacher || 'Class Teacher'}</strong></span>
+                <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400 font-semibold text-[8.5px]">
+                  <Check className="h-2.5 w-2.5" /> Endorsed
+                </span>
+              </div>
+            </div>
+
+            {/* Principal Remark & Seal */}
+            <div className="border border-blue-300 dark:border-blue-900 rounded-sm overflow-hidden bg-white dark:bg-slate-900 flex flex-col justify-between">
+              <div>
+                <div className="bg-[#1e40af] print-header-blue text-white px-2.5 py-0.5 sm:py-1 print:py-1 text-[10px] sm:text-xs print:text-[10px] font-bold flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5">
+                    <Award className="h-3.5 w-3.5 shrink-0" />
+                    PRINCIPAL&apos;S REMARK & ENDORSEMENT
+                  </span>
+                  <span className="no-print">
+                    {canEdit && !editingPrincipal && (
+                      <Button variant="ghost" size="sm"
+                        className="h-5 text-[9px] text-white hover:text-white hover:bg-blue-900 px-2 py-0"
+                        onClick={onEditPrincipal}>
+                        <Edit2 className="h-2.5 w-2.5 mr-1" />Edit
+                      </Button>
+                    )}
+                    {canEdit && editingPrincipal && (
+                      <Button variant="ghost" size="sm"
+                        className="h-5 text-[9px] text-white hover:text-white hover:bg-blue-900 px-2 py-0"
+                        onClick={onSavePrincipal} disabled={processingAction}>
+                        {processingAction ? <Loader2 className="h-2.5 w-2.5 mr-1 animate-spin" /> : <Save className="h-2.5 w-2.5 mr-1" />}
+                        Save
+                      </Button>
+                    )}
+                    {!canEdit && (
+                      <span className="text-[9px] text-blue-200 flex items-center gap-1">
+                        <Lock className="h-2.5 w-2.5" /> Published
+                      </span>
+                    )}
+                  </span>
+                </div>
+                {canEdit && editingPrincipal ? (
+                  <div className="p-1.5 bg-blue-50/50 dark:bg-slate-800/50">
+                    <Textarea 
+                      value={principalComment} 
+                      onChange={e => onPrincipalChange(e.target.value)}
+                      className="w-full rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-[11px] p-2 min-h-[50px] resize-none focus:outline-none focus:ring-1 focus:ring-blue-600"
+                      placeholder="Enter principal's remarks…" 
+                    />
+                  </div>
+                ) : (
+                  <div className={cn(
+                    "p-2 sm:p-2.5 print:p-2 text-[10px] sm:text-xs print:text-[10px] italic leading-relaxed bg-blue-50/40 print-bg-blue-light dark:bg-blue-950/20 text-slate-800 dark:text-slate-200 break-words font-medium flex items-center",
+                    remarkMinHeight
+                  )}>
+                    "{principalComment || 'No comment recorded.'}"
+                  </div>
+                )}
+              </div>
+              <div className="bg-slate-50 print-bg-slate-light dark:bg-slate-800/80 border-t border-blue-100 dark:border-blue-900/40 px-2.5 py-1 sm:py-1.5 print:py-1 text-[9px] sm:text-[10px] print:text-[9px] flex items-center justify-between text-slate-600 dark:text-slate-400 font-medium">
+                <span>Status: <strong className="text-slate-800 dark:text-slate-200">Officially Certified</strong></span>
+                <div className="rotate-[-6deg] border border-dashed border-blue-900 dark:border-blue-400 bg-blue-50/80 print-bg-blue-light dark:bg-blue-950/60 rounded px-1.5 py-0.5 text-[7.5px] sm:text-[8px] font-black text-blue-950 dark:text-blue-300 uppercase tracking-wider">
+                  ★ OFFICIAL SEAL ★
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Grading Key */}
+          <div className="border border-slate-300 dark:border-slate-800 rounded-sm overflow-hidden bg-white dark:bg-slate-900 mb-2 print:mb-2">
+            <div className="bg-slate-800 print-header-slate text-white text-[8.5px] sm:text-[10px] px-2 py-0.5 font-bold">Grading Key</div>
+            <div className="p-1 sm:p-1.5 print:p-1.5 bg-white dark:bg-slate-900">
+              <div className="grid grid-cols-5 sm:grid-cols-9 gap-1 text-[8px] sm:text-[9.5px] print:text-[8.5px]">
+                {(['A1|75-100','B2|70-74','B3|65-69','C4|60-64','C5|55-59','C6|50-54','D7|45-49','E8|40-44','F9|0-39']).map(item => {
+                  const [g, r] = item.split('|')
+                  return (
+                    <div key={g} className="flex items-center gap-1 font-medium">
+                      <span className={getSubjectGradeStyle(g)}>{g}</span>
+                      <span className="text-slate-700 dark:text-slate-300 font-mono">{r}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Certificate Verification Footer */}
+          <div className="border-t border-slate-300 dark:border-slate-800 pt-1 text-center text-[8px] sm:text-[9.5px] print:text-[8px] text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">
+            OFFICIAL VERIFIED RECORD • VC-{card.student_admission_number || 'STU'}-{card.academic_year.replace('/', '-')}-{card.term.toUpperCase()} • {schoolSettings.motto || 'Geared Towards Excellence'}
+          </div>
         </div>
+
       </div>
     </div>
   )
@@ -738,20 +822,19 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
     total: 0, generated: 0, pending: 0,
     approved: 0, published: 0, rejected: 0,
   })
-
   const reportRef = useRef<HTMLDivElement>(null)
 
-  // Certificate-Preserving Print Style
+  // Certificate-Preserving Print Style with Adaptive A4 Fit
   const handleDownloadPDF = useReactToPrint({
     contentRef: reportRef,
     documentTitle: `${selectedCard?.student_display_name || selectedCard?.student_name || 'Student'}_Report_Card`,
     pageStyle: `
       @page {
         size: A4 portrait;
-        margin: 4mm !important;
+        margin: 4.5mm 6mm !important;
       }
       @media print {
-        * {
+        *, *::before, *::after {
           -webkit-print-color-adjust: exact !important;
           print-color-adjust: exact !important;
           color-adjust: exact !important;
@@ -766,48 +849,136 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
         .no-print {
           display: none !important;
         }
+
+        /* Base Outer Card */
         .print-card-outer {
           page-break-inside: avoid !important;
           break-inside: avoid !important;
           width: 100% !important;
           max-width: 100% !important;
+          margin: 0 auto !important;
           background: #fdfbf7 !important;
-          border: 3.5px solid #0f2444 !important;
-          padding: 3mm !important;
+          border: 2.5px solid #0f2444 !important;
+          padding: 1.5mm !important;
           box-shadow: none !important;
-          border-radius: 4px !important;
+          border-radius: 2px !important;
+          box-sizing: border-box !important;
+          color: #0f172a !important;
         }
+
+        /* Adaptive fill for <= 10 subjects: spans entire A4 canvas symmetrically */
+        .print-card-outer.adaptive-fill {
+          min-height: calc(297mm - 11mm) !important;
+          display: flex !important;
+          flex-direction: column !important;
+          justify-content: space-between !important;
+        }
+
+        .print-card-outer.adaptive-fill .print-card-inner {
+          flex: 1 !important;
+          display: flex !important;
+          flex-direction: column !important;
+          justify-content: space-between !important;
+        }
+
         .print-card-inner {
           border: 1.5px solid #b45309 !important;
           background: #ffffff !important;
-          padding: 3.5mm !important;
+          padding: 3.5mm 4mm !important;
+          box-sizing: border-box !important;
+          color: #0f172a !important;
         }
+
         table {
           width: 100% !important;
           border-collapse: collapse !important;
         }
-        .bg-blue-800, .bg-blue-700, .bg-blue-600, .bg-royal-header {
+        th, thead tr th {
+          color: #ffffff !important;
+          background-color: #1e40af !important;
+          border-color: #1d4ed8 !important;
+        }
+
+        /* ── Section Headers ── */
+        .print-header-blue {
           background-color: #1e40af !important;
           color: #ffffff !important;
         }
-        .bg-purple-700, .bg-purple-600 {
+        .print-header-purple {
           background-color: #7e22ce !important;
           color: #ffffff !important;
         }
-        .bg-purple-50\\/40, .bg-purple-50, .bg-purple-50\\/50 {
-          background-color: #faf5ff !important;
-        }
-        .bg-blue-50\\/80, .bg-blue-50, .bg-blue-50\\/50, .bg-blue-50\\/40 {
-          background-color: #eff6ff !important;
-        }
-        .bg-emerald-600 { background-color: #059669 !important; color: #ffffff !important; }
-        .bg-blue-600 { background-color: #2563eb !important; color: #ffffff !important; }
-        .bg-cyan-600 { background-color: #0891b2 !important; color: #ffffff !important; }
-        .bg-amber-600 { background-color: #d97706 !important; color: #ffffff !important; }
-        .bg-rose-600, .bg-red-600 { background-color: #e11d48 !important; color: #ffffff !important; }
-        .text-white, th, thead tr th {
+        .print-header-slate {
+          background-color: #1e293b !important;
           color: #ffffff !important;
-          background-color: #1e40af !important;
+        }
+
+        /* ── Tinted Backgrounds ── */
+        .print-bg-purple-light {
+          background-color: #faf5ff !important;
+          color: #1e1b4b !important;
+        }
+        .print-bg-blue-light {
+          background-color: #eff6ff !important;
+          color: #172554 !important;
+        }
+        .print-bg-slate-light {
+          background-color: #f8fafc !important;
+          color: #0f172a !important;
+        }
+
+        /* ── Subject Grade Badges ── */
+        .grade-badge-a1 {
+          background-color: #059669 !important;
+          color: #ffffff !important;
+        }
+        .grade-badge-b2, .grade-badge-b3 {
+          background-color: #2563eb !important;
+          color: #ffffff !important;
+        }
+        .grade-badge-c4, .grade-badge-c5, .grade-badge-c6 {
+          background-color: #0891b2 !important;
+          color: #ffffff !important;
+        }
+        .grade-badge-d7, .grade-badge-e8 {
+          background-color: #d97706 !important;
+          color: #ffffff !important;
+        }
+        .grade-badge-f9 {
+          background-color: #e11d48 !important;
+          color: #ffffff !important;
+        }
+
+        /* ── Overall Grade Badges ── */
+        .overall-badge-a {
+          background-color: #d1fae5 !important;
+          color: #065f46 !important;
+          border-color: #6ee7b7 !important;
+        }
+        .overall-badge-b {
+          background-color: #dbeafe !important;
+          color: #1e40af !important;
+          border-color: #93c5fd !important;
+        }
+        .overall-badge-c {
+          background-color: #cffafe !important;
+          color: #155e75 !important;
+          border-color: #67e8f9 !important;
+        }
+        .overall-badge-p {
+          background-color: #fef3c7 !important;
+          color: #92400e !important;
+          border-color: #fcd34d !important;
+        }
+        .overall-badge-f {
+          background-color: #ffe4e6 !important;
+          color: #9f1239 !important;
+          border-color: #fda4af !important;
+        }
+
+        /* Prevent dark-mode text bleeding onto print page */
+        .print-card-outer * {
+          color-scheme: light !important;
         }
       }
     `,
@@ -824,14 +995,12 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
         .order('created_at', { ascending: false })
         .limit(1)
         .single()
-
       if (error) {
         setCurrentTerm('third')
         setCurrentSession('2025/2026')
         setIsLoadingTerm(false)
         return
       }
-
       if (settings) {
         const term = settings.current_term || 'third'
         const session = settings.current_session || '2025/2026'
@@ -901,13 +1070,10 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
       let query = supabase.from('report_cards').select('*')
         .eq('term', termValue).eq('academic_year', selectedYear)
         .order('submitted_at', { ascending: false })
-
       if (selectedClass !== 'all') query = query.eq('class', selectedClass)
       if (selectedStatus !== 'all') query = query.eq('status', selectedStatus)
-
       const { data, error } = await query
       if (error) throw error
-
       const studentIds = data?.map((rc: any) => rc.student_id).filter(Boolean) || []
       let studentData: Record<string, any> = {}
       
@@ -928,7 +1094,6 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
           return acc
         }, {})
       }
-
       const cards: ReportCard[] = (data || [])
         .filter((rc: any) => studentData[rc.student_id] !== undefined)
         .map((rc: any) => {
@@ -950,7 +1115,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
           const uniqueSubjects = Array.from(normalizedSubjectsMap.values())
           const totalFromSubjects = uniqueSubjects.reduce((acc, s) => acc + (Number(s.total) || 0), 0)
           const computedAvg = uniqueSubjects.length > 0 ? (totalFromSubjects / uniqueSubjects.length) : (Number(rc.average_score) || 0)
-
+          
           return {
             id: rc.id,
             student_id: rc.student_id,
@@ -977,7 +1142,6 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
             published_at: rc.published_at || null,
           }
         })
-
       const filtered = searchQuery
         ? cards.filter(c => {
             const q = searchQuery.toLowerCase()
@@ -989,7 +1153,6 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
             )
           })
         : cards
-
       setReportCards(filtered)
       setStats({
         total: cards.length,
@@ -1706,12 +1869,12 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
 
         {/* Certificate Review Dialog */}
         <Dialog open={showReviewDialog} onOpenChange={setShowReviewDialog}>
-          <DialogContent className="w-[96vw] max-w-4xl max-h-[94vh] overflow-y-auto p-0 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+          <DialogContent className="w-[95vw] max-w-5xl max-h-[92vh] overflow-y-auto p-0 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
             {selectedCard && (
-              <div className="p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4">
+              <div className="p-4 sm:p-6 space-y-4">
                 
                 <DialogHeader className="space-y-1">
-                  <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                  <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
                     <div className="h-8 w-8 rounded-lg bg-blue-100 dark:bg-blue-950/70 flex items-center justify-center shrink-0">
                       <User className="h-4 w-4 text-blue-700 dark:text-blue-400" />
                     </div>
@@ -1749,9 +1912,9 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
                   </Button>
                 </div>
 
-                {/* Document Canvas Container with Contrast Safety */}
-                <div className="bg-slate-200/70 dark:bg-slate-950/80 p-1.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-center overflow-x-auto">
-                  <div ref={reportRef} className="w-full max-w-3xl">
+                {/* Document Canvas Container */}
+                <div className="bg-slate-200/80 dark:bg-slate-950/80 p-3 sm:p-6 rounded-xl border border-slate-300 dark:border-slate-800 flex justify-center overflow-x-auto">
+                  <div ref={reportRef} className="w-full max-w-4xl">
                     <ReportCardPreview
                       card={selectedCard}
                       schoolSettings={schoolSettings}
@@ -1897,6 +2060,7 @@ export function ReportCardApproval({ onRefresh, hideBackButton = false }: Report
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
       </div>
     </div>
   )
